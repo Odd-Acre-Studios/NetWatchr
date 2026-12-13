@@ -18,7 +18,7 @@ It is **.NET 10 + Avalonia 12**, set up like Matt's StreamWall (Klakr's layout, 
 RingView), released with Velopack from this **public** repo. Unlike those apps it belongs to Odd Acre Studios:
 the Odd Acre rules apply (UTC dates, US English from the shared word list, Matt makes every commit).
 
-Status: **v0.4.1.** M0 to M3 done (repository and updates; the game side; the live view; the launcher); M4 (live controls, template `modules-v80`) in Matt's hands. Next: M5, the CLI that replaces the play and check scripts. See `Docs/workplan.md`.
+Status: **v0.4.2.** M0 to M3 done (repository and updates; the game side; the live view; the launcher); M4 (live controls, template `modules-v80`) in Matt's hands. Next: M5, the CLI that replaces the play and check scripts. See `Docs/workplan.md`.
 
 ## Privacy (non-negotiable)
 
@@ -103,6 +103,10 @@ Docs/                    DESIGN.md, TECHARCH.md, workplan.md
 - Data never lives under `%LOCALAPPDATA%\NetWatchr`: that is Velopack's install folder (`AppPathsTests`).
 - `netwatchr-cli.exe`, not `netwatchr.exe`: Windows file names ignore case, and the app is `NetWatchr.exe`.
 - Shell heredocs can eat backslashes in regexes; write regex-heavy files with an editor, then test them.
+- **Test what's clicked by clicking it** (`UiHarness.Click`: a real mouse press and release). Setting a view model's
+  property skips the control's own handling: the M4 playtest's crash (a session heading rebuilt the ListBox's rows
+  while the ListBox was still handling the click that selected it) passed a test that set the selection in code.
+- **Never change a list's items while it's handling a selection.** Act from a button's command instead.
 
 ## Release
 

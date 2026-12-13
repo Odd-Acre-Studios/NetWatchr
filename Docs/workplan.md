@@ -10,12 +10,16 @@ All dates in this file are UTC (YYYY-MM-DD).
 | M1 | Game side (Odd Acre template): localhost telemetry API, session folder, launch arguments shared | Done 2026-12-13 (template `modules-v78`) |
 | M2 | Live view: sessions, players, round trips, tick health, events, warnings, recording | Done 2026-12-13 (v0.2.1) |
 | M3 | Launcher: build, start, tile, stop and restart servers and clients | Done 2026-12-13 (v0.3.1) |
-| M4 | Live controls: command table, emulation, diagnostics; restarts where needed | In review (v0.4.1, template `modules-v81`) |
+| M4 | Live controls: command table, emulation, diagnostics; restarts where needed | In review (v0.4.2, template `modules-v81`) |
 | M5 | CLI: `run` and `check`; the play scripts become wrappers or retire | Next |
 
 Each milestone ends with Matt using it. Then the prototypes continue with proto-netcore 2b.
 
 ## Decisions (newest first)
+
+- **2026-12-13:** v0.4.2 fixes a crash on clicking a session's heading (the list's rows were rebuilt while the ListBox
+  was still handling the click; Avalonia then read its selection out of range). Headings toggle through their own
+  button; tests click through the real window; anything unhandled is logged ("Crash: ...") before the app closes.
 
 - **2026-12-13:** After the M4 playtest (Matt): a choice is a row of buttons (one click runs a one-choice command); a
   range is a slider that snaps to its step, with preset buttons for the values tested most and a box for any exact

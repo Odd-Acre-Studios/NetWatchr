@@ -18,9 +18,18 @@ public abstract class SessionListRow : ObservableObject
 /// collapses or expands the session; a session whose processes have all stopped collapses by itself, unless Matt
 /// opened it (Matt, 2026-12-13: "compact the finished runs").
 /// </summary>
-public sealed partial class SessionHeaderRow(string key) : SessionListRow
+/// <remarks>
+/// The heading toggles through its own button (<see cref="ToggleCommand"/>), never through the list's selection: the
+/// list rebuilt its rows while the ListBox was still handling the click that selected the heading, and Avalonia then
+/// read its selection at positions that no longer existed ("Index was out of range"; NetWatchr froze and closed, M4
+/// playtest).
+/// </remarks>
+public sealed partial class SessionHeaderRow(string key, Action<SessionHeaderRow> toggle) : SessionListRow
 {
     public string Key { get; } = key;
+
+    [RelayCommand]
+    private void Toggle() => toggle(this);
 
     [ObservableProperty]
     public partial string Heading { get; set; } = "";
@@ -184,8 +193,9 @@ public sealed partial class SessionsViewModel : ObservableObject
             case ProcessRowViewModel process:
                 SelectedProcess = process;
                 break;
-            case SessionHeaderRow header:
-                Toggle(header);
+            case SessionHeaderRow:
+                // A heading toggles through its own button; selecting it (the keyboard) changes nothing here, and the
+                // list isn't rebuilt while the ListBox is still handling the selection.
                 break;
         }
     }
@@ -251,7 +261,7 @@ public sealed partial class SessionsViewModel : ObservableObject
         foreach (SessionGroup session in _monitor.Sessions)
         {
             string key = KeyOf(session);
-            SessionHeaderRow header = _headers.TryGetValue(key, out SessionHeaderRow? known) ? known : new SessionHeaderRow(key);
+            SessionHeaderRow header = _headers.TryGetValue(key, out SessionHeaderRow? known) ? known : new SessionHeaderRow(key, Toggle);
             headers[key] = header;
             // Ended sessions fold away by themselves; a choice Matt made (a click) stands.
             header.Expanded = _chosen.TryGetValue(key, out bool chosen) ? chosen : session.IsLive;

@@ -95,6 +95,17 @@ internal sealed class UiHarness : IDisposable
         Dispatcher.UIThread.RunJobs();
     }
 
+    /// <summary>A real left click on a control, as the mouse does it (press and release at its center), then settles.</summary>
+    public void Click(Control control)
+    {
+        Point at = control.TranslatePoint(new Point(control.Bounds.Width / 2, control.Bounds.Height / 2), Window)
+            ?? throw new InvalidOperationException("Not in the window");
+        Window.MouseMove(at, Avalonia.Input.RawInputModifiers.None);
+        Window.MouseDown(at, Avalonia.Input.MouseButton.Left, Avalonia.Input.RawInputModifiers.None);
+        Window.MouseUp(at, Avalonia.Input.MouseButton.Left, Avalonia.Input.RawInputModifiers.None);
+        Settle();
+    }
+
     public T Named<T>(string name) where T : Control =>
         Window.GetVisualDescendants().OfType<T>().FirstOrDefault(c => c.Name == name)
         ?? throw new InvalidOperationException("Not found: " + name);

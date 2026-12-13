@@ -55,7 +55,10 @@
                 <ListBox x:Name="ProcessList" Grid.Column="0" ItemsSource="{Binding Rows}" SelectedItem="{Binding SelectedRow}">
                     <ListBox.DataTemplates>
                         <DataTemplate x:DataType="vm:SessionHeaderRow">
-                            <DockPanel Margin="0,4,0,2" Background="Transparent" ToolTip.Tip="Click to collapse or expand this session.">
+                            <!-- Its own button: toggling never goes through the list's selection (the M4 playtest's crash). -->
+                            <Button x:Name="SessionHeading" Command="{Binding ToggleCommand}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
+                                    Background="Transparent" BorderThickness="0" Padding="0" ToolTip.Tip="Click to collapse or expand this session.">
+                            <DockPanel Margin="0,4,0,2">
                                 <Panel DockPanel.Dock="Left" Width="12" Margin="0,0,6,0" VerticalAlignment="Center">
                                     <Path Data="M 2,0 L 8,5 L 2,10 Z" Fill="{DynamicResource SystemControlForegroundBaseMediumBrush}" IsVisible="{Binding !Expanded}" />
                                     <Path Data="M 0,2 L 10,2 L 5,8 Z" Fill="{DynamicResource SystemControlForegroundBaseMediumBrush}" IsVisible="{Binding Expanded}" />
@@ -67,6 +70,7 @@
                                     <TextBlock Text="{Binding Summary}" FontSize="12" Opacity="0.6" />
                                 </StackPanel>
                             </DockPanel>
+                            </Button>
                         </DataTemplate>
                         <DataTemplate x:DataType="vm:ProcessRowViewModel">
                             <StackPanel Spacing="2" Margin="18,0,0,0">

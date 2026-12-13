@@ -84,6 +84,13 @@ public sealed class DiagLog(IDiagSink sink, LogRedactor redactor)
     public void CommandSent(string process, int processId, string name) =>
         Emit(DiagLevel.Info, "Sessions", F($"sent {name} to {process} (process {processId})"));
 
+    /// <summary>
+    /// An error nothing caught, with its stack (redacted), written before the app closes: the M4 playtest's crash was
+    /// only in Windows' event log.
+    /// </summary>
+    public void Crashed(string where, Exception error) =>
+        Emit(DiagLevel.Error, "Crash", where + ": " + error.GetType().FullName + ": " + error.Message + Environment.NewLine + error.StackTrace);
+
     public void UserAction(string what) => Emit(DiagLevel.Info, "User", what);
 
     private void Emit(DiagLevel level, string scope, string message) => sink.Write(level, scope, redactor.Redact(message));

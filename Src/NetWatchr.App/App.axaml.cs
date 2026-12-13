@@ -21,6 +21,14 @@ public sealed partial class App : Application
             desktop.ShutdownMode = ShutdownMode.OnMainWindowClose;
 
             AppHost host = AppHost.CreateReal(dev: Program.IsDevCopy);
+            // Anything nothing caught is logged before the app closes, so a crash leaves its reason in our log.
+            Dispatcher.UIThread.UnhandledException += (_, e) => host.Log.Crashed("UI thread", e.Exception);
+            AppDomain.CurrentDomain.UnhandledException += (_, e) =>
+            {
+                if (e.ExceptionObject is Exception error)
+                    host.Log.Crashed("app", error);
+            };
+            TaskScheduler.UnobservedTaskException += (_, e) => host.Log.Crashed("background task", e.Exception);
             var viewModel = new MainWindowViewModel(host) { OpenFolder = ShellOpen.Folder };
             viewModel.Sessions.Open = ShellOpen.Path;
             var window = new MainWindow { DataContext = viewModel, Host = host };

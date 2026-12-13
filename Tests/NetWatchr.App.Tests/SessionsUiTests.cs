@@ -1,4 +1,5 @@
 using Avalonia.Controls;
+using Avalonia.VisualTree;
 using NetWatchr.App.ViewModels;
 using NetWatchr.Core.Presentation;
 
@@ -162,13 +163,13 @@ public sealed class SessionsUiTests
         var header = (SessionHeaderRow)sessions.Rows[0];
         sessions.Rows.Should().HaveCount(2);
 
-        sessions.SelectedRow = header;
+        header.ToggleCommand.Execute(null);
         ui.Run(TimeSpan.FromSeconds(1));
         header.Expanded.Should().BeFalse("a click on a heading collapses its session");
         sessions.Rows.Should().Equal(header);
         sessions.SelectedProcess!.Name.Should().Be("client1", "the details stay on the process");
 
-        sessions.SelectedRow = header;
+        header.ToggleCommand.Execute(null);
         ui.Run(TimeSpan.FromSeconds(1));
         header.Expanded.Should().BeTrue();
 
@@ -253,5 +254,38 @@ public sealed class SessionsUiTests
         ui.Games.Send(2, """{"type":"sample","t":21,"fps":144,"worstFrameMs":8,"gauges":{},"connections":[],"settings":{"net.emulate.latencyMs":250}}""");
         ui.Run(TimeSpan.FromSeconds(1));
         latency.Value.Should().Be(250, "once sent, it follows the game again");
+    });
+
+    /// <summary>
+    /// Matt, 2026-12-13: a click on a session's heading froze NetWatchr and closed it (the list was rebuilt while the
+    /// ListBox was still handling the click: "Index was out of range"). Real mouse clicks, through the real list.
+    /// </summary>
+    [Fact]
+    public Task ClickingAHeadingWithTheMouseCollapsesAndExpandsItsSession() => TestApp.Run(() =>
+    {
+        using UiHarness ui = UiHarness.Start();
+        ui.Games.Start(1, "server", "server");
+        ui.Games.Start(2, "client", "client1");
+        ui.Run(TimeSpan.FromSeconds(1));
+        SessionsViewModel sessions = ui.ViewModel.Sessions;
+        sessions.SelectedProcess = sessions.Processes[1];
+        ui.Settle();
+        ListBox list = ui.Named<ListBox>("ProcessList");
+        Control Heading() => list.GetVisualDescendants().OfType<Button>().First(button => button.Name == "SessionHeading");
+
+        ui.Click(Heading());
+        ui.Run(TimeSpan.FromMilliseconds(300));
+        var header = (SessionHeaderRow)sessions.Rows.Single();
+        header.Expanded.Should().BeFalse("a click collapses it");
+        sessions.SelectedProcess!.Name.Should().Be("client1", "the details stay on the process");
+
+        ui.Click(Heading());
+        ui.Run(TimeSpan.FromMilliseconds(300));
+        header.Expanded.Should().BeTrue("a second click expands it");
+        sessions.Rows.Should().HaveCount(3);
+
+        ui.Click(Heading());
+        ui.Run(TimeSpan.FromMilliseconds(300));
+        header.Expanded.Should().BeFalse();
     });
 }

@@ -54,6 +54,25 @@ public sealed class LogRedactorTests
         lines.Should().Equal(@"[Warn] Updates: check failed: could not write %USERPROFILE%\x");
     }
 
+    [Fact]
+    public void ACrashIsLoggedWithItsTypeMessageAndStackRedacted()
+    {
+        var lines = new List<string>();
+        var log = new DiagLog(new ListSink(lines), new LogRedactor());
+        Exception error;
+        try
+        {
+            throw new InvalidOperationException(@"bad index in C:\Users\jsmith\x");
+        }
+        catch (InvalidOperationException caught)
+        {
+            error = caught;
+        }
+        log.Crashed("UI thread", error);
+        lines.Single().Should().StartWith(@"[Error] Crash: UI thread: System.InvalidOperationException: bad index in %USERPROFILE%\x")
+            .And.Contain(nameof(ACrashIsLoggedWithItsTypeMessageAndStackRedacted), "the stack shows where");
+    }
+
     private sealed class ListSink(List<string> lines) : IDiagSink
     {
         public void Write(DiagLevel level, string scope, string message) => lines.Add($"[{level}] {scope}: {message}");
