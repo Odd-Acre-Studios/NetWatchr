@@ -40,3 +40,31 @@ public sealed class PublicRepositoryConventionTests
         File.ReadAllText(RepositoryPaths.Resolve("Src/NetWatchr.Platform/VelopackUpdater.cs"))
             .Should().Contain("\"https://github.com/Odd-Acre-Studios/NetWatchr\"");
 }
+
+/// <summary>
+/// Nothing authored is ignored by git: an ignore rule meant for data (sessions/) once matched Src/.../Sessions/ on
+/// Windows, and the session model never reached CI. Local only: a clone in CI holds only committed files.
+/// </summary>
+public sealed class IgnoredSourceConventionTests
+{
+    [Fact]
+    public void NoAuthoredFileIsIgnoredByGit()
+    {
+        string[] files = RepositoryFiles.Authored().Select(f => Path.GetRelativePath(RepositoryPaths.Root, f)).ToArray();
+        var start = new System.Diagnostics.ProcessStartInfo("git")
+        {
+            WorkingDirectory = RepositoryPaths.Root,
+            RedirectStandardInput = true,
+            RedirectStandardOutput = true,
+            UseShellExecute = false,
+        };
+        foreach (string argument in new[] { "check-ignore", "--stdin" })
+            start.ArgumentList.Add(argument);
+        using System.Diagnostics.Process git = System.Diagnostics.Process.Start(start)!;
+        git.StandardInput.Write(string.Join("\n", files) + "\n");
+        git.StandardInput.Close();
+        string ignored = git.StandardOutput.ReadToEnd();
+        git.WaitForExit();
+        ignored.Trim().Should().BeEmpty("these are source files git would leave out of every commit");
+    }
+}
