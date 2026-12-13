@@ -1,0 +1,89 @@
+# gitleaks configuration for NetWatchr.
+#
+# Runs as a pre-commit hook (.githooks/pre-commit) and in CI (ci.yml) over the full history. This repo is
+# public: on top of the bundled default ruleset (keys, tokens, passwords), it keeps out what would identify
+# the machine it was written on. NetWatchr talks to game processes on localhost, so localhost is fine; a
+# real host, a LAN address or a user's folder is not. Placeholders use example.invalid, 192.0.2.x (the
+# documentation range) and %USERPROFILE%.
+
+[extend]
+useDefault = true
+
+[[rules]]
+id = "non-placeholder-url"
+description = "URL whose host is not on the NetWatchr allowlist (use https://*.example.invalid/ placeholders)"
+regex = '''(?i)\b(?:https?|wss?)://(?:[^\s/@"'<>]+@)?([a-z0-9][a-z0-9.-]*)'''
+secretGroup = 1
+keywords = ["http", "ws"]
+
+  [[rules.allowlists]]
+  description = "Placeholder, local and build/docs hosts"
+  regexTarget = "secret"
+  regexes = [
+    '''(?i)^(.+\.)?example(\.invalid|\.com|\.org|\.net)?$''',
+    '''(?i)^(.+\.)?invalid$''',
+    '''(?i)^localhost$''',
+    '''(?i)^127\.0\.0\.1$''',
+    '''(?i)^(.+\.)?github\.com$''',
+    '''(?i)^(.+\.)?githubusercontent\.com$''',
+    '''(?i)^(.+\.)?nuget\.org$''',
+    '''(?i)^(.+\.)?microsoft\.com$''',
+    '''(?i)^(.+\.)?avaloniaui\.net$''',
+    '''(?i)^(.+\.)?velopack\.io$''',
+    '''(?i)^(.+\.)?spectreconsole\.net$''',
+    '''(?i)^(.+\.)?unity3d\.com$''',
+    '''(?i)^(.+\.)?unity\.com$''',
+    '''(?i)^(.+\.)?w3\.org$''',
+  ]
+
+[[rules]]
+id = "user-folder-path"
+description = "A Windows user's own folder (C:\\Users\\<name>\\...): write %USERPROFILE% or %APPDATA% instead"
+regex = '''(?i)\b[a-z]:[\\/]+users[\\/]+([a-z0-9._-]+)'''
+secretGroup = 1
+keywords = ["users"]
+
+  [[rules.allowlists]]
+  description = "Windows' shared and placeholder user folders"
+  regexTarget = "secret"
+  regexes = [
+    '''(?i)^(public|default|all users|example|someone|user|username)$''',
+  ]
+
+[[rules]]
+id = "lan-address"
+description = "A private network address (a machine on someone's network): use 127.0.0.1 or 192.0.2.x"
+regex = '''\b((?:10\.\d{1,3}|192\.168|172\.(?:1[6-9]|2\d|3[01]))\.\d{1,3}\.\d{1,3})\b'''
+secretGroup = 1
+keywords = ["10.", "192.168.", "172."]
+
+[[rules]]
+id = "email-address"
+description = "An email address (a person): use someone@example.invalid"
+regex = '''(?i)\b[a-z0-9._%+-]+@([a-z0-9.-]+\.[a-z]{2,})\b'''
+secretGroup = 1
+keywords = ["@"]
+
+  [[rules.allowlists]]
+  description = "Placeholder and no-reply domains"
+  regexTarget = "secret"
+  regexes = [
+    '''(?i)^(.+\.)?example(\.invalid|\.com|\.org|\.net)$''',
+    '''(?i)^(.+\.)?invalid$''',
+    '''(?i)^users\.noreply\.github\.com$''',
+  ]
+
+[[allowlists]]
+description = "The config itself names the allowed hosts and the shapes it rejects"
+paths = [
+  '''\.gitleaks\.toml$''',
+]
+
+# The redactor's tests deliberately contain a user folder and a LAN address to prove they are masked. Only
+# those two rules are skipped there; the URL rule and the defaults still apply to the file.
+[[allowlists]]
+description = "Redaction test fixtures"
+targetRules = ["user-folder-path", "lan-address"]
+paths = [
+  '''Tests/NetWatchr\.Core\.Tests/LogRedactorTests\.cs$''',
+]

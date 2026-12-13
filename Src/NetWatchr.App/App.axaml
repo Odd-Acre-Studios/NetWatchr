@@ -1,0 +1,18 @@
+<Application xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="NetWatchr.App.App"
+             RequestedThemeVariant="Dark">
+    <!-- Dark-first, like Matt's other apps. -->
+    <Application.Styles>
+        <FluentTheme />
+        <Style Selector="Border.info">
+            <Setter Property="Background" Value="#1F4E79" />
+        </Style>
+        <Style Selector="Border.ready">
+            <Setter Property="Background" Value="#2E6B30" />
+        </Style>
+        <Style Selector="Border.warn">
+            <Setter Property="Background" Value="#7A5A12" />
+        </Style>
+    </Application.Styles>
+</Application>

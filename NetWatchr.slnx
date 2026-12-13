@@ -1,0 +1,14 @@
+<Solution>
+  <Folder Name="/Src/">
+    <Project Path="Src/NetWatchr.Core/NetWatchr.Core.csproj" />
+    <Project Path="Src/NetWatchr.Platform/NetWatchr.Platform.csproj" />
+    <Project Path="Src/NetWatchr.App/NetWatchr.App.csproj" />
+    <Project Path="Src/NetWatchr.Cli/NetWatchr.Cli.csproj" />
+  </Folder>
+  <Folder Name="/Tests/">
+    <Project Path="Tests/NetWatchr.Core.Tests/NetWatchr.Core.Tests.csproj" />
+    <Project Path="Tests/NetWatchr.Platform.Tests/NetWatchr.Platform.Tests.csproj" />
+    <Project Path="Tests/NetWatchr.App.Tests/NetWatchr.App.Tests.csproj" />
+    <Project Path="Tests/NetWatchr.Cli.Tests/NetWatchr.Cli.Tests.csproj" />
+  </Folder>
+</Solution>

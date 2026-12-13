@@ -1,0 +1,44 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:NetWatchr.App.ViewModels"
+        x:Class="NetWatchr.App.Views.MainWindow"
+        x:DataType="vm:MainWindowViewModel"
+        Title="{Binding Title}"
+        Icon="avares://NetWatchr/Assets/icon.ico"
+        Width="1100" Height="700" MinWidth="640" MinHeight="400"
+        WindowStartupLocation="CenterScreen">
+    <DockPanel>
+        <!-- The update banner: hidden unless an update is found, downloading, ready or failed. -->
+        <Border x:Name="UpdateBanner" DockPanel.Dock="Top" Padding="12,6"
+                IsVisible="{Binding Banner, Converter={x:Static ObjectConverters.IsNotNull}}"
+                Classes.info="{Binding Banner.Tone, FallbackValue=False, Converter={x:Static vm:ToneIs.Info}}"
+                Classes.ready="{Binding Banner.Tone, FallbackValue=False, Converter={x:Static vm:ToneIs.Ready}}"
+                Classes.warn="{Binding Banner.Tone, FallbackValue=False, Converter={x:Static vm:ToneIs.Warn}}">
+            <DockPanel>
+                <Button x:Name="InstallUpdateButton" DockPanel.Dock="Right" Content="Restart &amp; install"
+                        IsVisible="{Binding Banner.ShowInstall, FallbackValue=False}"
+                        Command="{Binding InstallUpdateCommand}" />
+                <TextBlock x:Name="UpdateBannerText" Text="{Binding Banner.Text, FallbackValue=''}"
+                           VerticalAlignment="Center" />
+            </DockPanel>
+        </Border>
+
+        <!-- The status bar: the update line and its buttons. -->
+        <Border DockPanel.Dock="Bottom" Padding="12,6" Background="{DynamicResource SystemControlBackgroundChromeMediumLowBrush}">
+            <DockPanel>
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="8">
+                    <Button x:Name="CheckForUpdatesButton" Content="Check for updates"
+                            IsEnabled="{Binding UpdateText.CanCheck}" Command="{Binding CheckForUpdatesCommand}" />
+                </StackPanel>
+                <TextBlock x:Name="UpdateStatusText" Text="{Binding UpdateText.Text}" VerticalAlignment="Center" Opacity="0.8" />
+            </DockPanel>
+        </Border>
+
+        <!-- Sessions arrive in M2; until then, say what this window will show. -->
+        <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Spacing="8">
+            <TextBlock x:Name="EmptyTitle" Text="No game sessions yet" FontSize="22" HorizontalAlignment="Center" />
+            <TextBlock Text="Servers and clients of Odd Acre games, started in development builds, will show up here."
+                       Opacity="0.7" HorizontalAlignment="Center" />
+        </StackPanel>
+    </DockPanel>
+</Window>

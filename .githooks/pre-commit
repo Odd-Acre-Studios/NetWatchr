@@ -1,0 +1,20 @@
+#!/usr/bin/env sh
+# NetWatchr pre-commit hook: gitleaks scan of the staged changes, for secrets and for anything that would
+# identify a machine or a person (a real host, a LAN address, a user's folder, an email address); see
+# .gitleaks.toml. This repo is public.
+# Enable once per clone:  git config core.hooksPath .githooks
+# (CI runs the same scan over the full history, so this is the early warning.)
+
+if ! command -v gitleaks >/dev/null 2>&1; then
+  echo "[pre-commit] gitleaks not installed; skipping the scan (CI still runs it)."
+  echo "  Install: winget install gitleaks"
+  exit 0
+fi
+
+if ! gitleaks git --staged --redact --no-banner --config .gitleaks.toml; then
+  echo ""
+  echo "pre-commit stopped: gitleaks found a secret or something identifying in the staged changes."
+  echo "Use placeholders: example.invalid hosts, 192.0.2.x addresses, %USERPROFILE% paths,"
+  echo "someone@example.invalid. For a legitimate build/docs host, add it to the allowlist in .gitleaks.toml."
+  exit 1
+fi

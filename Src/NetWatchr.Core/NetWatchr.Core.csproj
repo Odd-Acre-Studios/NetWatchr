@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    Pure logic: the update schedule, the typed DiagLog and its redactor, presentation rules, and (from M1)
+    the session model and telemetry protocol. No UI, no P/Invoke, no file paths, no network. See CLAUDE.md.
+  -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="NetWatchr.Core.Tests" />
+  </ItemGroup>
+</Project>

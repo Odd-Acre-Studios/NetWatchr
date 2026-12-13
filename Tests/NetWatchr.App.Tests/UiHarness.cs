@@ -1,0 +1,118 @@
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Headless;
+using Avalonia.Threading;
+using Avalonia.VisualTree;
+using Microsoft.Extensions.Time.Testing;
+using NetWatchr.App.Services;
+using NetWatchr.App.ViewModels;
+using NetWatchr.App.Views;
+using NetWatchr.Core.Diagnostics;
+using NetWatchr.Core.Updates;
+
+namespace NetWatchr.App.Tests;
+
+/// <summary>The real App (styles) on Avalonia's headless platform with Skia drawing.</summary>
+public static class TestApp
+{
+    private static readonly Lazy<HeadlessUnitTestSession> Session = new(() => HeadlessUnitTestSession.StartNew(typeof(TestApp)));
+
+    public static AppBuilder BuildAvaloniaApp() => AppBuilder.Configure<App>()
+        .UseSkia()
+        .UseHeadless(new AvaloniaHeadlessPlatformOptions { UseHeadlessDrawing = false });
+
+    /// <summary>Runs a test body on the headless UI thread (what [AvaloniaFact] would do).</summary>
+    public static Task Run(Action test) => Session.Value.Dispatch(test, TestContext.Current.CancellationToken);
+}
+
+/// <summary>
+/// The main window and its view model on a host built from fakes (memory log, scripted updater, fake
+/// clock), driven like a user would (RingView's pattern; Avalonia.Headless.XUnit is not used).
+/// </summary>
+internal sealed class UiHarness : IDisposable
+{
+    private UiHarness(AppHost host, FakeUpdater updater, MemorySink sink, FakeTimeProvider time, MainWindowViewModel vm, MainWindow window)
+    {
+        Host = host;
+        Updater = updater;
+        Sink = sink;
+        Time = time;
+        ViewModel = vm;
+        Window = window;
+    }
+
+    public AppHost Host { get; }
+    public FakeUpdater Updater { get; }
+    public MemorySink Sink { get; }
+    public FakeTimeProvider Time { get; }
+    public MainWindowViewModel ViewModel { get; }
+    public MainWindow Window { get; }
+
+    public string LogText => string.Join("\n", Sink.Lines);
+
+    public static UiHarness Start(bool installed = false)
+    {
+        var updater = new FakeUpdater { IsInstalled = installed };
+        var sink = new MemorySink();
+        var time = new FakeTimeProvider();
+        var host = new AppHost(sink, updater, time, devCopy: !installed);
+        var vm = new MainWindowViewModel(host);
+        var window = new MainWindow { DataContext = vm };
+        window.Show();
+        host.Start();
+        var harness = new UiHarness(host, updater, sink, time, vm, window);
+        harness.Settle();
+        return harness;
+    }
+
+    /// <summary>Lets layout and pending work settle for a while.</summary>
+    public void Settle(int ms = 100)
+    {
+        DateTime until = DateTime.UtcNow.AddMilliseconds(ms);
+        while (DateTime.UtcNow < until)
+        {
+            Dispatcher.UIThread.RunJobs();
+            Thread.Sleep(10);
+        }
+        Dispatcher.UIThread.RunJobs();
+    }
+
+    public T Named<T>(string name) where T : Control =>
+        Window.GetVisualDescendants().OfType<T>().FirstOrDefault(c => c.Name == name)
+        ?? throw new InvalidOperationException("Not found: " + name);
+
+    public void Dispose()
+    {
+        Window.Close();
+        Host.Dispose();
+    }
+}
+
+internal sealed class MemorySink : IDiagSink
+{
+    public List<string> Lines { get; } = [];
+
+    public void Write(DiagLevel level, string scope, string message) => Lines.Add(scope + ": " + message);
+}
+
+/// <summary>An update feed the test scripts: what a check finds, and what applying did.</summary>
+internal sealed class FakeUpdater : IUpdater
+{
+    public bool IsInstalled { get; set; }
+
+    public string? Offered { get; set; }
+
+    public List<string> Applied { get; } = [];
+
+    public Task<string?> CheckAsync(CancellationToken cancellationToken) => Task.FromResult(Offered);
+
+    public Task DownloadAsync(Action<int> progress, CancellationToken cancellationToken)
+    {
+        progress(100);
+        return Task.CompletedTask;
+    }
+
+    public void ApplyAndRestart() => Applied.Add("restart");
+
+    public void ApplyOnExit() => Applied.Add("on exit");
+}

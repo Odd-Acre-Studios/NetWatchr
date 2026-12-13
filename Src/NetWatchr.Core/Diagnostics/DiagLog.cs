@@ -1,0 +1,47 @@
+using System.Globalization;
+
+namespace NetWatchr.Core.Diagnostics;
+
+/// <summary>Where diagnostic lines go (the app's log file). Lines arrive already redacted.</summary>
+public interface IDiagSink
+{
+    void Write(DiagLevel level, string scope, string message);
+}
+
+public enum DiagLevel
+{
+    Info,
+    Warn,
+    Error,
+}
+
+/// <summary>
+/// Every diagnostic line NetWatchr writes, as a typed method (the Klakr, RingView and StreamWall pattern):
+/// the text lives here and nowhere else, and everything passes through the <see cref="LogRedactor"/>, so a
+/// log someone attaches to an issue never carries a user's folder, an address on their network or an email.
+/// </summary>
+public sealed class DiagLog(IDiagSink sink, LogRedactor redactor)
+{
+    public LogRedactor Redactor => redactor;
+
+    public void AppStarted(string version, bool devCopy) =>
+        Emit(DiagLevel.Info, "App", "NetWatchr " + version + (devCopy ? " started (dev copy)" : " started"));
+
+    public void AppStopped() => Emit(DiagLevel.Info, "App", "stopped");
+
+    public void UiError(string what, Exception error) => Emit(DiagLevel.Error, "UI", what + ": " + error.Message);
+
+    public void UpdatesDisabled() => Emit(DiagLevel.Info, "Updates", "not an installed copy; updates are off");
+
+    public void UpdateFound(string version) => Emit(DiagLevel.Info, "Updates", "found v" + version + "; downloading");
+
+    public void UpdateDownloaded(string version) => Emit(DiagLevel.Info, "Updates", "v" + version + " downloaded; installs on quit");
+
+    public void UpdateInstalling(string version) => Emit(DiagLevel.Info, "Updates", "restarting into v" + version);
+
+    public void UpdateFailed(string error) => Emit(DiagLevel.Warn, "Updates", "check failed: " + error);
+
+    private void Emit(DiagLevel level, string scope, string message) => sink.Write(level, scope, redactor.Redact(message));
+
+    internal static string F(FormattableString text) => text.ToString(CultureInfo.InvariantCulture);
+}

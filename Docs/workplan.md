@@ -1,0 +1,34 @@
+# NetWatchr work plan
+
+All dates in this file are UTC (YYYY-MM-DD).
+
+## Milestones
+
+| Milestone | What | Status |
+|---|---|---|
+| M0 | Repository: layout, privacy scanning, versioning, Velopack updates, release CI, docs | In review |
+| M1 | Game side (Odd Acre template): localhost telemetry API, session folder, launch arguments shared | Planned |
+| M2 | Live view: sessions, players, round trips, tick health, events, warnings, recording | Planned |
+| M3 | Launcher: build, start, tile, stop and restart servers and clients | Planned |
+| M4 | Live controls: command table, emulation, diagnostics; restarts where needed | Planned |
+| M5 | CLI: `run` and `check`; the play scripts become wrappers or retire | Planned |
+
+Each milestone ends with Matt using it. Then the prototypes continue with proto-netcore 2b.
+
+## Decisions (newest first)
+
+- **2026-12-13:** Logs and recordings are split into targets by what they hold (Matt), so finding something
+  means reading one small file, not searching a large one. NetWatchr's own log stays one file (it is small);
+  each recorded session gets a file per process and per kind (M2), and the game side writes its own
+  categories the same way (M1). Spectre's `Color.Grey` needs no exception: the shared word list leaves
+  `grey` out on purpose, as StreamWall's does.
+
+- **2026-12-13:** Set up like StreamWall (Matt's newest app). MIT under Odd Acre Studios (Matt's other apps
+  are in his personal account). Matt's email in public commits is fine for now. CLI on Spectre.Console.Cli;
+  its British-spelled names, if any reach our code, get exceptions in the US-English check (Matt). Wrapper
+  scripts or a `netwatchr` alias for the CLI: decided later, likely when the real game exists.
+- **2026-12-13:** The server is the source of truth for the world and the connections; each client reports
+  only client-only numbers, labeled (Matt).
+- **2026-12-13:** NetWatchr is the launcher and manager too, not only a viewer: it replaces the play scripts
+  for Matt (Matt). The scripts stay until the CLI covers CI's needs (M5).
+- **2026-12-12:** Commands only through the game's command table, like F1 (Matt: "no back-door business").

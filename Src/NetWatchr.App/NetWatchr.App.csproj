@@ -1,0 +1,44 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The Avalonia app -> NetWatchr.exe. Views and view models only; behavior lives in Core. -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>$(NetWatchrWindowsTfm)</TargetFramework>
+    <SupportedOSPlatformVersion>$(NetWatchrMinWindows)</SupportedOSPlatformVersion>
+    <AssemblyName>NetWatchr</AssemblyName>
+    <RootNamespace>NetWatchr.App</RootNamespace>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <!-- The exe's icon (Explorer, taskbar pins, the installer's shortcut). scripts/gen-icons.sh makes it. -->
+    <ApplicationIcon>Assets\icon.ico</ApplicationIcon>
+    <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="NetWatchr.App.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Window icons (title bars, taskbar, Alt+Tab). Assets/icon.png is only the 1024 master for regenerating. -->
+    <AvaloniaResource Include="Assets\icon.ico" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- The license ships in the install folder. -->
+    <None Include="..\..\LICENSE" Link="LICENSE.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Avalonia" />
+    <PackageReference Include="Avalonia.Desktop" />
+    <PackageReference Include="Avalonia.Themes.Fluent" />
+    <PackageReference Include="AvaloniaUI.DiagnosticsSupport">
+      <IncludeAssets Condition="'$(Configuration)' != 'Debug'">None</IncludeAssets>
+      <PrivateAssets Condition="'$(Configuration)' != 'Debug'">All</PrivateAssets>
+    </PackageReference>
+    <PackageReference Include="CommunityToolkit.Mvvm" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\NetWatchr.Core\NetWatchr.Core.csproj" />
+    <ProjectReference Include="..\NetWatchr.Platform\NetWatchr.Platform.csproj" />
+  </ItemGroup>
+</Project>

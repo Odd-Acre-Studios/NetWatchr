@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Windows services for the app: data paths, the log file, single instance and Velopack updates. -->
+  <PropertyGroup>
+    <TargetFramework>$(NetWatchrWindowsTfm)</TargetFramework>
+    <SupportedOSPlatformVersion>$(NetWatchrMinWindows)</SupportedOSPlatformVersion>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Velopack" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\NetWatchr.Core\NetWatchr.Core.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="NetWatchr.Platform.Tests" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,38 @@
+# .NET packaging (Scripts/pack.sh, release.yml)
+artifacts/
+publish/
+Releases/
+
+# NetWatchr data - NEVER commit. Settings and logs live in %APPDATA%\NetWatchr\App (an installed copy) or
+# %APPDATA%\NetWatchr\Dev (a dev copy); recorded sessions under them. These patterns are a backstop in case
+# a dev run ever points them at the working tree.
+sessions/
+recordings/
+
+# Secrets
+.env
+.env.*
+*.pem
+*.pfx
+*.p12
+*.key
+
+# Logs
+logs/
+*.log
+
+# Editor / OS
+.vs/
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Test / coverage
+coverage/
+TestResults/
+
+# .NET build output
+bin/
+obj/
+*.user
