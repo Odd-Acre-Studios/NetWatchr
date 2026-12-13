@@ -152,4 +152,23 @@ public sealed class GamesUiTests : IDisposable
         if (Directory.Exists(root))
             Directory.Delete(root, recursive: true);
     }
+
+    [Fact]
+    public Task RelaunchStopsWhatRunsAndLaunchesWithTheNewSettings() => TestApp.Run(() =>
+    {
+        using UiHarness ui = Start(_folder);
+        GamesViewModel games = ui.ViewModel.Games;
+        games.Clients = 1;
+        games.LaunchCommand.Execute(null);
+        ui.Run(TimeSpan.FromSeconds(4));
+        games.Clients = 2;
+        games.Bots = true;
+        ShowGames(ui);
+        ui.Named<Button>("RelaunchButton").Command!.Execute(null);
+        ui.Run(TimeSpan.FromSeconds(8));
+
+        ui.Games.Launched.Values.Select(l => l.Spec.Label).Should().Equal("server", "client1", "server", "client1", "client2");
+        ui.Games.Launched.Values.Take(2).Should().OnlyContain(l => l.Process.HasExited && !l.Process.Killed, "the first session quit cleanly");
+        ui.Games.Launched.Values.Last().Spec.Arguments.Should().Contain("-bot");
+    });
 }

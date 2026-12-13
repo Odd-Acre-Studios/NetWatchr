@@ -24,6 +24,8 @@ internal static class CliApp
                 .WithDescription("Build a game's Windows player (development by default), as the app does.");
             config.AddCommand<Commands.RunCommand>("run")
                 .WithDescription("Run a server and clients of a game, watch them, then stop them cleanly.");
+            config.AddCommand<Commands.CommandCommand>("command")
+                .WithDescription("Run a command from a running game process's own table (its F1 commands), or list them.");
         });
         return app;
     }

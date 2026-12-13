@@ -56,6 +56,11 @@ public sealed class ProcessState(SessionRegistration registration)
 
     public IReadOnlyList<Flag> Flags => _flags;
 
+    /// <summary>The answers to the commands NetWatchr sent, newest last (the last 50).</summary>
+    public IReadOnlyList<CommandResult> Results => _results;
+
+    private readonly List<CommandResult> _results = [];
+
     public long EventCount { get; private set; }
 
     public long SampleCount { get; private set; }
@@ -86,6 +91,11 @@ public sealed class ProcessState(SessionRegistration registration)
                 if (_samples.Count > SamplesKept)
                     _samples.Dequeue();
                 LatestSample = sample;
+                break;
+            case CommandResult result:
+                _results.Add(result);
+                if (_results.Count > 50)
+                    _results.RemoveAt(0);
                 break;
             case Problem problem:
                 FlagSeverity severity = problem.Kind == "warning" ? FlagSeverity.Warn : FlagSeverity.Error;

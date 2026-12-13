@@ -17,7 +17,49 @@ public abstract record TelemetryMessage(double Seconds)
 public sealed record Hello(int ProtocolVersion, string Product, string Version, string Role, string? Label, int ProcessId,
     DateTimeOffset StartedUtc, string LogsFolder, IReadOnlyList<CommandInfo> Commands) : TelemetryMessage(0);
 
-public sealed record CommandInfo(string Name, string Description);
+/// <summary>
+/// One entry of the game's command table (what its F1 panel can do): where it runs (on the server, or in the process
+/// it's sent to) and its whole-number arguments. NetWatchr's controls are made from these, and nothing else is sent.
+/// </summary>
+public sealed record CommandInfo(string Name, string Description, bool RunsHere = false, IReadOnlyList<ArgumentInfo>? Arguments = null)
+{
+    public IReadOnlyList<ArgumentInfo> Args => Arguments ?? [];
+
+    /// <summary>Why these values can't be sent (an argument the command doesn't have, or out of its range), or null.</summary>
+    public string? Check(IReadOnlyDictionary<string, int> values)
+    {
+        foreach ((string name, int value) in values)
+        {
+            if (Args.FirstOrDefault(a => a.Name == name) is not { } argument)
+                return Name + " has no argument " + name;
+            if (value < argument.Min || value > argument.Max)
+                return string.Create(CultureInfo.InvariantCulture, $"{name} must be from {argument.Min} to {argument.Max}");
+        }
+        return null;
+    }
+
+    /// <summary>The line asking a game to run this command (the only kind of line NetWatchr sends).</summary>
+    public string Request(string requestId, IReadOnlyDictionary<string, int> values)
+    {
+        using var buffer = new MemoryStream();
+        using (var json = new Utf8JsonWriter(buffer))
+        {
+            json.WriteStartObject();
+            json.WriteString("type", "command");
+            json.WriteString("requestId", requestId);
+            json.WriteString("name", Name);
+            json.WriteStartObject("args");
+            foreach (ArgumentInfo argument in Args)
+                json.WriteNumber(argument.Name, Math.Clamp(values.TryGetValue(argument.Name, out int value) ? value : argument.Default, argument.Min, argument.Max));
+            json.WriteEndObject();
+            json.WriteEndObject();
+        }
+        return System.Text.Encoding.UTF8.GetString(buffer.ToArray());
+    }
+}
+
+/// <summary>A command's argument: its name, what F1 calls it, its range and its value when it isn't given.</summary>
+public sealed record ArgumentInfo(string Name, string Label, int Min, int Max, int Default);
 
 /// <summary>A gameplay or network event (what the game's PlayLog logs), with its fields as text.</summary>
 public sealed record GameEvent(double Seconds, string Name, IReadOnlyList<KeyValuePair<string, string>> Fields) : TelemetryMessage(Seconds)
@@ -89,7 +131,18 @@ public static class TelemetryParser
         if (root.TryGetProperty("commands", out JsonElement list) && list.ValueKind == JsonValueKind.Array)
         {
             foreach (JsonElement command in list.EnumerateArray())
-                commands.Add(new CommandInfo(Text(command, "name") ?? "", Text(command, "description") ?? ""));
+            {
+                var arguments = new List<ArgumentInfo>();
+                if (command.TryGetProperty("args", out JsonElement args) && args.ValueKind == JsonValueKind.Array)
+                {
+                    foreach (JsonElement argument in args.EnumerateArray())
+                    {
+                        arguments.Add(new ArgumentInfo(Text(argument, "name") ?? "", Text(argument, "label") ?? Text(argument, "name") ?? "",
+                            (int)(Number(argument, "min") ?? 0), (int)(Number(argument, "max") ?? 0), (int)(Number(argument, "default") ?? 0)));
+                    }
+                }
+                commands.Add(new CommandInfo(Text(command, "name") ?? "", Text(command, "description") ?? "", Text(command, "runsOn") == "here", arguments));
+            }
         }
         return new Hello((int)(Number(root, "protocol") ?? 0), Text(root, "product") ?? "", Text(root, "version") ?? "",
             Text(root, "role") ?? "", Text(root, "label"), (int)(Number(root, "pid") ?? 0), Time(root, "startedUtc"),

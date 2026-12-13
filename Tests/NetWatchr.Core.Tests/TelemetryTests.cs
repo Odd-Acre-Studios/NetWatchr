@@ -17,7 +17,7 @@ public sealed class TelemetryParserTests
             LogsFolder = "logs/client1",
         });
         hello.StartedUtc.Should().Be(new DateTimeOffset(2026, 12, 13, 3, 18, 24, 500, TimeSpan.Zero));
-        hello.Commands.Should().Equal(new CommandInfo("gather.mode", "Every node passive or hotspot."));
+        hello.Commands.Single().Should().BeEquivalentTo(new { Name = "gather.mode", Description = "Every node passive or hotspot.", RunsHere = false, Args = Array.Empty<ArgumentInfo>() });
     }
 
     [Fact]
@@ -226,5 +226,98 @@ public sealed class SessionTextTests
             .Should().Be("   12.3  node.gathered  node=3 item=\"a log\"");
         Presentation.SessionText.Flag(new Flag(Now, "client1", FlagSeverity.Warn, "spike", "round trip spike"))
             .Should().Be("03:18:26  client1  warn  round trip spike");
+    }
+}
+
+public sealed class CommandTests
+{
+    private const string Hello = """{"type":"hello","t":0,"protocol":1,"product":"P","version":"1","role":"client","label":"client1","pid":7,"startedUtc":"2026-12-13T05:00:00Z","logs":"l","commands":[{"name":"net.emulate","description":"Latency.","runsOn":"here","args":[{"name":"latencyMs","label":"Added round trip (ms)","min":0,"max":400,"default":0},{"name":"lossPercent","label":"Loss (%)","min":0,"max":20,"default":0}]},{"name":"stats.clear","description":"Forget.","runsOn":"server","args":[]}]}""";
+
+    [Fact]
+    public void AHelloDescribesWhereEachCommandRunsAndItsArguments()
+    {
+        Hello hello = (Hello)TelemetryParser.Parse(Hello)!;
+        CommandInfo emulate = hello.Commands[0];
+        (emulate.Name, emulate.RunsHere).Should().Be(("net.emulate", true));
+        emulate.Args.Should().Equal(new ArgumentInfo("latencyMs", "Added round trip (ms)", 0, 400, 0), new ArgumentInfo("lossPercent", "Loss (%)", 0, 20, 0));
+        hello.Commands[1].Should().BeEquivalentTo(new { Name = "stats.clear", RunsHere = false, Args = Array.Empty<ArgumentInfo>() });
+    }
+
+    [Fact]
+    public void ARequestCarriesEveryArgumentInRangeWithDefaultsForTheRest()
+    {
+        CommandInfo emulate = ((Hello)TelemetryParser.Parse(Hello)!).Commands[0];
+        emulate.Request("nw-1", new Dictionary<string, int> { ["latencyMs"] = 900 })
+            .Should().Be("""{"type":"command","requestId":"nw-1","name":"net.emulate","args":{"latencyMs":400,"lossPercent":0}}""");
+    }
+
+    [Fact]
+    public void ValuesOutOfRangeOrUnknownAreNamedNotSent()
+    {
+        CommandInfo emulate = ((Hello)TelemetryParser.Parse(Hello)!).Commands[0];
+        emulate.Check(new Dictionary<string, int> { ["latencyMs"] = 900 }).Should().Be("latencyMs must be from 0 to 400");
+        emulate.Check(new Dictionary<string, int> { ["speed"] = 1 }).Should().Be("net.emulate has no argument speed");
+        emulate.Check(new Dictionary<string, int> { ["latencyMs"] = 150 }).Should().BeNull();
+    }
+
+    [Fact]
+    public void TheMonitorSendsOnlyWhatTheProcessOffersAndKeepsTheAnswers()
+    {
+        var connection = new RecordingConnection([Hello]);
+        var directory = new OneProcess(new SessionRegistration(1, 7, 5007, "P", "1", "client", "client1", "l"));
+        using var monitor = new SessionMonitor(directory, new OneConnector(connection), null,
+            new Microsoft.Extensions.Time.Testing.FakeTimeProvider(), new NetWatchr.Core.Diagnostics.DiagLog(new NullSink(), new NetWatchr.Core.Diagnostics.LogRedactor()));
+        monitor.Pump();
+
+        monitor.SendCommand(7, "net.emulate", new Dictionary<string, int> { ["latencyMs"] = 150 }).Should().Be("nw-1");
+        connection.Sent.Single().Should().Contain("\"latencyMs\":150");
+        monitor.SendCommand(7, "world.delete", new Dictionary<string, int>()).Should().BeNull("it isn't in the process's table");
+        monitor.SendCommand(8, "net.emulate", new Dictionary<string, int>()).Should().BeNull("no such process");
+
+        connection.Incoming.Enqueue("""{"type":"result","t":3,"requestId":"nw-1","name":"net.emulate","ran":true,"message":"ran"}""");
+        monitor.Pump();
+        monitor.Sessions.Single().Processes.Single().Results.Single().Should().Be(new CommandResult(3, "nw-1", "net.emulate", true, "ran"));
+    }
+
+    private sealed class NullSink : NetWatchr.Core.Diagnostics.IDiagSink
+    {
+        public void Write(NetWatchr.Core.Diagnostics.DiagLevel level, string scope, string message)
+        {
+        }
+    }
+
+    private sealed class OneProcess(SessionRegistration registration) : ISessionDirectory
+    {
+        public IReadOnlyList<SessionRegistration> Scan() => [registration];
+
+        public bool IsRegistered(int processId) => processId == registration.ProcessId;
+
+        public bool IsAlive(int processId) => processId == registration.ProcessId;
+    }
+
+    private sealed class OneConnector(ITelemetryConnection connection) : ITelemetryConnector
+    {
+        public ITelemetryConnection? Connect(int port) => connection;
+    }
+
+    private sealed class RecordingConnection(IEnumerable<string> lines) : ITelemetryConnection
+    {
+        public Queue<string> Incoming { get; } = new(lines);
+
+        public List<string> Sent { get; } = [];
+
+        public bool IsOpen => true;
+
+        public bool TryRead([System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out string? line) => Incoming.TryDequeue(out line);
+
+        public bool Send(string line)
+        {
+            Sent.Add(line);
+            return true;
+        }
+
+        public void Dispose()
+        {
+        }
     }
 }

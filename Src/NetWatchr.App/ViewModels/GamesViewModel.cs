@@ -110,11 +110,11 @@ public sealed partial class GamesViewModel : ObservableObject
     private WindowRect? TileArea() => TileMonitor >= 0 ? MonitorArea?.Invoke(TileMonitor) : null;
 
     [ObservableProperty]
-    [NotifyCanExecuteChangedFor(nameof(RemoveGameCommand), nameof(BuildDevelopmentCommand), nameof(BuildReleaseCommand), nameof(LaunchCommand))]
+    [NotifyCanExecuteChangedFor(nameof(RemoveGameCommand), nameof(BuildDevelopmentCommand), nameof(BuildReleaseCommand), nameof(LaunchCommand), nameof(RelaunchCommand))]
     public partial GameRowViewModel? SelectedGame { get; set; }
 
     [ObservableProperty]
-    [NotifyCanExecuteChangedFor(nameof(BuildDevelopmentCommand), nameof(BuildReleaseCommand), nameof(LaunchCommand), nameof(CancelCommand))]
+    [NotifyCanExecuteChangedFor(nameof(BuildDevelopmentCommand), nameof(BuildReleaseCommand), nameof(LaunchCommand), nameof(RelaunchCommand), nameof(CancelCommand))]
     public partial bool Busy { get; private set; }
 
     [ObservableProperty]
@@ -217,6 +217,19 @@ public sealed partial class GamesViewModel : ObservableObject
         string session = await _host.Launcher.StartAsync(game, plan, plan.Headless ? null : TileArea(), cancel);
         Say("Running. Logs: " + session);
     });
+
+    /// <summary>
+    /// Stops everything launched, then launches again with the settings on this page: how to change what only applies
+    /// when a process starts (clients, bots, headless, the build). Latency and loss also change live (Commands, net.emulate).
+    /// </summary>
+    [RelayCommand(CanExecute = nameof(CanLaunch))]
+    private async Task Relaunch()
+    {
+        _host.Log.UserAction("relaunch");
+        if (_host.Launcher.Launched.Count > 0)
+            await StopAll();
+        await Launch();
+    }
 
     [RelayCommand]
     private async Task StopAll()

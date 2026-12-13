@@ -10,12 +10,18 @@ All dates in this file are UTC (YYYY-MM-DD).
 | M1 | Game side (Odd Acre template): localhost telemetry API, session folder, launch arguments shared | Done 2026-12-13 (template `modules-v78`) |
 | M2 | Live view: sessions, players, round trips, tick health, events, warnings, recording | Done 2026-12-13 (v0.2.1) |
 | M3 | Launcher: build, start, tile, stop and restart servers and clients | Done 2026-12-13 (v0.3.1) |
-| M4 | Live controls: command table, emulation, diagnostics; restarts where needed | Next |
-| M5 | CLI: `run` and `check`; the play scripts become wrappers or retire | Planned |
+| M4 | Live controls: command table, emulation, diagnostics; restarts where needed | In review (v0.4.0, template `modules-v80`) |
+| M5 | CLI: `run` and `check`; the play scripts become wrappers or retire | Next |
 
 Each milestone ends with Matt using it. Then the prototypes continue with proto-netcore 2b.
 
 ## Decisions (newest first)
+
+- **2026-12-13:** M4: a game describes its command table in its hello (where each command runs, `server` or `here`,
+  and its whole-number arguments with ranges and defaults); NetWatchr builds its controls from that and sends
+  nothing else, and the game refuses an undeclared argument or one out of range. proto-netcore's table gains
+  `net.emulate` (a client's latency, jitter and loss, F1's sliders) and `diag.smoothness` (its smoothness logs; an F1
+  toggle too). What only applies when a process starts (clients, bots, headless, the build) is changed with Relaunch.
 
 - **2026-12-13:** After the M3 playtest (Matt): a session's heading is its own row, clicked to collapse or expand it,
   and a session folds away by itself once it has ended (a choice Matt made stands); a restarted process is selected

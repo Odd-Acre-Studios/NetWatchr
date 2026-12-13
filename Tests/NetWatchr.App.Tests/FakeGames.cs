@@ -23,11 +23,17 @@ internal sealed class FakeGames : ISessionDirectory, ITelemetryConnector, IProce
 
     public List<(int ProcessId, WindowRect Rect)> Placed { get; } = [];
 
+    /// <summary>The command table every process describes in its hello (as the game sends it).</summary>
+    public string Commands { get; set; } = """[{"name":"net.emulate","description":"Latency.","runsOn":"here","args":[{"name":"latencyMs","label":"Added round trip (ms)","min":0,"max":400,"default":0}]},{"name":"stats.clear","description":"Forget the stats.","runsOn":"server","args":[]}]""";
+
+    /// <summary>Every command line a process was sent.</summary>
+    public List<(int ProcessId, string Line)> Received { get; } = [];
+
     public void Start(int pid, string role, string? label, string product = "Proto - Netcore")
     {
         _registered[pid] = new SessionRegistration(1, pid, 6000 + pid, product, "0.1.0", role, label, "logs");
         _alive.Add(pid);
-        Send(pid, $$"""{"type":"hello","t":0,"protocol":1,"product":"{{product}}","version":"0.1.0","role":"{{role}}","label":"{{label}}","pid":{{pid}},"startedUtc":"2026-12-13T03:00:00Z","logs":"l","commands":[]}""");
+        Send(pid, $$"""{"type":"hello","t":0,"protocol":1,"product":"{{product}}","version":"0.1.0","role":"{{role}}","label":"{{label}}","pid":{{pid}},"startedUtc":"2026-12-13T03:00:00Z","logs":"l","commands":{{Commands}}}""");
     }
 
     /// <summary>A line from a process (queued until NetWatchr connects and reads).</summary>
@@ -115,8 +121,16 @@ internal sealed class FakeGames : ISessionDirectory, ITelemetryConnector, IProce
 
         public bool Send(string line)
         {
+            games.Received.Add((pid, line));
             if (Open && line.Contains("\"app.quit\"", StringComparison.Ordinal) && games.QuitWhenAsked)
                 games.Stop(pid, unregister: true);
+            else if (Open && System.Text.Json.JsonDocument.Parse(line).RootElement is var request)
+            {
+                // Answered as the game answers: ran, with the request's id.
+                string id = request.GetProperty("requestId").GetString()!;
+                string name = request.GetProperty("name").GetString()!;
+                Lines.Enqueue("{\"type\":\"result\",\"t\":9,\"requestId\":\"" + id + "\",\"name\":\"" + name + "\",\"ran\":true,\"message\":\"ran\"}");
+            }
             return Open;
         }
 

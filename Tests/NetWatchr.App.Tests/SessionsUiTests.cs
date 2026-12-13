@@ -184,4 +184,33 @@ public sealed class SessionsUiTests
         (other.Expanded, other.Tone, other.Summary).Should().Be((false, Tone.Muted, "1 process, ended"), "an ended run folds away by itself");
         ui.LogText.Should().Contain("User: collapse Proto - Netcore");
     });
+
+    /// <summary>
+    /// <b>What breaks if this fails:</b> NetWatchr's controls don't match the game's F1 table, or a change made there
+    /// doesn't reach the game.
+    /// </summary>
+    [Fact]
+    public Task TheCommandsTabOffersTheProcessesTableAndRunsACommandWithItsArguments() => TestApp.Run(() =>
+    {
+        using UiHarness ui = UiHarness.Start();
+        ui.Games.Start(2, "client", "client1");
+        ui.Run(TimeSpan.FromSeconds(1));
+        SessionsViewModel sessions = ui.ViewModel.Sessions;
+        sessions.SelectedProcess = sessions.Processes.Single();
+        ui.Named<TabControl>("DetailTabs").SelectedIndex = 1;
+        ui.Settle();
+
+        sessions.Commands.Select(c => (c.Name, c.Place)).Should().Equal(("net.emulate", "runs in this process"), ("stats.clear", "runs on the server"));
+        CommandControl emulate = sessions.Commands[0];
+        ArgumentControl latency = emulate.Arguments.Single();
+        (latency.Label, latency.Min, latency.Max, latency.Value).Should().Be(("Added round trip (ms)", 0m, 400m, 0m));
+        ui.Named<ItemsControl>("CommandList").ItemCount.Should().Be(2);
+
+        latency.Value = 150;
+        emulate.RunCommand.Execute(null);
+        ui.Run(TimeSpan.FromSeconds(1));
+        ui.Games.Received.Single().Line.Should().Be("{\"type\":\"command\",\"requestId\":\"nw-1\",\"name\":\"net.emulate\",\"args\":{\"latencyMs\":150}}");
+        sessions.ActionStatus.Should().Be("net.emulate on client1: ran.");
+        ui.LogText.Should().Contain("User: run net.emulate (latencyMs 150) on client1 (process 2)");
+    });
 }

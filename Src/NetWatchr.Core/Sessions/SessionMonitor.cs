@@ -89,7 +89,25 @@ public sealed class SessionMonitor : IDisposable
             Changed?.Invoke();
     }
 
-    /// <summary>Sends a line to a process (from M4: commands); false if it isn't connected.</summary>
+    private int _requests;
+
+    /// <summary>
+    /// Asks a process to run a command from its own table (the hello's; NetWatchr sends nothing else), with these
+    /// argument values. Returns the request's id, whose answer arrives in the process's <see cref="ProcessState.Results"/>;
+    /// null if the process isn't connected or doesn't offer that command.
+    /// </summary>
+    public string? SendCommand(int processId, string name, IReadOnlyDictionary<string, int> values)
+    {
+        if (!_watched.TryGetValue(processId, out Watched? watched) || watched.Process.Hello?.Commands.FirstOrDefault(c => c.Name == name) is not { } command)
+            return null;
+        string requestId = "nw-" + (++_requests).ToString(CultureInfo.InvariantCulture);
+        if (!Send(processId, command.Request(requestId, values)))
+            return null;
+        _log.CommandSent(watched.Process.Name, processId, name);
+        return requestId;
+    }
+
+    /// <summary>Sends a line to a process; false if it isn't connected.</summary>
     public bool Send(int processId, string line) =>
         _watched.TryGetValue(processId, out Watched? watched) && watched.Connection is { IsOpen: true } connection && connection.Send(line);
 

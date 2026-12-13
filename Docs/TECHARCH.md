@@ -119,3 +119,16 @@ All in Core, behind interfaces Platform implements; the app's Games page and the
   a process still running ten seconds later; restarting starts the same command line in the same place.
 - **One thread:** the CLI runs the monitor, launcher and builder on one thread (`CliLoop`), as the app does on its UI
   thread.
+
+## Live controls (M4)
+
+- **The game describes its commands** in its hello: each command's place (`runsOn`: `server`, through the asking
+  player; `here`, in the process it's sent to) and its whole-number arguments (name, label, min, max, default). The
+  template's hub refuses an argument a command doesn't declare or one out of range, and fills the others with their
+  defaults; the game runs it as F1 would.
+- **NetWatchr builds its controls from that** (`CommandInfo`, `ArgumentInfo`): the Sessions page's Commands tab shows
+  the selected process's table, a number box per argument; `SessionMonitor.SendCommand` sends only a command the
+  process offers, with a request id whose answer (`CommandResult`) the process's state keeps (`ProcessState.Results`).
+  The CLI's `command` does the same, and names a value out of range instead of sending it.
+- **Restarts:** what applies only when a process starts (clients, bots, headless, the build) is changed with the Games
+  page's Relaunch (stop everything launched, then launch with the page's settings).

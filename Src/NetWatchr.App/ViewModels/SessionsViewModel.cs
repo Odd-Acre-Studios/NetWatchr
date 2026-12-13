@@ -196,6 +196,31 @@ public sealed partial class SessionsViewModel : ObservableObject
 
     public ObservableCollection<string> Events { get; } = [];
 
+    /// <summary>The selected process's command table, as controls (its F1 panel's commands, and no others).</summary>
+    public ObservableCollection<CommandControl> Commands { get; } = [];
+
+    private readonly Dictionary<string, string> _pending = [];
+    private Hello? _shownHello;
+    private int _shownResults;
+
+    /// <summary>Sends a command to the selected process; its answer shows in <see cref="ActionStatus"/>.</summary>
+    private void RunCommand(CommandControl control)
+    {
+        if (SelectedProcess is not { } row)
+            return;
+        IReadOnlyDictionary<string, int> values = control.Values;
+        string arguments = string.Join(", ", values.Select(v => v.Key + " " + v.Value));
+        _log?.UserAction("run " + control.Name + (arguments.Length > 0 ? " (" + arguments + ")" : "") + " on " + row.Name + " (process " + row.ProcessId + ")");
+        string? requestId = _monitor.SendCommand(row.ProcessId, control.Name, values);
+        if (requestId is null)
+        {
+            ActionStatus = control.Name + ": " + row.Name + " isn't connected.";
+            return;
+        }
+        _pending[requestId] = row.Name;
+        ActionStatus = control.Name + ": sent to " + row.Name + "...";
+    }
+
     [ObservableProperty]
     public partial ProcessRowViewModel? SelectedProcess { get; set; }
 
@@ -298,6 +323,8 @@ public sealed partial class SessionsViewModel : ObservableObject
             Gauges.Clear();
             Flags.Clear();
             Events.Clear();
+            Commands.Clear();
+            _shownHello = null;
             _shownProcess = null;
             return;
         }
@@ -311,6 +338,24 @@ public sealed partial class SessionsViewModel : ObservableObject
 
         bool other = force || _shownProcess != process.ProcessId;
         _shownProcess = process.ProcessId;
+        if (other || !ReferenceEquals(_shownHello, process.Hello))
+        {
+            _shownHello = process.Hello;
+            Commands.Clear();
+            foreach (CommandInfo command in process.Hello?.Commands ?? [])
+                Commands.Add(new CommandControl(command, RunCommand));
+        }
+        // Answers to what was sent: shown as they arrive.
+        if (process.Results.Count != _shownResults || other)
+        {
+            _shownResults = process.Results.Count;
+            foreach (CommandResult result in process.Results.Where(r => _pending.ContainsKey(r.RequestId)).ToList())
+            {
+                string name = _pending[result.RequestId];
+                _pending.Remove(result.RequestId);
+                ActionStatus = result.Name + " on " + name + ": " + (result.Ran ? result.Message : "refused, " + result.Message) + ".";
+            }
+        }
         Replace(Gauges, SessionText.Gauges(process.LatestSample));
 
         int flagCount = session.Processes.Sum(p => p.Flags.Count);
