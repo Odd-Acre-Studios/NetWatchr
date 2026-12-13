@@ -121,6 +121,10 @@ public sealed class ProcessState(SessionRegistration registration)
     {
         switch (gameEvent.Name)
         {
+            case "net.disconnected" when gameEvent.Field("reason") == "ClosedByRemote":
+                // The other end closed it: a player leaving, or the server stopping. Worth a line, not a warning.
+                Raise(raised, now, FlagSeverity.Info, "disconnect", F($"connection {gameEvent.Field("id") ?? "?"} closed by the other end"));
+                break;
             case "net.disconnected":
                 Raise(raised, now, FlagSeverity.Warn, "disconnect",
                     F($"connection {gameEvent.Field("id") ?? "?"} disconnected ({gameEvent.Field("reason") ?? "no reason"})"));

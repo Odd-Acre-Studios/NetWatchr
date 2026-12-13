@@ -129,6 +129,8 @@ public sealed class ProcessStateTests
         process.Apply(new Problem(3, "exception", "NullReferenceException"), Start).Single().Severity.Should().Be(FlagSeverity.Error);
         process.Apply(new GameEvent(4, "net.disconnected", [new("id", "2"), new("reason", "Timeout")]), Start).Single().Text
             .Should().Be("connection 2 disconnected (Timeout)");
+        process.Apply(new GameEvent(5, "net.disconnected", [new("id", "1"), new("reason", "ClosedByRemote")]), Start).Single()
+            .Should().BeEquivalentTo(new { Severity = FlagSeverity.Info, Text = "connection 1 closed by the other end" }, "a player leaving isn't a warning");
     }
 
     [Fact]

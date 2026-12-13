@@ -8,7 +8,7 @@ All dates in this file are UTC (YYYY-MM-DD).
 |---|---|---|
 | M0 | Repository: layout, privacy scanning, versioning, Velopack updates, release CI, docs | Done 2026-12-13 (0.1.0 installed, updated to 0.1.1 from the banner) |
 | M1 | Game side (Odd Acre template): localhost telemetry API, session folder, launch arguments shared | Done 2026-12-13 (template `modules-v78`) |
-| M2 | Live view: sessions, players, round trips, tick health, events, warnings, recording | In review (v0.2.0; Matt's playtest) |
+| M2 | Live view: sessions, players, round trips, tick health, events, warnings, recording | In review (v0.2.1 after Matt's first playtest) |
 | M3 | Launcher: build, start, tile, stop and restart servers and clients | Next |
 | M4 | Live controls: command table, emulation, diagnostics; restarts where needed | Planned |
 | M5 | CLI: `run` and `check`; the play scripts become wrappers or retire | Planned |
@@ -16,6 +16,10 @@ All dates in this file are UTC (YYYY-MM-DD).
 Each milestone ends with Matt using it. Then the prototypes continue with proto-netcore 2b.
 
 ## Decisions (newest first)
+
+- **2026-12-13:** After the M2 playtest (Matt): settings persist like his other apps (window placement, pane width);
+  events and flags read oldest first with the newest at the bottom, kept scrolled there; a disconnect the other end
+  closed (a player leaving) is info, not a warning.
 
 - **2026-12-13:** One logic, two presentations: Core and Platform hold all behavior; the App and the CLI only present
   it, so neither can be right while the other is wrong. C#, not PowerShell: no script is wrapped as a command;

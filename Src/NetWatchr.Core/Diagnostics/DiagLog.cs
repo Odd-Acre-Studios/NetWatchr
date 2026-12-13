@@ -58,6 +58,8 @@ public sealed class DiagLog(IDiagSink sink, LogRedactor redactor)
 
     public void RecordingFailed(string error) => Emit(DiagLevel.Warn, "Recording", "recording stopped: " + error);
 
+    public void SettingsSaveFailed() => Emit(DiagLevel.Warn, "Settings", "settings could not be saved; keeping them for this run");
+
     private void Emit(DiagLevel level, string scope, string message) => sink.Write(level, scope, redactor.Redact(message));
 
     internal static string F(FormattableString text) => text.ToString(CultureInfo.InvariantCulture);

@@ -87,3 +87,13 @@ reconnected. Processes of one product running together are one `SessionGroup`, r
   2 GB, never a pinned one (a `pinned` file in it) or the live one.
 - **A limit:** NetWatchr sees what a process reports after it connects. The game's own split logs hold everything;
   the launcher (M3) connects from a process's first second.
+
+## Settings
+
+`AppSettings` (Core) in `settings.json` (`SettingsStore`, written whole and atomically): the main window's placement
+and the process list's width. Placement is StreamWall's (`WindowPlacementRules`: back where it was if its title bar is
+still on a monitor, else centered on the primary; maximized keeps its normal bounds), saved half a second after a move
+or resize stops, and on close. Anything unreadable or out of range falls back to its default.
+
+Lists of lines (events, flags) read oldest first and follow the newest at the bottom, like a console; scrolled up to
+read, a list holds its place until scrolled back down (Matt, 2026-12-13).

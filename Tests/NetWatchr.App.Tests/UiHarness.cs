@@ -43,6 +43,7 @@ internal sealed class UiHarness : IDisposable
 
     public AppHost Host { get; }
     public FakeGames Games { get; private init; } = null!;
+    public MemorySettings Settings { get; private init; } = null!;
     public FakeUpdater Updater { get; }
     public MemorySink Sink { get; }
     public FakeTimeProvider Time { get; }
@@ -51,18 +52,19 @@ internal sealed class UiHarness : IDisposable
 
     public string LogText => string.Join("\n", Sink.Lines);
 
-    public static UiHarness Start(bool installed = false)
+    public static UiHarness Start(bool installed = false, MemorySettings? saved = null)
     {
+        MemorySettings settings = saved ?? new MemorySettings();
         var updater = new FakeUpdater { IsInstalled = installed };
         var sink = new MemorySink();
         var time = new FakeTimeProvider();
         var games = new FakeGames();
-        var host = new AppHost(sink, updater, time, devCopy: !installed, games, games, recordings: null, recordingsFolder: null);
+        var host = new AppHost(sink, updater, time, devCopy: !installed, games, games, recordings: null, recordingsFolder: null, settings);
         var vm = new MainWindowViewModel(host);
-        var window = new MainWindow { DataContext = vm };
+        var window = new MainWindow { DataContext = vm, Host = host };
         window.Show();
         host.Start();
-        var harness = new UiHarness(host, updater, sink, time, vm, window) { Games = games };
+        var harness = new UiHarness(host, updater, sink, time, vm, window) { Games = games, Settings = settings };
         harness.Settle();
         return harness;
     }
@@ -99,6 +101,23 @@ internal sealed class UiHarness : IDisposable
     {
         Window.Close();
         Host.Dispose();
+    }
+}
+
+/// <summary>Settings kept in memory, counting saves.</summary>
+internal sealed class MemorySettings : NetWatchr.Core.Settings.ISettingsStore
+{
+    public NetWatchr.Core.Settings.AppSettings Stored { get; set; } = NetWatchr.Core.Settings.AppSettings.Default;
+
+    public int Saves { get; private set; }
+
+    public NetWatchr.Core.Settings.AppSettings Load() => Stored;
+
+    public bool Save(NetWatchr.Core.Settings.AppSettings settings)
+    {
+        Stored = settings;
+        Saves++;
+        return true;
     }
 }
 

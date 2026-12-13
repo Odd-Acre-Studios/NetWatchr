@@ -48,7 +48,7 @@
                            Opacity="0.7" HorizontalAlignment="Center" />
             </StackPanel>
 
-            <Grid ColumnDefinitions="360,4,*" IsVisible="{Binding HasSessions}">
+            <Grid x:Name="SessionsGrid" ColumnDefinitions="360,4,*" IsVisible="{Binding HasSessions}">
                 <!-- Every process, grouped by session. -->
                 <ListBox x:Name="ProcessList" Grid.Column="0" ItemsSource="{Binding Processes}" SelectedItem="{Binding SelectedProcess}">
                     <ListBox.ItemTemplate>
@@ -84,7 +84,7 @@
                             <ItemsControl x:Name="GaugeList" ItemsSource="{Binding Gauges}" FontFamily="Cascadia Mono, Consolas, monospace" FontSize="12" />
                         </DockPanel>
                         <DockPanel Grid.Column="2">
-                            <TextBlock DockPanel.Dock="Top" Text="Flags (this session, newest first)" FontWeight="SemiBold" Margin="0,0,0,4" />
+                            <TextBlock DockPanel.Dock="Top" Text="Flags (this session)" FontWeight="SemiBold" Margin="0,0,0,4" />
                             <ListBox x:Name="FlagList" ItemsSource="{Binding Flags}" FontFamily="Cascadia Mono, Consolas, monospace" FontSize="12">
                                 <ListBox.ItemTemplate>
                                     <DataTemplate x:DataType="vm:ToneLine">
@@ -96,7 +96,7 @@
                     </Grid>
 
                     <DockPanel Grid.Row="3" Margin="0,12,0,4">
-                        <TextBlock DockPanel.Dock="Left" Text="Events (newest first)" FontWeight="SemiBold" VerticalAlignment="Center" />
+                        <TextBlock DockPanel.Dock="Left" Text="Events" FontWeight="SemiBold" VerticalAlignment="Center" />
                         <TextBox x:Name="EventFilter" DockPanel.Dock="Right" Width="260" PlaceholderText="Filter (node.fell, player=2...)"
                                  Text="{Binding EventFilter}" />
                         <Panel />

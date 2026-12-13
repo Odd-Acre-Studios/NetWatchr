@@ -18,7 +18,7 @@ It is **.NET 10 + Avalonia 12**, set up like Matt's StreamWall (Klakr's layout, 
 RingView), released with Velopack from this **public** repo. Unlike those apps it belongs to Odd Acre Studios:
 the Odd Acre rules apply (UTC dates, US English from the shared word list, Matt makes every commit).
 
-Status: **v0.2.0.** M0 done (repository, updates, releases); M1 done (the game side, template `modules-v78`); M2 (the live view) in Matt's hands. Next: M3, the launcher. See `Docs/workplan.md`.
+Status: **v0.2.1.** M0 done (repository, updates, releases); M1 done (the game side, template `modules-v78`); M2 (the live view) in Matt's hands. Next: M3, the launcher. See `Docs/workplan.md`.
 
 ## Privacy (non-negotiable)
 

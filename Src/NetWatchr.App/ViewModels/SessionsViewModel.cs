@@ -55,7 +55,7 @@ public sealed record ToneLine(string Text, Tone Tone);
 /// </summary>
 public sealed partial class SessionsViewModel : ObservableObject
 {
-    public const int EventsShown = 300;
+    public const int EventsShown = 500;
 
     private readonly SessionMonitor _monitor;
     private readonly TimeProvider _time;
@@ -150,19 +150,43 @@ public sealed partial class SessionsViewModel : ObservableObject
         if (other || flagCount != _shownFlags)
         {
             _shownFlags = flagCount;
-            Replace(Flags, session.Processes.SelectMany(p => p.Flags).OrderByDescending(f => f.AtUtc)
-                .Select(f => new ToneLine(SessionText.Flag(f), SessionText.ToneOf(f.Severity))).ToList());
+            List<ToneLine> flags = session.Processes.SelectMany(p => p.Flags).OrderBy(f => f.AtUtc)
+                .Select(f => new ToneLine(SessionText.Flag(f), SessionText.ToneOf(f.Severity))).ToList();
+            Extend(Flags, flags, other);
         }
 
-        if (other || process.EventCount != _shownEvents || EventFilter != _shownFilter)
+        if (other || EventFilter != _shownFilter)
         {
+            // Another process or filter: the newest lines that match, oldest first.
             _shownEvents = process.EventCount;
             _shownFilter = EventFilter;
-            IEnumerable<GameEvent> events = process.Events.Reverse();
-            if (!string.IsNullOrWhiteSpace(EventFilter))
-                events = events.Where(e => SessionText.Event(e).Contains(EventFilter.Trim(), StringComparison.OrdinalIgnoreCase));
-            Replace(Events, events.Take(EventsShown).Select(SessionText.Event).ToList());
+            Replace(Events, process.Events.Where(Matches).TakeLast(EventsShown).Select(SessionText.Event).ToList());
         }
+        else if (process.EventCount != _shownEvents)
+        {
+            // New events: appended at the bottom, the oldest dropped past the limit, so a reader's place holds.
+            long arrived = process.EventCount - _shownEvents;
+            _shownEvents = process.EventCount;
+            foreach (GameEvent gameEvent in process.Events.TakeLast((int)Math.Min(arrived, process.Events.Count)).Where(Matches))
+                Events.Add(SessionText.Event(gameEvent));
+            while (Events.Count > EventsShown)
+                Events.RemoveAt(0);
+        }
+    }
+
+    private bool Matches(GameEvent gameEvent) =>
+        string.IsNullOrWhiteSpace(EventFilter) || SessionText.Event(gameEvent).Contains(EventFilter.Trim(), StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>Appends what's new when the shown lines are the start of <paramref name="items"/>; otherwise replaces them.</summary>
+    private static void Extend<T>(ObservableCollection<T> target, IReadOnlyList<T> items, bool replace)
+    {
+        if (!replace && target.Count <= items.Count && target.SequenceEqual(items.Take(target.Count)))
+        {
+            for (int i = target.Count; i < items.Count; i++)
+                target.Add(items[i]);
+            return;
+        }
+        Replace(target, items);
     }
 
     private (SessionGroup, ProcessState)? Find(int? processId)

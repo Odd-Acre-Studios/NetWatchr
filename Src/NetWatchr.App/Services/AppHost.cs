@@ -1,6 +1,7 @@
 using System.Reflection;
 using NetWatchr.Core.Diagnostics;
 using NetWatchr.Core.Sessions;
+using NetWatchr.Core.Settings;
 using NetWatchr.Core.Updates;
 using NetWatchr.Platform;
 
@@ -14,8 +15,10 @@ namespace NetWatchr.App.Services;
 public sealed class AppHost : IDisposable
 {
     public AppHost(IDiagSink sink, IUpdater updater, TimeProvider time, bool devCopy, ISessionDirectory sessions,
-        ITelemetryConnector connector, IRecordingStore? recordings, string? recordingsFolder)
+        ITelemetryConnector connector, IRecordingStore? recordings, string? recordingsFolder, ISettingsStore settings)
     {
+        _settingsStore = settings;
+        Settings = settings.Load();
         Sink = sink;
         DevCopy = devCopy;
         Time = time;
@@ -29,7 +32,23 @@ public sealed class AppHost : IDisposable
     public static string Version { get; } =
         typeof(AppHost).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion ?? "0.0.0";
 
+    private readonly ISettingsStore _settingsStore;
+
     public IDiagSink Sink { get; }
+
+    /// <summary>What NetWatchr remembers between runs (window placement, pane sizes).</summary>
+    public AppSettings Settings { get; private set; }
+
+    /// <summary>Changes the settings and saves them, if anything changed.</summary>
+    public void UpdateSettings(Func<AppSettings, AppSettings> change)
+    {
+        AppSettings next = change(Settings);
+        if (next == Settings)
+            return;
+        Settings = next;
+        if (!_settingsStore.Save(next))
+            Log.SettingsSaveFailed();
+    }
 
     public DiagLog Log { get; }
 
@@ -49,7 +68,8 @@ public sealed class AppHost : IDisposable
     {
         AppPaths paths = AppPaths.ForCurrentUser(dev);
         return new AppHost(new FileDiagSink(paths.Logs), new VelopackUpdater(), TimeProvider.System, dev,
-            new SessionDirectory(SessionDirectory.Default), new TcpTelemetryConnector(), new RecordingStore(paths.Recordings), paths.Recordings);
+            new SessionDirectory(SessionDirectory.Default), new TcpTelemetryConnector(), new RecordingStore(paths.Recordings), paths.Recordings,
+            new SettingsStore(paths.Settings));
     }
 
     public void Start()

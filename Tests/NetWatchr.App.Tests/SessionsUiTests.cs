@@ -54,7 +54,7 @@ public sealed class SessionsUiTests
         ui.Settle();
         ui.Named<TextBlock>("DetailTitle").Text.Should().Be("client1  (client, process 2)");
         sessions.Gauges.Should().Equal("nodes  4", "players  2");
-        sessions.Events.Should().Equal("   14.0  node.fell  node=3", "   13.0  node.gathered  node=3");
+        sessions.Events.Should().Equal("   13.0  node.gathered  node=3", "   14.0  node.fell  node=3");
         sessions.Flags.Single().Should().BeEquivalentTo(new { Tone = Tone.Warn });
         sessions.Flags.Single().Text.Should().EndWith("client1  warn  Cannot register prefab! Prefab NetNode is already registered.");
         sessions.Processes.Single().Tone.Should().Be(Tone.Warn, "a recent warning turns it amber");
@@ -77,5 +77,73 @@ public sealed class SessionsUiTests
         (row.Status, row.Tone).Should().Be(("lost", Tone.Bad));
         row.Heading.Should().EndWith("(ended)");
         ui.LogText.Should().Contain("lost: stopped without unregistering");
+    });
+
+    [Fact]
+    public Task EventsReadOldestFirstAndNewOnesAreAppendedAtTheBottom() => TestApp.Run(() =>
+    {
+        using UiHarness ui = UiHarness.Start();
+        ui.Games.Start(2, "client", "client1");
+        ui.Games.Send(2, """{"type":"event","t":1,"name":"node.gathered","fields":{}}""");
+        ui.Run(TimeSpan.FromSeconds(1));
+        SessionsViewModel sessions = ui.ViewModel.Sessions;
+        var added = new List<string>();
+        sessions.Events.CollectionChanged += (_, change) =>
+        {
+            if (change.NewItems is not null)
+                added.AddRange(change.NewItems.Cast<string>());
+            change.Action.Should().NotBe(System.Collections.Specialized.NotifyCollectionChangedAction.Reset, "a reader's place holds");
+        };
+
+        ui.Games.Send(2, """{"type":"event","t":2,"name":"node.fell","fields":{}}""");
+        ui.Run(TimeSpan.FromSeconds(1));
+        sessions.Events.Should().Equal("    1.0  node.gathered", "    2.0  node.fell");
+        added.Should().Equal("    2.0  node.fell");
+    });
+
+    [Fact]
+    public Task ThePlacementAndListWidthAreRestoredAndSavedOnClose() => TestApp.Run(() =>
+    {
+        var saved = new MemorySettings { Stored = new NetWatchr.Core.Settings.AppSettings { ProcessListWidth = 420 } };
+        UiHarness ui = UiHarness.Start(saved: saved);
+        ui.Games.Start(1, "server", "server");
+        ui.Run(TimeSpan.FromSeconds(1));
+        ui.Named<Grid>("SessionsGrid").ColumnDefinitions[0].Width.Value.Should().Be(420);
+
+        ui.Dispose();
+        saved.Saves.Should().BeGreaterThan(0, "closing saves where the window was");
+        saved.Stored.Window.Should().NotBeNull();
+        saved.Stored.ProcessListWidth.Should().Be(420);
+    });
+
+    /// <summary>Matt, 2026-12-13: newest at the bottom, and the list kept scrolled there.</summary>
+    [Fact]
+    public Task TheEventListStaysOnTheNewestLineUnlessYouScrollUp() => TestApp.Run(() =>
+    {
+        using UiHarness ui = UiHarness.Start();
+        ui.Games.Start(2, "client", "client1");
+        ui.Run(TimeSpan.FromSeconds(1));
+        for (int i = 0; i < 200; i++)
+            ui.Games.Send(2, "{\"type\":\"event\",\"t\":" + i + ",\"name\":\"node.gathered\",\"fields\":{}}");
+        ui.Run(TimeSpan.FromSeconds(1));
+
+        ScrollViewer viewer = (ScrollViewer)ui.Named<ListBox>("EventList").Scroll!;
+        viewer.Extent.Height.Should().BeGreaterThan(viewer.Viewport.Height, "enough lines to scroll");
+        viewer.Offset.Y.Should().BeApproximately(viewer.Extent.Height - viewer.Viewport.Height, 4, "it follows the newest line");
+
+        // Scrolled up to read: new lines don't pull it back down.
+        viewer.Offset = new Avalonia.Vector(0, 0);
+        ui.Settle();
+        for (int i = 200; i < 210; i++)
+            ui.Games.Send(2, "{\"type\":\"event\",\"t\":" + i + ",\"name\":\"node.fell\",\"fields\":{}}");
+        ui.Run(TimeSpan.FromSeconds(1));
+        viewer.Offset.Y.Should().Be(0, "a reader's place holds");
+
+        // Back at the bottom: it follows again.
+        viewer.Offset = new Avalonia.Vector(0, viewer.Extent.Height);
+        ui.Settle();
+        ui.Games.Send(2, """{"type":"event","t":300,"name":"node.regrown","fields":{}}""");
+        ui.Run(TimeSpan.FromSeconds(1));
+        viewer.Offset.Y.Should().BeApproximately(viewer.Extent.Height - viewer.Viewport.Height, 4);
     });
 }
