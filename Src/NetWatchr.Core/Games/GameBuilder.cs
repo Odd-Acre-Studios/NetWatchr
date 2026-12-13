@@ -11,6 +11,9 @@ public enum BuildKind
 
     /// <summary>What ships: neither is in it.</summary>
     Release,
+
+    /// <summary>The occasional IL2CPP check build (release settings), into Build/Win64-IL2CPP.</summary>
+    Il2Cpp,
 }
 
 /// <summary>How a build ended: whether it worked, after how many runs, where its log is, and in a sentence.</summary>
@@ -53,11 +56,17 @@ public sealed partial class GameBuilder(IBuildWorkspace workspace, TimeProvider 
     public static IReadOnlyList<string> Arguments(GameProject game, BuildKind kind, string logPath) =>
     [
         "-projectPath", game.Folder, "-batchmode", "-nographics", "-quit", "-buildTarget", "Win64",
-        "-executeMethod", "OddAcre.Proto.Editor.BuildScript." + (kind == BuildKind.Development ? "PerformDevelopmentBuild" : "PerformBuild"),
+        "-executeMethod", "OddAcre.Proto.Editor.BuildScript." + kind switch
+        {
+            BuildKind.Development => "PerformDevelopmentBuild",
+            BuildKind.Il2Cpp => "PerformIl2CppBuild",
+            _ => "PerformBuild",
+        },
         "-logFile", logPath,
     ];
 
-    public static string LogPath(GameProject game) => Path.Combine(game.LogsFolder, "build-Win64-Mono.log");
+    public static string LogPath(GameProject game, BuildKind kind = BuildKind.Development) =>
+        Path.Combine(game.LogsFolder, kind == BuildKind.Il2Cpp ? "build-Win64-IL2CPP.log" : "build-Win64-Mono.log");
 
     /// <summary>Whether a Unity log shows the Burst compiler's crash (build.ps1's Save-BurstCrashLog patterns).</summary>
     public static bool BurstCrashed(string log) => BurstCrash().IsMatch(log);
@@ -71,7 +80,7 @@ public sealed partial class GameBuilder(IBuildWorkspace workspace, TimeProvider 
     public async Task<BuildResult> BuildAsync(GameProject game, BuildKind kind, IProgress<string>? progress, CancellationToken cancellationToken)
     {
         string? editor = workspace.EditorPath(game.UnityVersion);
-        string logPath = LogPath(game);
+        string logPath = LogPath(game, kind);
         if (editor is null)
         {
             var missing = new BuildResult(false, -1, 0, logPath, "Unity " + game.UnityVersion + " isn't installed (the Unity Hub's editors folder).", []);
@@ -118,7 +127,9 @@ public sealed partial class GameBuilder(IBuildWorkspace workspace, TimeProvider 
         }
         else
         {
-            bool hasTelemetry = workspace.FileExists(Path.Combine(game.BuildFolder, game.Product + "_Data", "Managed", TelemetryAssembly + ".dll"));
+            bool hasTelemetry = kind == BuildKind.Il2Cpp
+                ? MetadataNames(workspace.ReadBytes(Path.Combine(PlayRules.BuildFolder(game, Backend.Il2Cpp), game.Product + "_Data", "il2cpp_data", "Metadata", "global-metadata.dat")))
+                : workspace.FileExists(Path.Combine(game.BuildFolder, game.Product + "_Data", "Managed", TelemetryAssembly + ".dll"));
             result = hasTelemetry != (kind == BuildKind.Development)
                 ? new BuildResult(false, 0, run, logPath, kind == BuildKind.Development
                     ? "The development build is missing NetWatchr's telemetry (" + TelemetryAssembly + ")."
@@ -129,6 +140,10 @@ public sealed partial class GameBuilder(IBuildWorkspace workspace, TimeProvider 
         progress?.Report(result.Message);
         return result;
     }
+
+    /// <summary>Whether IL2CPP's metadata names the telemetry assembly (an IL2CPP build has no managed assemblies to look for).</summary>
+    private static bool MetadataNames(byte[]? metadata) =>
+        metadata is not null && System.Text.Encoding.Latin1.GetString(metadata).Contains(TelemetryAssembly, StringComparison.Ordinal);
 
     private string KeepCrashLog(GameProject game, string logPath)
     {

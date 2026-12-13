@@ -10,6 +10,9 @@ public interface IGameProcess : IDisposable
 
     bool HasExited { get; }
 
+    /// <summary>Its exit code once it has exited; null before, or if it can't be read.</summary>
+    int? ExitCode { get; }
+
     void Kill();
 }
 

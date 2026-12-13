@@ -304,6 +304,8 @@ public sealed class LauncherTests
     {
         public int Id { get; } = id;
         public bool HasExited { get; set; }
+
+        public int? ExitCode => HasExited ? 0 : null;
         public bool Killed { get; private set; }
 
         public void Kill()

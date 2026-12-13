@@ -110,11 +110,11 @@ public sealed partial class GamesViewModel : ObservableObject
     private WindowRect? TileArea() => TileMonitor >= 0 ? MonitorArea?.Invoke(TileMonitor) : null;
 
     [ObservableProperty]
-    [NotifyCanExecuteChangedFor(nameof(RemoveGameCommand), nameof(BuildDevelopmentCommand), nameof(BuildReleaseCommand), nameof(LaunchCommand), nameof(RelaunchCommand))]
+    [NotifyCanExecuteChangedFor(nameof(RemoveGameCommand), nameof(BuildDevelopmentCommand), nameof(BuildReleaseCommand), nameof(LaunchCommand), nameof(RelaunchCommand), nameof(PlayCommand))]
     public partial GameRowViewModel? SelectedGame { get; set; }
 
     [ObservableProperty]
-    [NotifyCanExecuteChangedFor(nameof(BuildDevelopmentCommand), nameof(BuildReleaseCommand), nameof(LaunchCommand), nameof(RelaunchCommand), nameof(CancelCommand))]
+    [NotifyCanExecuteChangedFor(nameof(BuildDevelopmentCommand), nameof(BuildReleaseCommand), nameof(LaunchCommand), nameof(RelaunchCommand), nameof(PlayCommand), nameof(CancelCommand))]
     public partial bool Busy { get; private set; }
 
     [ObservableProperty]
@@ -137,6 +137,33 @@ public sealed partial class GamesViewModel : ObservableObject
 
     [ObservableProperty]
     public partial string Status { get; private set; } = "";
+
+    /// <summary>A seed to replay a single-player session's rolls (its session.started line logged it); 0 for a new one.</summary>
+    [ObservableProperty]
+    public partial int Seed { get; set; }
+
+    private bool CanPlay() => !Busy && SelectedGame?.Game is not null;
+
+    /// <summary>
+    /// A single-player playtest (the template's play.ps1, as NetWatchr runs it): built as the page's Build first says,
+    /// started in a window, its gameplay lines shown here as they happen, saved in the game's Logs/playtests when it closes.
+    /// </summary>
+    [RelayCommand(CanExecute = nameof(CanPlay))]
+    private Task Play() => Run(async (game, cancel) =>
+    {
+        _host.Log.UserAction("play " + game.Product + (Seed != 0 ? " (seed " + Seed + ")" : "") + ", build first " + BuildFirst);
+        if (BuildFirst != BuildFirst.No && !await Build(game, BuildFirst == BuildFirst.Release ? BuildKind.Release : BuildKind.Development, cancel))
+            return;
+        if (!File.Exists(game.Executable))
+        {
+            Say("No build yet: choose Build first, or build it.");
+            return;
+        }
+        Say("Playing " + game.Product + ": its gameplay lines follow; the session is saved when you close the game.");
+        PlayResult result = await _host.Play.RunAsync(game, new PlayPlan { Seed = Seed != 0 ? Seed : null }, wait: true,
+            new Progress<PlayLine>(line => Say((line.Problem ? "! " : "") + line.Text)), cancel);
+        Say("The game closed. Session saved: " + (result.SessionPath ?? "(none)"));
+    });
 
     private LaunchPlan Plan => new LaunchPlan { Clients = Clients, Headless = Headless, Bots = Bots, LatencyMs = LatencyMs, LossPercent = LossPercent }.Valid();
 

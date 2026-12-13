@@ -171,4 +171,25 @@ public sealed class GamesUiTests : IDisposable
         ui.Games.Launched.Values.Take(2).Should().OnlyContain(l => l.Process.HasExited && !l.Process.Killed, "the first session quit cleanly");
         ui.Games.Launched.Values.Last().Spec.Arguments.Should().Contain("-bot");
     });
+
+    [Fact]
+    public Task PlayStartsTheGameShowsItsLinesAndSavesTheSessionWhenItCloses() => TestApp.Run(() =>
+    {
+        using UiHarness ui = Start(_folder);
+        GamesViewModel games = ui.ViewModel.Games;
+        games.Seed = 482913;
+        ui.Click(ui.Named<Button>("PlayButton"));
+        ui.Run(TimeSpan.FromSeconds(1));
+
+        (ProcessSpec spec, _) = ui.Games.Launched.Values.Single();
+        spec.Arguments.Should().ContainInConsecutiveOrder("-seed", "482913");
+        games.Output.Should().Contain(line => line.EndsWith("1.2 session.started seed=7", StringComparison.Ordinal));
+        games.Busy.Should().BeTrue("the session is watched until the game closes");
+
+        ui.Games.Stop(ui.Games.Launched.Keys.Single(), unregister: true);
+        ui.Run(TimeSpan.FromSeconds(2));
+        games.Output.Last().Should().MatchRegex(@"The game closed\. Session saved: \d{4}-\d\d-\d\d_\d\d-\d\d-\d\d\.log$");
+        ui.Plays.Saved.Should().StartWith("1.2 session.started seed=7").And.Contain(line => line.StartsWith("# The game closed (exit 0)", StringComparison.Ordinal));
+        ui.LogText.Should().Contain("User: play Proto - Test (seed 482913)");
+    });
 }

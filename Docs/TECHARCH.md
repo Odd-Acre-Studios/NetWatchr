@@ -148,3 +148,13 @@ changed it and not yet run it.
   failure copies the session to `RUNNER_TEMP/network-check` for upload and prints an `::error`.
 - **Shipping:** `release.yml` publishes `netwatchr-cli.exe` beside `NetWatchr.exe` (the installed copy has both) and
   attaches `netwatchr-cli-win-x64.zip` (self-contained) to the release.
+
+## Single player (M5 part 2)
+
+`PlaySession` (Core), with `PlayRecords` (Platform) and the CLI's `play` and the app's Play: what the template's
+`play.ps1` did. The player starts in a 1600x900 window (or full screen; `-seed N` replays a session's rolls); Unity's
+`Player.log` (`%USERPROFILE%\AppData\LocalLow\<company>\<product>`) is followed as it grows (a shorter file is a new
+run), and its `[play]` lines and anything that looks like an error are shown and written to the game's
+`Logs/playtests/<UTC>.log` under a header (repository, commit, version, backend); when the game closes, its player log
+(and a networked game's background `server.log`) are copied beside it, and the newest 20 sessions are kept. Headless
+(`--headless`) only starts it, logging to `Logs/player-headless.log`.

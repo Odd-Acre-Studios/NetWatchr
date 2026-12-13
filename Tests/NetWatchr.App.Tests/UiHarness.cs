@@ -45,6 +45,7 @@ internal sealed class UiHarness : IDisposable
     public FakeGames Games { get; private init; } = null!;
     public MemorySettings Settings { get; private init; } = null!;
     public FakeBuilds Builds { get; private init; } = null!;
+    public FakePlays Plays { get; private init; } = null!;
     public FakeUpdater Updater { get; }
     public MemorySink Sink { get; }
     public FakeTimeProvider Time { get; }
@@ -61,12 +62,13 @@ internal sealed class UiHarness : IDisposable
         var time = new FakeTimeProvider();
         var games = new FakeGames();
         var builds = new FakeBuilds();
-        var host = new AppHost(sink, updater, time, devCopy: !installed, games, games, recordings: null, recordingsFolder: null, settings, builds, games, games);
+        var plays = new FakePlays();
+        var host = new AppHost(sink, updater, time, devCopy: !installed, games, games, recordings: null, recordingsFolder: null, settings, builds, games, games, plays);
         var vm = new MainWindowViewModel(host);
         var window = new MainWindow { DataContext = vm, Host = host };
         window.Show();
         host.Start();
-        var harness = new UiHarness(host, updater, sink, time, vm, window) { Games = games, Settings = settings, Builds = builds };
+        var harness = new UiHarness(host, updater, sink, time, vm, window) { Games = games, Settings = settings, Builds = builds, Plays = plays };
         harness.Settle();
         return harness;
     }
@@ -79,6 +81,8 @@ internal sealed class UiHarness : IDisposable
         {
             Time.Advance(TimeSpan.FromMilliseconds(100));
             ViewModel.Tick();
+            // What the clock let continue runs now, as the app's dispatcher runs it between timer ticks.
+            Dispatcher.UIThread.RunJobs();
         }
         Settle();
     }
@@ -114,6 +118,50 @@ internal sealed class UiHarness : IDisposable
     {
         Window.Close();
         Host.Dispose();
+    }
+}
+
+/// <summary>Single-player sessions in memory: a player log that says the game started, and what was saved.</summary>
+internal sealed class FakePlays : NetWatchr.Core.Games.IPlayRecords
+{
+    public List<string> Saved { get; } = [];
+
+    public string PlayerLog(NetWatchr.Core.Games.GameProject game) => "Player.log";
+
+    public NetWatchr.Core.Games.ILogFollower Follow(string path) => new Log();
+
+    public NetWatchr.Core.Games.IPlayRecord Begin(NetWatchr.Core.Games.GameProject game, string stamp, string header) => new Record(this, stamp);
+
+    public (string Name, string Commit, bool Dirty) Repository(NetWatchr.Core.Games.GameProject game) => ("proto-test", "abc1234", false);
+
+    private sealed class Log : NetWatchr.Core.Games.ILogFollower
+    {
+        private bool _read;
+
+        public DateTimeOffset? LastWriteUtc => DateTimeOffset.MaxValue;
+
+        public IReadOnlyList<string> ReadNew()
+        {
+            if (_read)
+                return [];
+            _read = true;
+            return ["[play] 1.2 session.started seed=7"];
+        }
+
+        public IReadOnlyList<string> ReadRest() => ReadNew();
+    }
+
+    private sealed class Record(FakePlays plays, string stamp) : NetWatchr.Core.Games.IPlayRecord
+    {
+        public string Path => stamp + ".log";
+
+        public void Write(string line) => plays.Saved.Add(line);
+
+        public void Close(string closingLine, string playerLog, string? serverLog) => plays.Saved.Add(closingLine);
+
+        public void Dispose()
+        {
+        }
     }
 }
 

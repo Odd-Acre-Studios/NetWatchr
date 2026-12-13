@@ -11,11 +11,17 @@ All dates in this file are UTC (YYYY-MM-DD).
 | M2 | Live view: sessions, players, round trips, tick health, events, warnings, recording | Done 2026-12-13 (v0.2.1) |
 | M3 | Launcher: build, start, tile, stop and restart servers and clients | Done 2026-12-13 (v0.3.1) |
 | M4 | Live controls: command table, emulation, diagnostics; restarts where needed | Done 2026-12-13 (v0.4.2, template `modules-v81`) |
-| M5 | CLI: `run` and `check`; the play scripts become wrappers or retire | Part 1 in review (v0.5.0: `check`, the CLI shipped) |
+| M5 | CLI: `run` and `check`; the play scripts become wrappers or retire | Part 1 done (v0.5.0, template `modules-v82`); part 2 in review (v0.6.0: `play`) |
 
 Each milestone ends with Matt using it. Then the prototypes continue with proto-netcore 2b.
 
 ## Decisions (newest first)
+
+- **2026-12-13:** M5 part 2: `play` is the template's play.ps1 in C# (`PlaySession`, `PlayRules`; `PlayRecords`): build
+  (development for a networked game, release otherwise, IL2CPP on request), start in a 1600x900 window, show the
+  gameplay lines and errors live, save the session in the game's Logs/playtests/ (header, lines, player and server
+  logs; the newest 20 kept); `--headless` is Claude's start check. The app's Games page has Play. The template's
+  build.ps1 stays for its release and IL2CPP workflows: the one place the build steps still exist twice.
 
 - **2026-12-13:** M5 (Matt): the prototypes' CI downloads `netwatchr-cli` from a NetWatchr release (a zip on each
   release, pinned to a version, so a NetWatchr change reaches CI only when the pin moves); on Matt's machine a script

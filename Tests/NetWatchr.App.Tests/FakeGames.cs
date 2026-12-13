@@ -96,6 +96,8 @@ internal sealed class FakeGames : ISessionDirectory, ITelemetryConnector, IProce
 
         public bool HasExited { get; set; }
 
+        public int? ExitCode => HasExited ? 0 : null;
+
         public bool Killed { get; private set; }
 
         public void Kill()

@@ -179,6 +179,21 @@ public sealed class ProcessHost : IProcessHost
             }
         }
 
+        public int? ExitCode
+        {
+            get
+            {
+                try
+                {
+                    return process.HasExited ? process.ExitCode : null;
+                }
+                catch (InvalidOperationException)
+                {
+                    return null;
+                }
+            }
+        }
+
         public void Kill()
         {
             try

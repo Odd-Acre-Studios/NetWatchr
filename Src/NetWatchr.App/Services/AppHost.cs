@@ -17,7 +17,7 @@ public sealed class AppHost : IDisposable
 {
     public AppHost(IDiagSink sink, IUpdater updater, TimeProvider time, bool devCopy, ISessionDirectory sessions,
         ITelemetryConnector connector, IRecordingStore? recordings, string? recordingsFolder, ISettingsStore settings,
-        IBuildWorkspace workspace, IProcessHost processes, IWindowArranger windows)
+        IBuildWorkspace workspace, IProcessHost processes, IWindowArranger windows, IPlayRecords plays)
     {
         _settingsStore = settings;
         Settings = settings.Load();
@@ -30,7 +30,11 @@ public sealed class AppHost : IDisposable
         Monitor = new SessionMonitor(sessions, connector, recordings, time, Log);
         Builder = new GameBuilder(workspace, time, Log);
         Launcher = new Launcher(processes, windows, Monitor, time, Log);
+        Play = new PlaySession(processes, plays, time);
     }
+
+    /// <summary>Single-player playtests (the same session the CLI's play runs).</summary>
+    public PlaySession Play { get; }
 
     /// <summary>Builds games' players (the same builder the CLI uses).</summary>
     public GameBuilder Builder { get; }
@@ -79,7 +83,7 @@ public sealed class AppHost : IDisposable
         AppPaths paths = AppPaths.ForCurrentUser(dev);
         return new AppHost(new FileDiagSink(paths.Logs), new VelopackUpdater(), TimeProvider.System, dev,
             new SessionDirectory(SessionDirectory.Default), new TcpTelemetryConnector(), new RecordingStore(paths.Recordings), paths.Recordings,
-            new SettingsStore(paths.Settings), new UnityWorkspace(), new ProcessHost(), new WindowArranger());
+            new SettingsStore(paths.Settings), new UnityWorkspace(), new ProcessHost(), new WindowArranger(), new PlayRecords());
     }
 
     public void Start()

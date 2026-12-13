@@ -24,6 +24,8 @@ internal static class CliApp
                 .WithDescription("Build a game's Windows player (development by default), as the app does.");
             config.AddCommand<Commands.RunCommand>("run")
                 .WithDescription("Run a server and clients of a game, watch them, then stop them cleanly.");
+            config.AddCommand<Commands.PlayCommand>("play")
+                .WithDescription("A single-player playtest: build, start the game, show its gameplay lines live, save the session.");
             config.AddCommand<Commands.CheckCommand>("check")
                 .WithDescription("The network check: a headless server and bot clients, their logs and telemetry checked (what CI runs).");
             config.AddCommand<Commands.CommandCommand>("command")

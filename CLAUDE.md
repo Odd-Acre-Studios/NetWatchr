@@ -18,7 +18,7 @@ It is **.NET 10 + Avalonia 12**, set up like Matt's StreamWall (Klakr's layout, 
 RingView), released with Velopack from this **public** repo. Unlike those apps it belongs to Odd Acre Studios:
 the Odd Acre rules apply (UTC dates, US English from the shared word list, Matt makes every commit).
 
-Status: **v0.5.0.** M0 to M3 done (repository and updates; the game side; the live view; the launcher); M4 done (live controls, template `modules-v81`); M5 (the CLI replaces the play and check scripts) under way. See `Docs/workplan.md`.
+Status: **v0.6.0.** M0 to M3 done (repository and updates; the game side; the live view; the launcher); M4 done (live controls, template `modules-v81`); M5 (the CLI replaces the play and check scripts): part 1 released (template `modules-v82`), part 2 (`play`) in review. See `Docs/workplan.md`.
 
 ## Privacy (non-negotiable)
 
@@ -49,6 +49,8 @@ dotnet run --project Src/NetWatchr.Cli -- build <game folder> [--release]
 dotnet run --project Src/NetWatchr.Cli -- run <game folder> [--build development|release] [--clients 2] [--headless]
     [--bot] [--latency MS] [--loss PERCENT] [--seconds 45] [--record <folder>]   # Claude: always --headless
 dotnet run --project Src/NetWatchr.Cli -- command <process id or label> [name] [--arg name=value]...   # no name: list them
+dotnet run --project Src/NetWatchr.Cli -- play <game folder> [--skip-build] [--il2cpp] [--fullscreen] [--seed N] [--headless] [--no-wait]
+    # Claude: only --headless, then read Logs/player-headless.log and stop exactly the printed process id
 dotnet run --project Src/NetWatchr.Cli -- check <game folder> [--build development] [--clients 2] [--seconds 45] [--session <folder>]
 dotnet run --project Src/NetWatchr.Cli -- build <game folder> [--release]
 dotnet run --project Src/NetWatchr.Cli -- run <game folder> [--build development|release] [--clients 2] [--headless] [--bot]
