@@ -132,3 +132,9 @@ All in Core, behind interfaces Platform implements; the app's Games page and the
   The CLI's `command` does the same, and names a value out of range instead of sending it.
 - **Restarts:** what applies only when a process starts (clients, bots, headless, the build) is changed with the Games
   page's Relaunch (stop everything launched, then launch with the page's settings).
+
+Controls (v0.4.1, template `modules-v81`): each argument says how it's shown: a choice (`options`, a name per value)
+is a row of buttons, and a command whose one argument is a choice runs on a click; a range with a `step` or `presets`
+is a slider that snaps to its step, with the presets as buttons and a box for any exact value; anything else (an id)
+is a number box. Every control follows the game's current value from each sample's `settings`, unless Matt has
+changed it and not yet run it.

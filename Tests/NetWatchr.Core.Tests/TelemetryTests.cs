@@ -239,7 +239,8 @@ public sealed class CommandTests
         Hello hello = (Hello)TelemetryParser.Parse(Hello)!;
         CommandInfo emulate = hello.Commands[0];
         (emulate.Name, emulate.RunsHere).Should().Be(("net.emulate", true));
-        emulate.Args.Should().Equal(new ArgumentInfo("latencyMs", "Added round trip (ms)", 0, 400, 0), new ArgumentInfo("lossPercent", "Loss (%)", 0, 20, 0));
+        emulate.Args.Select(a => (a.Name, a.Label, a.Min, a.Max, a.Default)).Should().Equal(
+            ("latencyMs", "Added round trip (ms)", 0, 400, 0), ("lossPercent", "Loss (%)", 0, 20, 0));
         hello.Commands[1].Should().BeEquivalentTo(new { Name = "stats.clear", RunsHere = false, Args = Array.Empty<ArgumentInfo>() });
     }
 
@@ -319,5 +320,26 @@ public sealed class CommandTests
         public void Dispose()
         {
         }
+    }
+}
+
+public sealed class ControlDescriptionTests
+{
+    [Fact]
+    public void StepsPresetsOptionsAndSettingsAreRead()
+    {
+        Hello hello = (Hello)TelemetryParser.Parse("""{"type":"hello","t":0,"protocol":1,"product":"P","version":"1","role":"client","label":"c","pid":1,"startedUtc":"x","logs":"l","commands":[{"name":"net.emulate","description":"d","runsOn":"here","args":[{"name":"latencyMs","label":"L","min":0,"max":1000,"default":0,"step":5,"presets":[0,100],"options":[]}]},{"name":"gather.mode","description":"d","runsOn":"server","args":[{"name":"choice","label":"Mode","min":0,"max":2,"default":0,"step":1,"presets":[],"options":["Data","Passive","Hotspot"]}]},{"name":"node.restore","description":"d","runsOn":"server","args":[{"name":"node","label":"Node id","min":1,"max":10000,"default":1}]}]}""")!;
+        ArgumentInfo latency = hello.Commands[0].Args[0];
+        (latency.Step, latency.IsSlider, latency.IsChoice).Should().Be((5, true, false));
+        latency.PresetValues.Should().Equal(0, 100);
+        ArgumentInfo mode = hello.Commands[1].Args[0];
+        (mode.IsChoice, mode.IsSlider).Should().Be((true, false));
+        mode.OptionNames.Should().Equal("Data", "Passive", "Hotspot");
+        ArgumentInfo node = hello.Commands[2].Args[0];
+        (node.IsChoice, node.IsSlider).Should().Be((false, false), "an id is a number box");
+
+        Sample sample = (Sample)TelemetryParser.Parse("""{"type":"sample","t":1,"fps":60,"worstFrameMs":9,"gauges":{},"connections":[],"settings":{"net.emulate.latencyMs":150}}""")!;
+        sample.Setting("net.emulate", "latencyMs").Should().Be(150);
+        sample.Setting("net.emulate", "lossPercent").Should().BeNull();
     }
 }

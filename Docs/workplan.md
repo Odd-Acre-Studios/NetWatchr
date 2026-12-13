@@ -10,12 +10,19 @@ All dates in this file are UTC (YYYY-MM-DD).
 | M1 | Game side (Odd Acre template): localhost telemetry API, session folder, launch arguments shared | Done 2026-12-13 (template `modules-v78`) |
 | M2 | Live view: sessions, players, round trips, tick health, events, warnings, recording | Done 2026-12-13 (v0.2.1) |
 | M3 | Launcher: build, start, tile, stop and restart servers and clients | Done 2026-12-13 (v0.3.1) |
-| M4 | Live controls: command table, emulation, diagnostics; restarts where needed | In review (v0.4.0, template `modules-v80`) |
+| M4 | Live controls: command table, emulation, diagnostics; restarts where needed | In review (v0.4.1, template `modules-v81`) |
 | M5 | CLI: `run` and `check`; the play scripts become wrappers or retire | Next |
 
 Each milestone ends with Matt using it. Then the prototypes continue with proto-netcore 2b.
 
 ## Decisions (newest first)
+
+- **2026-12-13:** After the M4 playtest (Matt): a choice is a row of buttons (one click runs a one-choice command); a
+  range is a slider that snaps to its step, with preset buttons for the values tested most and a box for any exact
+  value, so a test can be repeated ("one test is 99 ms and the next one is 101 ms"); emulation's ranges widened for
+  extremes (latency 1000 ms, jitter 200 ms, loss 50%), F1's sliders the same. Each sample carries the game's current
+  settings, so the controls follow a change made in F1. A server runs its own server commands (the playtest's
+  refused gather.mode); only a command about a player's own things needs a client.
 
 - **2026-12-13:** M4: a game describes its command table in its hello (where each command runs, `server` or `here`,
   and its whole-number arguments with ranges and defaults); NetWatchr builds its controls from that and sends

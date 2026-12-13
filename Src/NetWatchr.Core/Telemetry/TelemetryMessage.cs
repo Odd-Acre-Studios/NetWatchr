@@ -58,8 +58,23 @@ public sealed record CommandInfo(string Name, string Description, bool RunsHere 
     }
 }
 
-/// <summary>A command's argument: its name, what F1 calls it, its range and its value when it isn't given.</summary>
-public sealed record ArgumentInfo(string Name, string Label, int Min, int Max, int Default);
+/// <summary>
+/// A command's argument: its name, what F1 calls it, its range, its value when it isn't given, the step a slider snaps
+/// to, the values tested most (presets) and, for a choice, a name for each value from <see cref="Min"/> up (options).
+/// </summary>
+public sealed record ArgumentInfo(string Name, string Label, int Min, int Max, int Default, int Step = 1,
+    IReadOnlyList<int>? Presets = null, IReadOnlyList<string>? Options = null)
+{
+    public IReadOnlyList<int> PresetValues => Presets ?? [];
+
+    public IReadOnlyList<string> OptionNames => Options ?? [];
+
+    /// <summary>A choice: one name per value in range, shown as buttons.</summary>
+    public bool IsChoice => OptionNames.Count > 0 && OptionNames.Count == Max - Min + 1;
+
+    /// <summary>A range a slider can cover with its steps (latency, loss); otherwise a number box (an id).</summary>
+    public bool IsSlider => !IsChoice && Step > 0 && (Max - Min) / Step <= 2000 && (PresetValues.Count > 0 || Step > 1);
+}
 
 /// <summary>A gameplay or network event (what the game's PlayLog logs), with its fields as text.</summary>
 public sealed record GameEvent(double Seconds, string Name, IReadOnlyList<KeyValuePair<string, string>> Fields) : TelemetryMessage(Seconds)
@@ -68,9 +83,16 @@ public sealed record GameEvent(double Seconds, string Name, IReadOnlyList<KeyVal
 }
 
 /// <summary>Four a second: the frame rate, the worst frame, named gauges and every connection's round trip.</summary>
+/// <remarks>
+/// <see cref="Settings"/>: the current value of each command argument, as <c>command.argument</c>, however it was set
+/// (F1 or NetWatchr); NetWatchr's controls follow them.
+/// </remarks>
 public sealed record Sample(double Seconds, double Fps, double WorstFrameMs, IReadOnlyDictionary<string, double> Gauges,
-    IReadOnlyList<ConnectionSample> Connections) : TelemetryMessage(Seconds)
+    IReadOnlyList<ConnectionSample> Connections, IReadOnlyDictionary<string, int>? Settings = null) : TelemetryMessage(Seconds)
 {
+    public int? Setting(string command, string argument) =>
+        Settings is not null && Settings.TryGetValue(command + "." + argument, out int value) ? value : null;
+
     public double? Gauge(string name) => Gauges.TryGetValue(name, out double value) ? value : null;
 }
 
@@ -138,7 +160,8 @@ public static class TelemetryParser
                     foreach (JsonElement argument in args.EnumerateArray())
                     {
                         arguments.Add(new ArgumentInfo(Text(argument, "name") ?? "", Text(argument, "label") ?? Text(argument, "name") ?? "",
-                            (int)(Number(argument, "min") ?? 0), (int)(Number(argument, "max") ?? 0), (int)(Number(argument, "default") ?? 0)));
+                            (int)(Number(argument, "min") ?? 0), (int)(Number(argument, "max") ?? 0), (int)(Number(argument, "default") ?? 0),
+                            Math.Max(1, (int)(Number(argument, "step") ?? 1)), Numbers(argument, "presets"), Texts(argument, "options")));
                     }
                 }
                 commands.Add(new CommandInfo(Text(command, "name") ?? "", Text(command, "description") ?? "", Text(command, "runsOn") == "here", arguments));
@@ -166,7 +189,16 @@ public static class TelemetryParser
             foreach (JsonElement connection in list.EnumerateArray())
                 connections.Add(new ConnectionSample((int)(Number(connection, "id") ?? 0), Number(connection, "rttMs") ?? 0));
         }
-        return new Sample(seconds, Number(root, "fps") ?? 0, Number(root, "worstFrameMs") ?? 0, gauges, connections);
+        var settings = new Dictionary<string, int>(StringComparer.Ordinal);
+        if (root.TryGetProperty("settings", out JsonElement values) && values.ValueKind == JsonValueKind.Object)
+        {
+            foreach (JsonProperty setting in values.EnumerateObject())
+            {
+                if (setting.Value.ValueKind == JsonValueKind.Number)
+                    settings[setting.Name] = (int)setting.Value.GetDouble();
+            }
+        }
+        return new Sample(seconds, Number(root, "fps") ?? 0, Number(root, "worstFrameMs") ?? 0, gauges, connections, settings);
     }
 
     private static List<KeyValuePair<string, string>> ReadFields(JsonElement root)
@@ -189,6 +221,16 @@ public static class TelemetryParser
         }
         return fields;
     }
+
+    private static List<int> Numbers(JsonElement element, string name) =>
+        element.TryGetProperty(name, out JsonElement list) && list.ValueKind == JsonValueKind.Array
+            ? list.EnumerateArray().Where(e => e.ValueKind == JsonValueKind.Number).Select(e => (int)e.GetDouble()).ToList()
+            : [];
+
+    private static List<string> Texts(JsonElement element, string name) =>
+        element.TryGetProperty(name, out JsonElement list) && list.ValueKind == JsonValueKind.Array
+            ? list.EnumerateArray().Where(e => e.ValueKind == JsonValueKind.String).Select(e => e.GetString() ?? "").ToList()
+            : [];
 
     internal static string? Text(JsonElement element, string name) =>
         element.TryGetProperty(name, out JsonElement value) && value.ValueKind == JsonValueKind.String ? value.GetString() : null;

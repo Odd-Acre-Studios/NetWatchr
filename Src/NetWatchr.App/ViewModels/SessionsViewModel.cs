@@ -345,6 +345,12 @@ public sealed partial class SessionsViewModel : ObservableObject
             foreach (CommandInfo command in process.Hello?.Commands ?? [])
                 Commands.Add(new CommandControl(command, RunCommand));
         }
+        // The game's current values (F1's changes included) shown in the controls, unless Matt is changing them.
+        if (process.LatestSample is { } sample)
+        {
+            foreach (CommandControl command in Commands)
+                command.Follow(sample.Setting);
+        }
         // Answers to what was sent: shown as they arrive.
         if (process.Results.Count != _shownResults || other)
         {

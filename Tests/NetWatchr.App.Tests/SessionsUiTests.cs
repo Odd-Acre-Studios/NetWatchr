@@ -200,11 +200,13 @@ public sealed class SessionsUiTests
         ui.Named<TabControl>("DetailTabs").SelectedIndex = 1;
         ui.Settle();
 
-        sessions.Commands.Select(c => (c.Name, c.Place)).Should().Equal(("net.emulate", "runs in this process"), ("stats.clear", "runs on the server"));
+        sessions.Commands.Select(c => (c.Name, c.Place)).Should().Equal(
+            ("net.emulate", "runs in this process"), ("diag.smoothness", "runs in this process"), ("stats.clear", "runs on the server"));
         CommandControl emulate = sessions.Commands[0];
         ArgumentControl latency = emulate.Arguments.Single();
-        (latency.Label, latency.Min, latency.Max, latency.Value).Should().Be(("Added round trip (ms)", 0m, 400m, 0m));
-        ui.Named<ItemsControl>("CommandList").ItemCount.Should().Be(2);
+        (latency.Label, latency.Min, latency.Max, latency.Value, latency.IsSlider).Should().Be(("Added round trip (ms)", 0m, 1000m, 0m, true));
+        latency.Presets.Select(p => p.Label).Should().Equal("0", "50", "100", "150");
+        ui.Named<ItemsControl>("CommandList").ItemCount.Should().Be(3);
 
         latency.Value = 150;
         emulate.RunCommand.Execute(null);
@@ -212,5 +214,44 @@ public sealed class SessionsUiTests
         ui.Games.Received.Single().Line.Should().Be("{\"type\":\"command\",\"requestId\":\"nw-1\",\"name\":\"net.emulate\",\"args\":{\"latencyMs\":150}}");
         sessions.ActionStatus.Should().Be("net.emulate on client1: ran.");
         ui.LogText.Should().Contain("User: run net.emulate (latencyMs 150) on client1 (process 2)");
+    });
+
+    /// <summary>
+    /// Matt, 2026-12-13: a slider that can't hit 100 exactly makes a test impossible to repeat; a choice should be
+    /// buttons; and a change made in F1 should show in NetWatchr.
+    /// </summary>
+    [Fact]
+    public Task SlidersSnapPresetsAreExactChoicesAreButtonsAndTheControlsFollowTheGame() => TestApp.Run(() =>
+    {
+        using UiHarness ui = UiHarness.Start();
+        ui.Games.Start(2, "client", "client1");
+        ui.Run(TimeSpan.FromSeconds(1));
+        SessionsViewModel sessions = ui.ViewModel.Sessions;
+        sessions.SelectedProcess = sessions.Processes.Single();
+        ui.Named<TabControl>("DetailTabs").SelectedIndex = 1;
+        ui.Settle();
+        ArgumentControl latency = sessions.Commands[0].Arguments.Single();
+        CommandControl smoothness = sessions.Commands[1];
+
+        latency.SliderValue = 99.2;
+        latency.Value.Should().Be(100, "the slider snaps to its 5 ms steps");
+        latency.Presets.Single(p => p.Value == 150).ChooseCommand.Execute(null);
+        latency.Value.Should().Be(150, "a preset is that exact value");
+
+        smoothness.ShowRun.Should().BeFalse("one choice: a click runs it");
+        smoothness.Arguments.Single().Options.Select(o => o.Label).Should().Equal("Off", "On");
+        smoothness.Arguments.Single().Options[0].ChooseCommand.Execute(null);
+        ui.Run(TimeSpan.FromSeconds(1));
+        ui.Games.Received.Last().Line.Should().Contain("\"name\":\"diag.smoothness\"").And.Contain("\"on\":0");
+
+        // F1 changed them in the game: the controls follow (the latency only once it has been sent, as Matt was editing it).
+        ui.Games.Send(2, """{"type":"sample","t":20,"fps":144,"worstFrameMs":8,"gauges":{},"connections":[],"settings":{"net.emulate.latencyMs":300,"diag.smoothness.on":1}}""");
+        ui.Run(TimeSpan.FromSeconds(1));
+        smoothness.Arguments.Single().Options.Single(o => o.IsCurrent).Label.Should().Be("On");
+        latency.Value.Should().Be(150, "Matt's unsent value isn't overwritten");
+        sessions.Commands[0].RunCommand.Execute(null);
+        ui.Games.Send(2, """{"type":"sample","t":21,"fps":144,"worstFrameMs":8,"gauges":{},"connections":[],"settings":{"net.emulate.latencyMs":250}}""");
+        ui.Run(TimeSpan.FromSeconds(1));
+        latency.Value.Should().Be(250, "once sent, it follows the game again");
     });
 }

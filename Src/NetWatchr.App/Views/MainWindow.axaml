@@ -130,14 +130,14 @@
                         <TabItem x:Name="CommandsTab" Header="Commands">
                             <DockPanel>
                                 <TextBlock DockPanel.Dock="Top" Opacity="0.7" TextWrapping="Wrap" Margin="0,0,0,8"
-                                           Text="This process's command table: what its F1 panel can do, and nothing more. Changes apply now, without a restart." />
+                                           Text="This process's command table: what its F1 panel can do, and nothing more. Changes apply now, without a restart; the controls show the game's current values, changes made in F1 included." />
                                 <ScrollViewer>
                                     <ItemsControl x:Name="CommandList" ItemsSource="{Binding Commands}">
                                         <ItemsControl.ItemTemplate>
                                             <DataTemplate x:DataType="vm:CommandControl">
                                                 <Border Padding="8" Margin="0,0,0,6" CornerRadius="4" Background="{DynamicResource SystemControlBackgroundChromeMediumLowBrush}">
                                                     <DockPanel>
-                                                        <Button DockPanel.Dock="Right" Content="Run" Command="{Binding RunCommand}" VerticalAlignment="Top" />
+                                                        <Button DockPanel.Dock="Right" Content="Run" Command="{Binding RunCommand}" VerticalAlignment="Top" IsVisible="{Binding ShowRun}" />
                                                         <StackPanel Spacing="4">
                                                             <TextBlock>
                                                                 <Run Text="{Binding Name}" FontWeight="SemiBold" /><Run Text="   " /><Run Text="{Binding Place}" Foreground="Gray" />
@@ -151,9 +151,45 @@
                                                                 </ItemsControl.ItemsPanel>
                                                                 <ItemsControl.ItemTemplate>
                                                                     <DataTemplate x:DataType="vm:ArgumentControl">
-                                                                        <StackPanel Orientation="Horizontal" Spacing="6">
-                                                                            <TextBlock Text="{Binding Label}" VerticalAlignment="Center" />
-                                                                            <NumericUpDown Value="{Binding Value}" Minimum="{Binding Min}" Maximum="{Binding Max}" Increment="1" FormatString="0" Width="120" />
+                                                                        <StackPanel Spacing="4" MinWidth="320">
+                                                                            <TextBlock Text="{Binding Label}" />
+                                                                            <!-- A choice: a button per named value; the current one highlighted. -->
+                                                                            <ItemsControl ItemsSource="{Binding Options}" IsVisible="{Binding IsChoice}">
+                                                                                <ItemsControl.ItemsPanel>
+                                                                                    <ItemsPanelTemplate>
+                                                                                        <StackPanel Orientation="Horizontal" Spacing="4" />
+                                                                                    </ItemsPanelTemplate>
+                                                                                </ItemsControl.ItemsPanel>
+                                                                                <ItemsControl.ItemTemplate>
+                                                                                    <DataTemplate x:DataType="vm:OptionButton">
+                                                                                        <Button Content="{Binding Label}" Command="{Binding ChooseCommand}" Classes.current="{Binding IsCurrent}" />
+                                                                                    </DataTemplate>
+                                                                                </ItemsControl.ItemTemplate>
+                                                                            </ItemsControl>
+                                                                            <!-- A range: a slider that snaps to its step, the values tested most, and any exact value. -->
+                                                                            <StackPanel Spacing="4" IsVisible="{Binding IsSlider}">
+                                                                                <DockPanel>
+                                                                                    <NumericUpDown DockPanel.Dock="Right" Value="{Binding Value}" Minimum="{Binding Min}" Maximum="{Binding Max}"
+                                                                                                   Increment="1" FormatString="0" Width="110" Margin="8,0,0,0" />
+                                                                                    <Slider Minimum="{Binding SliderMin}" Maximum="{Binding SliderMax}" Value="{Binding SliderValue}"
+                                                                                            TickFrequency="{Binding Step}" IsSnapToTickEnabled="True" TickPlacement="None" />
+                                                                                </DockPanel>
+                                                                                <ItemsControl ItemsSource="{Binding Presets}">
+                                                                                    <ItemsControl.ItemsPanel>
+                                                                                        <ItemsPanelTemplate>
+                                                                                            <WrapPanel ItemSpacing="4" LineSpacing="4" />
+                                                                                        </ItemsPanelTemplate>
+                                                                                    </ItemsControl.ItemsPanel>
+                                                                                    <ItemsControl.ItemTemplate>
+                                                                                        <DataTemplate x:DataType="vm:PresetButton">
+                                                                                            <Button Content="{Binding Label}" Command="{Binding ChooseCommand}" Padding="8,2" />
+                                                                                        </DataTemplate>
+                                                                                    </ItemsControl.ItemTemplate>
+                                                                                </ItemsControl>
+                                                                            </StackPanel>
+                                                                            <!-- Anything else (an id): a number box in range. -->
+                                                                            <NumericUpDown Value="{Binding Value}" Minimum="{Binding Min}" Maximum="{Binding Max}" Increment="1" FormatString="0" Width="140"
+                                                                                           HorizontalAlignment="Left" IsVisible="{Binding IsNumber}" />
                                                                         </StackPanel>
                                                                     </DataTemplate>
                                                                 </ItemsControl.ItemTemplate>

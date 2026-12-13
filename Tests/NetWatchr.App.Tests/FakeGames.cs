@@ -24,7 +24,7 @@ internal sealed class FakeGames : ISessionDirectory, ITelemetryConnector, IProce
     public List<(int ProcessId, WindowRect Rect)> Placed { get; } = [];
 
     /// <summary>The command table every process describes in its hello (as the game sends it).</summary>
-    public string Commands { get; set; } = """[{"name":"net.emulate","description":"Latency.","runsOn":"here","args":[{"name":"latencyMs","label":"Added round trip (ms)","min":0,"max":400,"default":0}]},{"name":"stats.clear","description":"Forget the stats.","runsOn":"server","args":[]}]""";
+    public string Commands { get; set; } = """[{"name":"net.emulate","description":"Latency.","runsOn":"here","args":[{"name":"latencyMs","label":"Added round trip (ms)","min":0,"max":1000,"default":0,"step":5,"presets":[0,50,100,150],"options":[]}]},{"name":"diag.smoothness","description":"Smoothness logs.","runsOn":"here","args":[{"name":"on","label":"Smoothness logs","min":0,"max":1,"default":1,"step":1,"presets":[],"options":["Off","On"]}]},{"name":"stats.clear","description":"Forget the stats.","runsOn":"server","args":[]}]""";
 
     /// <summary>Every command line a process was sent.</summary>
     public List<(int ProcessId, string Line)> Received { get; } = [];
