@@ -5,7 +5,8 @@ start a server and clients, see every connection, round trip and tick in one win
 diagnostics live, and record each session so it can be read later. It replaces a handful of terminal windows
 and launch scripts.
 
-Status: **M0 and M1 done** (the repository, updates and releases; the game side, in the Odd Acre template). The live view comes next; see
+Status: **M2** (the live view: every running game session, its processes, round trips, frame rates, events and flags,
+recorded to disk). The launcher comes next; see
 [`Docs/workplan.md`](Docs/workplan.md).
 
 ## Install

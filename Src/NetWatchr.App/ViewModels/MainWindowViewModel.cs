@@ -12,13 +12,49 @@ namespace NetWatchr.App.ViewModels;
 /// </summary>
 public sealed partial class MainWindowViewModel : ObservableObject
 {
+    /// <summary>The monitor is pumped every tick and the page refreshed every <see cref="TicksPerRefresh"/>th.</summary>
+    public const int TicksPerRefresh = 3;
+
     private readonly AppHost _host;
+    private int _ticks;
 
     public MainWindowViewModel(AppHost host)
     {
         _host = host;
+        Sessions = new SessionsViewModel(host.Monitor, host.Time);
+        RecordingText = host.RecordingsFolder is null ? "Not recording." : "Recording every session (the newest 50 or 2 GB are kept).";
         host.Updates.StateChanged += Show;
         Show(host.Updates.State);
+    }
+
+    public SessionsViewModel Sessions { get; }
+
+    public string RecordingText { get; }
+
+    public bool CanOpenRecordings => _host.RecordingsFolder is not null;
+
+    /// <summary>Asks the shell to show a folder (the app sets it; tests leave it alone).</summary>
+    public Action<string>? OpenFolder { get; set; }
+
+    /// <summary>
+    /// Called by the window's timer (about ten times a second): reads what the game processes sent, and refreshes
+    /// the page a few times a second.
+    /// </summary>
+    public void Tick()
+    {
+        _host.Monitor.Pump();
+        if (++_ticks % TicksPerRefresh == 0)
+            Sessions.Refresh();
+    }
+
+    [RelayCommand]
+    private void OpenRecordings()
+    {
+        if (_host.RecordingsFolder is { } folder)
+        {
+            Directory.CreateDirectory(folder);
+            OpenFolder?.Invoke(folder);
+        }
     }
 
     public string Title { get; } = "NetWatchr v" + AppHost.Version;

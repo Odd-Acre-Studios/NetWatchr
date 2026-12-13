@@ -6,6 +6,7 @@ using Avalonia.Threading;
 using NetWatchr.App.Services;
 using NetWatchr.App.ViewModels;
 using NetWatchr.App.Views;
+using NetWatchr.Platform;
 
 namespace NetWatchr.App;
 
@@ -20,8 +21,12 @@ public sealed partial class App : Application
             desktop.ShutdownMode = ShutdownMode.OnMainWindowClose;
 
             AppHost host = AppHost.CreateReal(dev: Program.IsDevCopy);
-            var window = new MainWindow { DataContext = new MainWindowViewModel(host) };
+            var viewModel = new MainWindowViewModel(host) { OpenFolder = ShellOpen.Folder };
+            var window = new MainWindow { DataContext = viewModel };
             desktop.MainWindow = window;
+
+            // Reads the game processes about ten times a second, on the UI thread (the monitor's one thread).
+            var pump = new DispatcherTimer(TimeSpan.FromMilliseconds(100), DispatcherPriority.Background, (_, _) => viewModel.Tick());
 
             // A second launch asks this one to show its window.
             var activation = new CancellationTokenSource();
@@ -29,10 +34,15 @@ public sealed partial class App : Application
 
             desktop.Exit += (_, _) =>
             {
+                pump.Stop();
                 activation.Cancel();
                 host.Dispose();
             };
-            window.Opened += (_, _) => host.Start();
+            window.Opened += (_, _) =>
+            {
+                host.Start();
+                pump.Start();
+            };
         }
         base.OnFrameworkInitializationCompleted();
     }

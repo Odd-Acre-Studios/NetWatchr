@@ -1,12 +1,14 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <!--
-    The command line -> netwatchr-cli.exe: everything CI and headless runs need from NetWatchr, with no
-    window (from M5: run a server and clients, check a session). Not named NetWatchr.exe: Windows file
-    names ignore case, and the app owns that name.
+    The command line -> netwatchr-cli.exe: NetWatchr with no window, for CI and headless runs. It runs the same Core
+    and Platform logic as the app; only how it shows things differs. Not named NetWatchr.exe: Windows file names
+    ignore case, and the app owns that name.
   -->
   <PropertyGroup>
     <OutputType>Exe</OutputType>
-    <TargetFramework>net10.0</TargetFramework>
+    <!-- Windows, like Platform, which it shares with the app (sessions, sockets, processes). -->
+    <TargetFramework>$(NetWatchrWindowsTfm)</TargetFramework>
+    <SupportedOSPlatformVersion>$(NetWatchrMinWindows)</SupportedOSPlatformVersion>
     <AssemblyName>netwatchr-cli</AssemblyName>
     <RootNamespace>NetWatchr.Cli</RootNamespace>
   </PropertyGroup>
@@ -21,5 +23,6 @@
 
   <ItemGroup>
     <ProjectReference Include="..\NetWatchr.Core\NetWatchr.Core.csproj" />
+    <ProjectReference Include="..\NetWatchr.Platform\NetWatchr.Platform.csproj" />
   </ItemGroup>
 </Project>

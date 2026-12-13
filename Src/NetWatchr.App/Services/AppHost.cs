@@ -1,22 +1,28 @@
 using System.Reflection;
 using NetWatchr.Core.Diagnostics;
+using NetWatchr.Core.Sessions;
 using NetWatchr.Core.Updates;
 using NetWatchr.Platform;
 
 namespace NetWatchr.App.Services;
 
 /// <summary>
-/// The app's services, wired once: the log, the updater and its schedule. The real host writes to
-/// <c>%APPDATA%\NetWatchr</c> and reads GitHub releases; tests build one on fakes.
+/// The app's services, wired once: the log, the updater and its schedule, and the session monitor (the same one the
+/// CLI runs). The real host writes to <c>%APPDATA%\NetWatchr</c>, reads GitHub releases and watches the machine's
+/// game sessions; tests build one on fakes.
 /// </summary>
 public sealed class AppHost : IDisposable
 {
-    public AppHost(IDiagSink sink, IUpdater updater, TimeProvider time, bool devCopy)
+    public AppHost(IDiagSink sink, IUpdater updater, TimeProvider time, bool devCopy, ISessionDirectory sessions,
+        ITelemetryConnector connector, IRecordingStore? recordings, string? recordingsFolder)
     {
         Sink = sink;
         DevCopy = devCopy;
+        Time = time;
+        RecordingsFolder = recordingsFolder;
         Log = new DiagLog(sink, new LogRedactor());
         Updates = new UpdateService(updater, time, Log);
+        Monitor = new SessionMonitor(sessions, connector, recordings, time, Log);
     }
 
     /// <summary>The app's version, as Directory.Build.props set it.</summary>
@@ -31,10 +37,19 @@ public sealed class AppHost : IDisposable
 
     public bool DevCopy { get; }
 
+    public TimeProvider Time { get; }
+
+    /// <summary>Every game session on this machine, as the CLI sees them too.</summary>
+    public SessionMonitor Monitor { get; }
+
+    /// <summary>Where sessions are recorded, or null when recording is off.</summary>
+    public string? RecordingsFolder { get; }
+
     public static AppHost CreateReal(bool dev)
     {
         AppPaths paths = AppPaths.ForCurrentUser(dev);
-        return new AppHost(new FileDiagSink(paths.Logs), new VelopackUpdater(), TimeProvider.System, dev);
+        return new AppHost(new FileDiagSink(paths.Logs), new VelopackUpdater(), TimeProvider.System, dev,
+            new SessionDirectory(SessionDirectory.Default), new TcpTelemetryConnector(), new RecordingStore(paths.Recordings), paths.Recordings);
     }
 
     public void Start()
@@ -45,6 +60,7 @@ public sealed class AppHost : IDisposable
 
     public void Dispose()
     {
+        Monitor.Dispose();
         Updates.OnQuit();
         Updates.Dispose();
         Log.AppStopped();

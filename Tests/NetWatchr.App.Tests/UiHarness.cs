@@ -42,6 +42,7 @@ internal sealed class UiHarness : IDisposable
     }
 
     public AppHost Host { get; }
+    public FakeGames Games { get; private init; } = null!;
     public FakeUpdater Updater { get; }
     public MemorySink Sink { get; }
     public FakeTimeProvider Time { get; }
@@ -55,14 +56,27 @@ internal sealed class UiHarness : IDisposable
         var updater = new FakeUpdater { IsInstalled = installed };
         var sink = new MemorySink();
         var time = new FakeTimeProvider();
-        var host = new AppHost(sink, updater, time, devCopy: !installed);
+        var games = new FakeGames();
+        var host = new AppHost(sink, updater, time, devCopy: !installed, games, games, recordings: null, recordingsFolder: null);
         var vm = new MainWindowViewModel(host);
         var window = new MainWindow { DataContext = vm };
         window.Show();
         host.Start();
-        var harness = new UiHarness(host, updater, sink, time, vm, window);
+        var harness = new UiHarness(host, updater, sink, time, vm, window) { Games = games };
         harness.Settle();
         return harness;
+    }
+
+    /// <summary>What the window's timer does: a second of ticks (the clock moves with them), then settles.</summary>
+    public void Run(TimeSpan span)
+    {
+        int ticks = (int)(span.TotalMilliseconds / 100);
+        for (int i = 0; i < ticks; i++)
+        {
+            Time.Advance(TimeSpan.FromMilliseconds(100));
+            ViewModel.Tick();
+        }
+        Settle();
     }
 
     /// <summary>Lets layout and pending work settle for a while.</summary>

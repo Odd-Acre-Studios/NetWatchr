@@ -18,6 +18,8 @@ internal static class CliApp
             config.SetApplicationName("netwatchr-cli");
             config.AddCommand<Commands.VersionCommand>("version")
                 .WithDescription("Print NetWatchr's version.");
+            config.AddCommand<Commands.SessionsCommand>("sessions")
+                .WithDescription("Show every game session on this machine: its processes, round trips, frame rates and flags.");
         });
         return app;
     }

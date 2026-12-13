@@ -1,0 +1,149 @@
+using System.Globalization;
+using System.Text.Json;
+
+namespace NetWatchr.Core.Telemetry;
+
+/// <summary>
+/// One line a game process sent (protocol 1: the Odd Acre template's OddAcre.Proto.Telemetry, Docs/TECHARCH.md):
+/// a <see cref="Hello"/> first, then <see cref="GameEvent"/>s, <see cref="Sample"/>s and <see cref="CommandResult"/>s.
+/// </summary>
+public abstract record TelemetryMessage(double Seconds)
+{
+    /// <summary>The protocol this NetWatchr reads. A game with another one is shown, not read.</summary>
+    public const int Protocol = 1;
+}
+
+/// <summary>Who the process is and what it can be asked to do (its F1 command table).</summary>
+public sealed record Hello(int ProtocolVersion, string Product, string Version, string Role, string? Label, int ProcessId,
+    DateTimeOffset StartedUtc, string LogsFolder, IReadOnlyList<CommandInfo> Commands) : TelemetryMessage(0);
+
+public sealed record CommandInfo(string Name, string Description);
+
+/// <summary>A gameplay or network event (what the game's PlayLog logs), with its fields as text.</summary>
+public sealed record GameEvent(double Seconds, string Name, IReadOnlyList<KeyValuePair<string, string>> Fields) : TelemetryMessage(Seconds)
+{
+    public string? Field(string key) => Fields.FirstOrDefault(f => f.Key == key).Value;
+}
+
+/// <summary>Four a second: the frame rate, the worst frame, named gauges and every connection's round trip.</summary>
+public sealed record Sample(double Seconds, double Fps, double WorstFrameMs, IReadOnlyDictionary<string, double> Gauges,
+    IReadOnlyList<ConnectionSample> Connections) : TelemetryMessage(Seconds)
+{
+    public double? Gauge(string name) => Gauges.TryGetValue(name, out double value) ? value : null;
+}
+
+public sealed record ConnectionSample(int Id, double RoundTripMs);
+
+/// <summary>Unity's warning or error, as the game logged it.</summary>
+public sealed record Problem(double Seconds, string Kind, string Text) : TelemetryMessage(Seconds);
+
+/// <summary>The answer to a command NetWatchr sent.</summary>
+public sealed record CommandResult(double Seconds, string RequestId, string Name, bool Ran, string Message) : TelemetryMessage(Seconds);
+
+/// <summary>Reads protocol lines. Anything it can't read is null: a newer game's extra types are skipped, not fatal.</summary>
+public static class TelemetryParser
+{
+    public static TelemetryMessage? Parse(string line)
+    {
+        try
+        {
+            using JsonDocument document = JsonDocument.Parse(line);
+            JsonElement root = document.RootElement;
+            if (root.ValueKind != JsonValueKind.Object)
+                return null;
+            double seconds = Number(root, "t") ?? 0;
+            return Text(root, "type") switch
+            {
+                "hello" => ReadHello(root),
+                "event" => new GameEvent(seconds, Text(root, "name") ?? "", ReadFields(root)),
+                "sample" => ReadSample(root, seconds),
+                "problem" => new Problem(seconds, Text(root, "kind") ?? "", Text(root, "text") ?? ""),
+                "result" => new CommandResult(seconds, Text(root, "requestId") ?? "", Text(root, "name") ?? "",
+                    root.TryGetProperty("ran", out JsonElement ran) && ran.ValueKind == JsonValueKind.True, Text(root, "message") ?? ""),
+                _ => null,
+            };
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>The kind of a line, without reading the rest ("event", "sample"...), for recording it.</summary>
+    public static string? TypeOf(string line)
+    {
+        try
+        {
+            using JsonDocument document = JsonDocument.Parse(line);
+            return document.RootElement.ValueKind == JsonValueKind.Object ? Text(document.RootElement, "type") : null;
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+    }
+
+    private static Hello ReadHello(JsonElement root)
+    {
+        var commands = new List<CommandInfo>();
+        if (root.TryGetProperty("commands", out JsonElement list) && list.ValueKind == JsonValueKind.Array)
+        {
+            foreach (JsonElement command in list.EnumerateArray())
+                commands.Add(new CommandInfo(Text(command, "name") ?? "", Text(command, "description") ?? ""));
+        }
+        return new Hello((int)(Number(root, "protocol") ?? 0), Text(root, "product") ?? "", Text(root, "version") ?? "",
+            Text(root, "role") ?? "", Text(root, "label"), (int)(Number(root, "pid") ?? 0), Time(root, "startedUtc"),
+            Text(root, "logs") ?? "", commands);
+    }
+
+    private static Sample ReadSample(JsonElement root, double seconds)
+    {
+        var gauges = new Dictionary<string, double>(StringComparer.Ordinal);
+        if (root.TryGetProperty("gauges", out JsonElement map) && map.ValueKind == JsonValueKind.Object)
+        {
+            foreach (JsonProperty gauge in map.EnumerateObject())
+            {
+                if (gauge.Value.ValueKind == JsonValueKind.Number)
+                    gauges[gauge.Name] = gauge.Value.GetDouble();
+            }
+        }
+        var connections = new List<ConnectionSample>();
+        if (root.TryGetProperty("connections", out JsonElement list) && list.ValueKind == JsonValueKind.Array)
+        {
+            foreach (JsonElement connection in list.EnumerateArray())
+                connections.Add(new ConnectionSample((int)(Number(connection, "id") ?? 0), Number(connection, "rttMs") ?? 0));
+        }
+        return new Sample(seconds, Number(root, "fps") ?? 0, Number(root, "worstFrameMs") ?? 0, gauges, connections);
+    }
+
+    private static List<KeyValuePair<string, string>> ReadFields(JsonElement root)
+    {
+        var fields = new List<KeyValuePair<string, string>>();
+        if (root.TryGetProperty("fields", out JsonElement map) && map.ValueKind == JsonValueKind.Object)
+        {
+            foreach (JsonProperty field in map.EnumerateObject())
+            {
+                string value = field.Value.ValueKind switch
+                {
+                    JsonValueKind.String => field.Value.GetString() ?? "",
+                    JsonValueKind.Null => "none",
+                    JsonValueKind.True => "yes",
+                    JsonValueKind.False => "no",
+                    _ => field.Value.GetRawText(),
+                };
+                fields.Add(new(field.Name, value));
+            }
+        }
+        return fields;
+    }
+
+    internal static string? Text(JsonElement element, string name) =>
+        element.TryGetProperty(name, out JsonElement value) && value.ValueKind == JsonValueKind.String ? value.GetString() : null;
+
+    internal static double? Number(JsonElement element, string name) =>
+        element.TryGetProperty(name, out JsonElement value) && value.ValueKind == JsonValueKind.Number ? value.GetDouble() : null;
+
+    private static DateTimeOffset Time(JsonElement element, string name) =>
+        DateTimeOffset.TryParse(Text(element, name), CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal,
+            out DateTimeOffset time) ? time : DateTimeOffset.MinValue;
+}

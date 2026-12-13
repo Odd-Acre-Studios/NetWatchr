@@ -8,8 +8,8 @@ All dates in this file are UTC (YYYY-MM-DD).
 |---|---|---|
 | M0 | Repository: layout, privacy scanning, versioning, Velopack updates, release CI, docs | Done 2026-12-13 (0.1.0 installed, updated to 0.1.1 from the banner) |
 | M1 | Game side (Odd Acre template): localhost telemetry API, session folder, launch arguments shared | Done 2026-12-13 (template `modules-v78`) |
-| M2 | Live view: sessions, players, round trips, tick health, events, warnings, recording | Next |
-| M3 | Launcher: build, start, tile, stop and restart servers and clients | Planned |
+| M2 | Live view: sessions, players, round trips, tick health, events, warnings, recording | In review (v0.2.0; Matt's playtest) |
+| M3 | Launcher: build, start, tile, stop and restart servers and clients | Next |
 | M4 | Live controls: command table, emulation, diagnostics; restarts where needed | Planned |
 | M5 | CLI: `run` and `check`; the play scripts become wrappers or retire | Planned |
 

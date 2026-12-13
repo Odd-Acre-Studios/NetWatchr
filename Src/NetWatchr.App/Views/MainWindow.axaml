@@ -5,7 +5,7 @@
         x:DataType="vm:MainWindowViewModel"
         Title="{Binding Title}"
         Icon="avares://NetWatchr/Assets/icon.ico"
-        Width="1100" Height="700" MinWidth="640" MinHeight="400"
+        Width="1280" Height="800" MinWidth="800" MinHeight="480"
         WindowStartupLocation="CenterScreen">
     <DockPanel>
         <!-- The update banner: hidden unless an update is found, downloading, ready or failed. -->
@@ -23,22 +23,87 @@
             </DockPanel>
         </Border>
 
-        <!-- The status bar: the update line and its buttons. -->
+        <!-- The status bar: recording, and updates. -->
         <Border DockPanel.Dock="Bottom" Padding="12,6" Background="{DynamicResource SystemControlBackgroundChromeMediumLowBrush}">
             <DockPanel>
                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="8">
+                    <Button x:Name="OpenRecordingsButton" Content="Open recordings"
+                            IsVisible="{Binding CanOpenRecordings}" Command="{Binding OpenRecordingsCommand}" />
                     <Button x:Name="CheckForUpdatesButton" Content="Check for updates"
                             IsEnabled="{Binding UpdateText.CanCheck}" Command="{Binding CheckForUpdatesCommand}" />
                 </StackPanel>
-                <TextBlock x:Name="UpdateStatusText" Text="{Binding UpdateText.Text}" VerticalAlignment="Center" Opacity="0.8" />
+                <StackPanel Orientation="Horizontal" Spacing="16" VerticalAlignment="Center">
+                    <TextBlock x:Name="RecordingText" Text="{Binding RecordingText}" Opacity="0.8" />
+                    <TextBlock x:Name="UpdateStatusText" Text="{Binding UpdateText.Text}" Opacity="0.8" />
+                </StackPanel>
             </DockPanel>
         </Border>
 
-        <!-- Sessions arrive in M2; until then, say what this window will show. -->
-        <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Spacing="8">
-            <TextBlock x:Name="EmptyTitle" Text="No game sessions yet" FontSize="22" HorizontalAlignment="Center" />
-            <TextBlock Text="Servers and clients of Odd Acre games, started in development builds, will show up here."
-                       Opacity="0.7" HorizontalAlignment="Center" />
-        </StackPanel>
+        <Panel DataContext="{Binding Sessions}" x:DataType="vm:SessionsViewModel">
+            <!-- No sessions: say what this window will show. -->
+            <StackPanel x:Name="EmptyState" VerticalAlignment="Center" HorizontalAlignment="Center" Spacing="8"
+                        IsVisible="{Binding !HasSessions}">
+                <TextBlock x:Name="EmptyTitle" Text="No game sessions yet" FontSize="22" HorizontalAlignment="Center" />
+                <TextBlock Text="Servers and clients of Odd Acre games, started in development builds, show up here as they start."
+                           Opacity="0.7" HorizontalAlignment="Center" />
+            </StackPanel>
+
+            <Grid ColumnDefinitions="360,4,*" IsVisible="{Binding HasSessions}">
+                <!-- Every process, grouped by session. -->
+                <ListBox x:Name="ProcessList" Grid.Column="0" ItemsSource="{Binding Processes}" SelectedItem="{Binding SelectedProcess}">
+                    <ListBox.ItemTemplate>
+                        <DataTemplate x:DataType="vm:ProcessRowViewModel">
+                            <StackPanel Spacing="2">
+                                <TextBlock Text="{Binding Heading}" IsVisible="{Binding Heading, Converter={x:Static ObjectConverters.IsNotNull}}"
+                                           FontWeight="SemiBold" Opacity="0.75" Margin="0,4,0,4" />
+                                <DockPanel>
+                                    <Ellipse DockPanel.Dock="Left" Width="10" Height="10" Margin="0,0,8,0" VerticalAlignment="Center"
+                                             Fill="{Binding Tone, Converter={x:Static vm:ToneBrush.Instance}}" />
+                                    <TextBlock DockPanel.Dock="Right" Text="{Binding FrameRate}" Opacity="0.7" Margin="8,0,0,0" />
+                                    <TextBlock DockPanel.Dock="Right" Text="{Binding RoundTrip}" Opacity="0.7" Margin="8,0,0,0" />
+                                    <TextBlock Text="{Binding Name}" FontWeight="SemiBold" />
+                                </DockPanel>
+                                <TextBlock Margin="18,0,0,0" Opacity="0.6" FontSize="12">
+                                    <Run Text="{Binding Role}" /><Run Text="  " /><Run Text="{Binding Status}" />
+                                </TextBlock>
+                            </StackPanel>
+                        </DataTemplate>
+                    </ListBox.ItemTemplate>
+                </ListBox>
+
+                <GridSplitter Grid.Column="1" ResizeDirection="Columns" Background="{DynamicResource SystemControlBackgroundChromeMediumLowBrush}" />
+
+                <!-- The selected process. -->
+                <Grid Grid.Column="2" Margin="12" RowDefinitions="Auto,Auto,200,Auto,*">
+                    <TextBlock x:Name="DetailTitle" Grid.Row="0" Text="{Binding DetailTitle}" FontSize="20" />
+                    <TextBlock x:Name="DetailLine" Grid.Row="1" Text="{Binding DetailLine}" Opacity="0.75" Margin="0,2,0,10" />
+
+                    <Grid Grid.Row="2" ColumnDefinitions="220,12,*">
+                        <DockPanel Grid.Column="0">
+                            <TextBlock DockPanel.Dock="Top" Text="Gauges" FontWeight="SemiBold" Margin="0,0,0,4" />
+                            <ItemsControl x:Name="GaugeList" ItemsSource="{Binding Gauges}" FontFamily="Cascadia Mono, Consolas, monospace" FontSize="12" />
+                        </DockPanel>
+                        <DockPanel Grid.Column="2">
+                            <TextBlock DockPanel.Dock="Top" Text="Flags (this session, newest first)" FontWeight="SemiBold" Margin="0,0,0,4" />
+                            <ListBox x:Name="FlagList" ItemsSource="{Binding Flags}" FontFamily="Cascadia Mono, Consolas, monospace" FontSize="12">
+                                <ListBox.ItemTemplate>
+                                    <DataTemplate x:DataType="vm:ToneLine">
+                                        <TextBlock Text="{Binding Text}" Foreground="{Binding Tone, Converter={x:Static vm:ToneBrush.Instance}}" TextWrapping="Wrap" />
+                                    </DataTemplate>
+                                </ListBox.ItemTemplate>
+                            </ListBox>
+                        </DockPanel>
+                    </Grid>
+
+                    <DockPanel Grid.Row="3" Margin="0,12,0,4">
+                        <TextBlock DockPanel.Dock="Left" Text="Events (newest first)" FontWeight="SemiBold" VerticalAlignment="Center" />
+                        <TextBox x:Name="EventFilter" DockPanel.Dock="Right" Width="260" PlaceholderText="Filter (node.fell, player=2...)"
+                                 Text="{Binding EventFilter}" />
+                        <Panel />
+                    </DockPanel>
+                    <ListBox x:Name="EventList" Grid.Row="4" ItemsSource="{Binding Events}" FontFamily="Cascadia Mono, Consolas, monospace" FontSize="12" />
+                </Grid>
+            </Grid>
+        </Panel>
     </DockPanel>
 </Window>

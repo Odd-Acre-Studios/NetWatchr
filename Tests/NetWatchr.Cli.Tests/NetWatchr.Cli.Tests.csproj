@@ -1,6 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
-    <TargetFramework>net10.0</TargetFramework>
+    <TargetFramework>$(NetWatchrWindowsTfm)</TargetFramework>
+    <SupportedOSPlatformVersion>$(NetWatchrMinWindows)</SupportedOSPlatformVersion>
     <!-- xunit.v3 test projects are executables run by Microsoft.Testing.Platform (see global.json). -->
     <OutputType>Exe</OutputType>
     <IsPackable>false</IsPackable>

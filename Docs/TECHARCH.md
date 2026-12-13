@@ -64,3 +64,26 @@ that contains it). The composition root starts one `TelemetryHub` per process (s
 - **Proof:** the template's EditMode tests (`TelemetryHubTests`), proto-netcore's PlayMode test (a host's API answers
   and refuses outside the table), and `net-check.ps1 -Development` in CI (a probe reads all three processes' sockets
   and tries commands; the split logs are checked).
+
+## The live view (M2)
+
+One `SessionMonitor` (Core) does everything, pumped from one thread: the app's UI timer (ten times a second) or
+the CLI's loop. Each second it scans the sessions folder (`ISessionDirectory`: `SessionDirectory`, skipping files whose
+process has gone) and connects to new processes (`ITelemetryConnector`: `TcpTelemetryConnector`, loopback only, a
+reader thread per socket queueing lines). Every pump it parses what arrived (`TelemetryParser`), updates each
+`ProcessState` (hello, the last minute of samples, the last 1,000 events, flags), records it (`IRecordingStore`), and
+settles stopped processes: a closed socket waits two seconds for the process to unregister, then it's `Ended`
+(unregistered) or `Lost` (its file left behind: crashed or killed); a socket that dropped while the process runs is
+reconnected. Processes of one product running together are one `SessionGroup`, recorded as one.
+
+- **Flags** (`ProcessState`, thresholds in `HealthRules`): a round trip of at least 150 ms and twice the connection's
+  median; a server under 60 fps or a client under 30 (after 5 s of warm-up); a frame of 250 ms or more; every Unity
+  warning and error; disconnects and network failures; a lost process. The same flag within 10 s is shown once.
+- **How it reads** (`Presentation/`): `ProcessLine` (status, tone, round trip, frame rate, players) and `SessionText`
+  (events like the game's `[play]` lines, flags with their UTC time), the same in the app and the CLI.
+- **Recordings** (`RecordingStore`): `%APPDATA%\NetWatchr\<App|Dev>\recordings\<yyyyMMdd-HHmmss>Z-<product>\`, a
+  folder per process, a file per kind (as the game splits them, `LogKinds`), `summary.json` (processes and flags)
+  when the session ends; written line by line and shared for reading. `RecordingRetention` keeps the newest 50 or
+  2 GB, never a pinned one (a `pinned` file in it) or the live one.
+- **A limit:** NetWatchr sees what a process reports after it connects. The game's own split logs hold everything;
+  the launcher (M3) connects from a process's first second.

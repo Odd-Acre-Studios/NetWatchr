@@ -41,6 +41,23 @@ public sealed class DiagLog(IDiagSink sink, LogRedactor redactor)
 
     public void UpdateFailed(string error) => Emit(DiagLevel.Warn, "Updates", "check failed: " + error);
 
+    // Sessions: processes by product, name (label or role) and id; nothing else of the game's is logged here.
+
+    public void ProcessFound(string product, string name, string role, int processId) =>
+        Emit(DiagLevel.Info, "Sessions", F($"found {product} {name} ({role}, process {processId})"));
+
+    public void ProcessEnded(string product, string name, int processId, bool unregistered) =>
+        Emit(unregistered ? DiagLevel.Info : DiagLevel.Warn, "Sessions",
+            F($"{product} {name} (process {processId}) ") + (unregistered ? "ended" : "lost: stopped without unregistering"));
+
+    public void Flagged(string process, string severity, string kind) => Emit(DiagLevel.Info, "Sessions", process + ": " + severity + " flag (" + kind + ")");
+
+    public void RecordingStarted(string product) => Emit(DiagLevel.Info, "Recording", "recording a " + product + " session");
+
+    public void RecordingsPruned(int count) => Emit(DiagLevel.Info, "Recording", F($"deleted {count} old recording(s) past the limits"));
+
+    public void RecordingFailed(string error) => Emit(DiagLevel.Warn, "Recording", "recording stopped: " + error);
+
     private void Emit(DiagLevel level, string scope, string message) => sink.Write(level, scope, redactor.Redact(message));
 
     internal static string F(FormattableString text) => text.ToString(CultureInfo.InvariantCulture);

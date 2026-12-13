@@ -18,7 +18,7 @@ It is **.NET 10 + Avalonia 12**, set up like Matt's StreamWall (Klakr's layout, 
 RingView), released with Velopack from this **public** repo. Unlike those apps it belongs to Odd Acre Studios:
 the Odd Acre rules apply (UTC dates, US English from the shared word list, Matt makes every commit).
 
-Status: **v0.1.1.** M0 done (repository, updates, releases; the update path proven 2026-12-13); M1 done (the game side, template `modules-v78`). Next: M2, the live view. See `Docs/workplan.md`.
+Status: **v0.2.0.** M0 done (repository, updates, releases); M1 done (the game side, template `modules-v78`); M2 (the live view) in Matt's hands. Next: M3, the launcher. See `Docs/workplan.md`.
 
 ## Privacy (non-negotiable)
 
@@ -44,6 +44,7 @@ dotnet build NetWatchr.slnx
 dotnet test --solution NetWatchr.slnx           # MTP runner (global.json); conventions, unit, headless UI, CLI
 dotnet run --project Src/NetWatchr.App          # the app (a dev copy: %APPDATA%\NetWatchr\Dev, no updates)
 dotnet run --project Src/NetWatchr.Cli -- version
+dotnet run --project Src/NetWatchr.Cli -- sessions [--seconds 2] [--record <folder>] [--folder <sessions folder>]
 pwsh scripts/check-us-english.ps1               # the shared Odd Acre US-English check (CI runs it)
 ./scripts/run.sh [Debug|Release] [app args]     # clean, build, run
 ./scripts/bump-version.sh [Major|Minor|Patch]   # edits Directory.Build.props only
@@ -56,8 +57,11 @@ Never start the app with a window to check it: the headless UI tests drive the r
 ## Layout
 
 ```
-Src/NetWatchr.Core       pure logic: updates, DiagLog + LogRedactor, presentation rules (no packages, no I/O)
-Src/NetWatchr.Platform   Windows: AppPaths, FileDiagSink (UTC), SingleInstance, VelopackUpdater
+Src/NetWatchr.Core       pure logic: updates, DiagLog + LogRedactor, the telemetry protocol (Telemetry/), the session
+                         model, flags and SessionMonitor (Sessions/), retention (Recording/), and how it all reads
+                         (Presentation/: ProcessLine, SessionText), shared by the app and the CLI
+Src/NetWatchr.Platform   Windows: AppPaths, FileDiagSink (UTC), SingleInstance, VelopackUpdater, SessionDirectory
+                         (the sessions folder), TcpTelemetryConnector (loopback sockets), RecordingStore, ShellOpen
 Src/NetWatchr.App        Avalonia app -> NetWatchr.exe (views and thin view models)
 Src/NetWatchr.Cli        Spectre.Console.Cli -> netwatchr-cli.exe (CI and headless)
 Tests/<project>.Tests    one test project per Src project (xunit.v3, AwesomeAssertions)

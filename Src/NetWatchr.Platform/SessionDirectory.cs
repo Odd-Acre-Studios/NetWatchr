@@ -1,0 +1,64 @@
+using System.Diagnostics;
+using System.Globalization;
+using NetWatchr.Core.Sessions;
+
+namespace NetWatchr.Platform;
+
+/// <summary>
+/// The folder game processes register in (OddAcre.Proto.Telemetry): one <c>&lt;pid&gt;.json</c> per running process,
+/// deleted when it stops. A file whose process has gone (a crash) is skipped, never deleted: it's the game's.
+/// </summary>
+public sealed class SessionDirectory(string folder) : ISessionDirectory
+{
+    /// <summary><c>%LOCALAPPDATA%\OddAcre\Telemetry\Sessions</c>, where every Odd Acre game registers by default.</summary>
+    public static string Default =>
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "OddAcre", "Telemetry", "Sessions");
+
+    public string Folder { get; } = folder;
+
+    public IReadOnlyList<SessionRegistration> Scan()
+    {
+        if (!Directory.Exists(Folder))
+            return [];
+        var found = new List<SessionRegistration>();
+        foreach (string file in Directory.EnumerateFiles(Folder, "*.json"))
+        {
+            SessionRegistration? registration;
+            try
+            {
+                registration = SessionRegistration.Parse(File.ReadAllText(file));
+            }
+            catch (IOException)
+            {
+                continue; // being written or deleted right now; the next scan sees it
+            }
+            catch (UnauthorizedAccessException)
+            {
+                continue;
+            }
+            if (registration is not null && IsAlive(registration.ProcessId))
+                found.Add(registration);
+        }
+        return found;
+    }
+
+    public bool IsRegistered(int processId) =>
+        File.Exists(Path.Combine(Folder, processId.ToString(CultureInfo.InvariantCulture) + ".json"));
+
+    public bool IsAlive(int processId)
+    {
+        try
+        {
+            using Process process = Process.GetProcessById(processId);
+            return !process.HasExited;
+        }
+        catch (ArgumentException)
+        {
+            return false;
+        }
+        catch (InvalidOperationException)
+        {
+            return false;
+        }
+    }
+}
