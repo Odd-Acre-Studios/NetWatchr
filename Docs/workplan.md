@@ -6,7 +6,7 @@ All dates in this file are UTC (YYYY-MM-DD).
 
 | Milestone | What | Status |
 |---|---|---|
-| M0 | Repository: layout, privacy scanning, versioning, Velopack updates, release CI, docs | In review |
+| M0 | Repository: layout, privacy scanning, versioning, Velopack updates, release CI, docs | Proving updates (0.1.0, then 0.1.1) |
 | M1 | Game side (Odd Acre template): localhost telemetry API, session folder, launch arguments shared | Planned |
 | M2 | Live view: sessions, players, round trips, tick health, events, warnings, recording | Planned |
 | M3 | Launcher: build, start, tile, stop and restart servers and clients | Planned |
@@ -16,6 +16,10 @@ All dates in this file are UTC (YYYY-MM-DD).
 Each milestone ends with Matt using it. Then the prototypes continue with proto-netcore 2b.
 
 ## Decisions (newest first)
+
+- **2026-12-13:** Release 0.1.0 now and 0.1.1 right after, so installing and updating are proven before
+  any features (Matt). Recordings keep the newest 50 sessions or 2 GB, whichever comes first, oldest deleted
+  first; pinned sessions are never deleted. Adjust if data we need goes missing (Matt).
 
 - **2026-12-13:** Logs and recordings are split into targets by what they hold (Matt), so finding something
   means reading one small file, not searching a large one. NetWatchr's own log stays one file (it is small);
