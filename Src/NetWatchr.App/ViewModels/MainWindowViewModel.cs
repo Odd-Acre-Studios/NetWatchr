@@ -21,7 +21,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
     public MainWindowViewModel(AppHost host)
     {
         _host = host;
-        Sessions = new SessionsViewModel(host.Monitor, host.Time, host.Launcher);
+        Sessions = new SessionsViewModel(host.Monitor, host.Time, host.Launcher, host.Log);
         Games = new GamesViewModel(host);
         Games.Launching += () => SelectedTab = SessionsTab;
         RecordingText = host.RecordingsFolder is null ? "Not recording." : "Recording every session (the newest 50 or 2 GB are kept).";
@@ -61,6 +61,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
     [RelayCommand]
     private void OpenRecordings()
     {
+        _host.Log.UserAction("open recordings");
         if (_host.RecordingsFolder is { } folder)
         {
             Directory.CreateDirectory(folder);
@@ -77,10 +78,18 @@ public sealed partial class MainWindowViewModel : ObservableObject
     public partial UpdateStatusText UpdateText { get; private set; } = UpdateStatusText.From(new UpdateState(UpdateStatus.Idle));
 
     [RelayCommand]
-    private Task CheckForUpdates() => _host.Updates.CheckAsync();
+    private Task CheckForUpdates()
+    {
+        _host.Log.UserAction("check for updates");
+        return _host.Updates.CheckAsync();
+    }
 
     [RelayCommand]
-    private void InstallUpdate() => _host.Updates.Install();
+    private void InstallUpdate()
+    {
+        _host.Log.UserAction("restart and install the update");
+        _host.Updates.Install();
+    }
 
     private void Show(UpdateState state)
     {

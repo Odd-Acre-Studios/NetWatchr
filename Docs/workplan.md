@@ -9,13 +9,19 @@ All dates in this file are UTC (YYYY-MM-DD).
 | M0 | Repository: layout, privacy scanning, versioning, Velopack updates, release CI, docs | Done 2026-12-13 (0.1.0 installed, updated to 0.1.1 from the banner) |
 | M1 | Game side (Odd Acre template): localhost telemetry API, session folder, launch arguments shared | Done 2026-12-13 (template `modules-v78`) |
 | M2 | Live view: sessions, players, round trips, tick health, events, warnings, recording | Done 2026-12-13 (v0.2.1) |
-| M3 | Launcher: build, start, tile, stop and restart servers and clients | In review (v0.3.0; Matt's playtest) |
-| M4 | Live controls: command table, emulation, diagnostics; restarts where needed | Planned |
+| M3 | Launcher: build, start, tile, stop and restart servers and clients | Done 2026-12-13 (v0.3.1) |
+| M4 | Live controls: command table, emulation, diagnostics; restarts where needed | Next |
 | M5 | CLI: `run` and `check`; the play scripts become wrappers or retire | Planned |
 
 Each milestone ends with Matt using it. Then the prototypes continue with proto-netcore 2b.
 
 ## Decisions (newest first)
+
+- **2026-12-13:** After the M3 playtest (Matt): a session's heading is its own row, clicked to collapse or expand it,
+  and a session folds away by itself once it has ended (a choice Matt made stands); a restarted process is selected
+  once it's live; every action taken in the window is logged ("User: ..."), so a playtest shows what was tried. The
+  server outliving its clients is intended (a dedicated server; clients can rejoin). The tree that fell again on a
+  restarted client was the game's: a client joining after a fall plays the whole fall (proto-netcore, fixed in 2b).
 
 - **2026-12-13:** M3 (Matt): games are folders Matt adds (a folder picker), read from their own project files; NetWatchr
   builds in C# now (`GameBuilder`: the template's `build.ps1` rules, Burst retry included), so the build logic exists

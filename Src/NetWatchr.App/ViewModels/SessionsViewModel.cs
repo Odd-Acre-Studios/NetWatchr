@@ -8,14 +8,38 @@ using NetWatchr.Core.Telemetry;
 
 namespace NetWatchr.App.ViewModels;
 
+/// <summary>A row of the process list: a session's heading, or one of its processes.</summary>
+public abstract class SessionListRow : ObservableObject
+{
+}
+
+/// <summary>
+/// A session's heading row: the game, when it started, how many processes, and whether it's expanded. Clicking it
+/// collapses or expands the session; a session whose processes have all stopped collapses by itself, unless Matt
+/// opened it (Matt, 2026-12-13: "compact the finished runs").
+/// </summary>
+public sealed partial class SessionHeaderRow(string key) : SessionListRow
+{
+    public string Key { get; } = key;
+
+    [ObservableProperty]
+    public partial string Heading { get; set; } = "";
+
+    [ObservableProperty]
+    public partial string Summary { get; set; } = "";
+
+    [ObservableProperty]
+    public partial bool Expanded { get; set; } = true;
+
+    /// <summary>Gray once ended; red if a process was lost; else as its liveliest process.</summary>
+    [ObservableProperty]
+    public partial Tone Tone { get; set; }
+}
+
 /// <summary>One process in the list; updated in place so the selection and scroll stay put.</summary>
-public sealed partial class ProcessRowViewModel(int processId) : ObservableObject
+public sealed partial class ProcessRowViewModel(int processId) : SessionListRow
 {
     public int ProcessId { get; } = processId;
-
-    /// <summary>The session's heading, on the first process of each session; null on the others.</summary>
-    [ObservableProperty]
-    public partial string? Heading { get; set; }
 
     [ObservableProperty]
     public partial string Name { get; set; } = "";
@@ -35,9 +59,8 @@ public sealed partial class ProcessRowViewModel(int processId) : ObservableObjec
     [ObservableProperty]
     public partial string FrameRate { get; set; } = "";
 
-    public void Show(ProcessLine line, string? heading)
+    public void Show(ProcessLine line)
     {
-        Heading = heading;
         Name = line.Name;
         Role = line.Role;
         Status = line.Status;
@@ -62,13 +85,19 @@ public sealed partial class SessionsViewModel : ObservableObject
     private readonly SessionMonitor _monitor;
     private readonly TimeProvider _time;
     private readonly Launcher? _launcher;
+    private readonly Core.Diagnostics.DiagLog? _log;
+    private readonly Dictionary<string, SessionHeaderRow> _headers = [];
+    private readonly Dictionary<string, bool> _chosen = [];
+    private int? _selectWhenLive;
+    private bool _syncing;
     private long _shownEvents = -1;
     private int _shownFlags = -1;
     private int? _shownProcess;
     private string _shownFilter = "";
 
-    public SessionsViewModel(SessionMonitor monitor, TimeProvider time, Launcher? launcher = null)
+    public SessionsViewModel(SessionMonitor monitor, TimeProvider time, Launcher? launcher = null, Core.Diagnostics.DiagLog? log = null)
     {
+        _log = log;
         _monitor = monitor;
         _time = time;
         _launcher = launcher;
@@ -97,6 +126,7 @@ public sealed partial class SessionsViewModel : ObservableObject
     {
         if (SelectedProcess is not { } row || _launcher is null)
             return;
+        _log?.UserAction("stop " + row.Name + " (process " + row.ProcessId + ")");
         ActionStatus = "Stopping " + row.Name + "...";
         StopOutcome outcome = await _launcher.StopAsync(row.ProcessId, CancellationToken.None);
         ActionStatus = row.Name + ": " + outcome switch
@@ -114,8 +144,10 @@ public sealed partial class SessionsViewModel : ObservableObject
     {
         if (SelectedProcess is not { } row || _launcher is null)
             return;
+        _log?.UserAction("restart " + row.Name + " (process " + row.ProcessId + ")");
         ActionStatus = "Restarting " + row.Name + "...";
         LaunchedProcess? again = await _launcher.RestartAsync(row.ProcessId, CancellationToken.None);
+        _selectWhenLive = again?.ProcessId;
         ActionStatus = again is null ? row.Name + " wasn't launched by NetWatchr." : row.Name + " restarted (process " + again.ProcessId + ").";
     }
 
@@ -125,6 +157,7 @@ public sealed partial class SessionsViewModel : ObservableObject
     {
         if (SelectedProcess is not { } row)
             return;
+        _log?.UserAction("open log " + row.Name + " (process " + row.ProcessId + ")");
         string? target = _launcher?.Find(row.ProcessId)?.Spec.LogPath ?? Find(row.ProcessId)?.Item2.Hello?.LogsFolder;
         if (!string.IsNullOrEmpty(target))
             Open?.Invoke(target);
@@ -132,7 +165,30 @@ public sealed partial class SessionsViewModel : ObservableObject
             ActionStatus = "No log is known for " + row.Name + ".";
     }
 
+    /// <summary>Every process the monitor knows, in session order (collapsed ones included).</summary>
     public ObservableCollection<ProcessRowViewModel> Processes { get; } = [];
+
+    /// <summary>What the list shows: each session's heading, and the processes of the expanded ones.</summary>
+    public ObservableCollection<SessionListRow> Rows { get; } = [];
+
+    /// <summary>The list's selection: a process (shown in the details), or a heading (which toggles its session).</summary>
+    [ObservableProperty]
+    public partial SessionListRow? SelectedRow { get; set; }
+
+    partial void OnSelectedRowChanged(SessionListRow? value)
+    {
+        if (_syncing)
+            return;
+        switch (value)
+        {
+            case ProcessRowViewModel process:
+                SelectedProcess = process;
+                break;
+            case SessionHeaderRow header:
+                Toggle(header);
+                break;
+        }
+    }
 
     public ObservableCollection<string> Gauges { get; } = [];
 
@@ -163,28 +219,72 @@ public sealed partial class SessionsViewModel : ObservableObject
     public void Refresh()
     {
         DateTimeOffset now = _time.GetUtcNow();
-        var wanted = new List<(ProcessState Process, string? Heading)>();
+        var processes = new List<ProcessState>();
+        var rows = new List<SessionListRow>();
+        Dictionary<int, ProcessRowViewModel> existing = Processes.ToDictionary(p => p.ProcessId);
+        var headers = new Dictionary<string, SessionHeaderRow>();
         foreach (SessionGroup session in _monitor.Sessions)
         {
-            for (int i = 0; i < session.Processes.Count; i++)
-                wanted.Add((session.Processes[i], i == 0 ? SessionText.Heading(session) : null));
+            string key = KeyOf(session);
+            SessionHeaderRow header = _headers.TryGetValue(key, out SessionHeaderRow? known) ? known : new SessionHeaderRow(key);
+            headers[key] = header;
+            // Ended sessions fold away by themselves; a choice Matt made (a click) stands.
+            header.Expanded = _chosen.TryGetValue(key, out bool chosen) ? chosen : session.IsLive;
+            List<ProcessLine> lines = session.Processes.Select(p => ProcessLine.From(p, now)).ToList();
+            header.Heading = SessionText.Heading(session);
+            header.Summary = lines.Count + (lines.Count == 1 ? " process" : " processes") + (session.IsLive ? "" : ", ended");
+            header.Tone = lines.Any(l => l.Tone == Tone.Bad) ? Tone.Bad : !session.IsLive ? Tone.Muted
+                : lines.Any(l => l.Tone == Tone.Warn) ? Tone.Warn : lines.Any(l => l.Tone == Tone.Good) ? Tone.Good : Tone.Muted;
+            rows.Add(header);
+            foreach (ProcessState process in session.Processes)
+            {
+                processes.Add(process);
+                ProcessRowViewModel row = existing.TryGetValue(process.ProcessId, out ProcessRowViewModel? had) ? had : new ProcessRowViewModel(process.ProcessId);
+                existing[process.ProcessId] = row;
+                if (header.Expanded)
+                    rows.Add(row);
+            }
         }
+        _headers.Clear();
+        foreach ((string key, SessionHeaderRow header) in headers)
+            _headers[key] = header;
 
-        bool sameRows = wanted.Count == Processes.Count && wanted.Select(w => w.Process.ProcessId).SequenceEqual(Processes.Select(p => p.ProcessId));
-        if (!sameRows)
+        if (!processes.Select(p => p.ProcessId).SequenceEqual(Processes.Select(p => p.ProcessId)))
         {
-            int? selected = SelectedProcess?.ProcessId;
-            Dictionary<int, ProcessRowViewModel> existing = Processes.ToDictionary(p => p.ProcessId);
-            Processes.Clear();
-            foreach ((ProcessState process, _) in wanted)
-                Processes.Add(existing.TryGetValue(process.ProcessId, out ProcessRowViewModel? row) ? row : new ProcessRowViewModel(process.ProcessId));
-            SelectedProcess = Processes.FirstOrDefault(p => p.ProcessId == selected) ?? Processes.FirstOrDefault();
+            Replace(Processes, processes.Select(p => existing[p.ProcessId]).ToList());
+            if (SelectedProcess is null || !Processes.Contains(SelectedProcess))
+                SelectedProcess = Processes.FirstOrDefault();
         }
-        for (int i = 0; i < wanted.Count; i++)
-            Processes[i].Show(ProcessLine.From(wanted[i].Process, now), wanted[i].Heading);
+        foreach (ProcessState process in processes)
+            existing[process.ProcessId].Show(ProcessLine.From(process, now));
+        if (!rows.SequenceEqual(Rows))
+        {
+            _syncing = true;
+            Replace(Rows, rows);
+            _syncing = false;
+        }
+        SelectedRow = SelectedProcess is { } shown && Rows.Contains(shown) ? shown : null;
+
+        // A restarted process is selected once it's up (Matt, 2026-12-13).
+        if (_selectWhenLive is int pending && processes.FirstOrDefault(p => p.ProcessId == pending) is { Status: ProcessStatus.Live })
+        {
+            _selectWhenLive = null;
+            SelectedProcess = existing[pending];
+        }
         HasSessions = Processes.Count > 0;
         ShowDetails(force: false);
     }
+
+    /// <summary>Collapses or expands a session (its heading row was clicked); remembered while NetWatchr runs.</summary>
+    public void Toggle(SessionHeaderRow header)
+    {
+        _chosen[header.Key] = !header.Expanded;
+        _log?.UserAction((header.Expanded ? "collapse " : "expand ") + header.Heading);
+        Refresh();
+    }
+
+    private static string KeyOf(SessionGroup session) =>
+        session.Product + "|" + session.StartedUtc.UtcTicks.ToString(System.Globalization.CultureInfo.InvariantCulture);
 
     private void ShowDetails(bool force)
     {

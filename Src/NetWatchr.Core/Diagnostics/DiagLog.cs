@@ -77,6 +77,12 @@ public sealed class DiagLog(IDiagSink sink, LogRedactor redactor)
 
     public void ProcessStopped(int processId, string how) => Emit(DiagLevel.Info, "Games", F($"process {processId}: {how}"));
 
+    /// <summary>
+    /// Something Matt did in the window (a button, a choice), so a playtest's log shows what was tried, not only what
+    /// resulted (2026-12-13: Tile, Open log and Cancel left no trace).
+    /// </summary>
+    public void UserAction(string what) => Emit(DiagLevel.Info, "User", what);
+
     private void Emit(DiagLevel level, string scope, string message) => sink.Write(level, scope, redactor.Redact(message));
 
     internal static string F(FormattableString text) => text.ToString(CultureInfo.InvariantCulture);

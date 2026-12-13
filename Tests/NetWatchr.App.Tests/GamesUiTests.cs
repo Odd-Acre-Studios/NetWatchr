@@ -85,6 +85,7 @@ public sealed class GamesUiTests : IDisposable
 
         games.StopAllCommand.Execute(null);
         ui.Run(TimeSpan.FromSeconds(4));
+        ui.LogText.Should().Contain("User: launch Proto - Test: 2 client(s), headless False, bots True").And.Contain("User: stop all");
         games.Output.Last().Should().EndWith("Stopped: client1 quit, client2 quit, server quit.");
         ui.ViewModel.Sessions.Processes.Should().OnlyContain(p => p.Status == "ended");
     });
@@ -105,6 +106,8 @@ public sealed class GamesUiTests : IDisposable
         sessions.RestartSelectedCommand.Execute(null);
         ui.Run(TimeSpan.FromSeconds(4));
         sessions.ActionStatus.Should().StartWith("client1 restarted (process ");
+        sessions.SelectedProcess!.ProcessId.Should().Be(ui.Games.Launched.Keys.Max(), "the restarted process is selected once it's live");
+        ui.LogText.Should().Contain("User: restart client1 (process ");
         ui.Games.Launched.Values.Count(l => l.Spec.Label == "client1").Should().Be(2);
 
         ui.Games.QuitWhenAsked = false;

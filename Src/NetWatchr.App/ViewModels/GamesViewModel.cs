@@ -145,6 +145,7 @@ public sealed partial class GamesViewModel : ObservableObject
     {
         if (PickFolder is null || await PickFolder() is not { Length: > 0 } folder)
             return;
+        _host.Log.UserAction("added game folder " + folder);
         GameRowViewModel? existing = Games.FirstOrDefault(g => string.Equals(g.Folder, folder, StringComparison.OrdinalIgnoreCase));
         if (existing is null)
         {
@@ -162,6 +163,7 @@ public sealed partial class GamesViewModel : ObservableObject
     {
         if (SelectedGame is not { } row)
             return;
+        _host.Log.UserAction("removed game folder " + row.Folder);
         int at = Games.IndexOf(row);
         Games.Remove(row);
         SaveFolders();
@@ -171,6 +173,7 @@ public sealed partial class GamesViewModel : ObservableObject
     [RelayCommand]
     private void ReloadGames()
     {
+        _host.Log.UserAction("reloaded the game folders");
         foreach (GameRowViewModel row in Games)
             row.Reload(_load);
         BuildDevelopmentCommand.NotifyCanExecuteChanged();
@@ -180,10 +183,18 @@ public sealed partial class GamesViewModel : ObservableObject
     private bool CanBuild() => !Busy && SelectedGame?.Game is not null;
 
     [RelayCommand(CanExecute = nameof(CanBuild))]
-    private Task BuildDevelopment() => Run(async (game, cancel) => await Build(game, BuildKind.Development, cancel));
+    private Task BuildDevelopment() => Run(async (game, cancel) =>
+    {
+        _host.Log.UserAction("build (development) " + game.Product);
+        await Build(game, BuildKind.Development, cancel);
+    });
 
     [RelayCommand(CanExecute = nameof(CanBuild))]
-    private Task BuildRelease() => Run(async (game, cancel) => await Build(game, BuildKind.Release, cancel));
+    private Task BuildRelease() => Run(async (game, cancel) =>
+    {
+        _host.Log.UserAction("build (release) " + game.Product);
+        await Build(game, BuildKind.Release, cancel);
+    });
 
     private bool CanLaunch() => !Busy && SelectedGame?.Game is { Networked: true };
 
@@ -191,6 +202,7 @@ public sealed partial class GamesViewModel : ObservableObject
     private Task Launch() => Run(async (game, cancel) =>
     {
         _host.UpdateSettings(s => s with { Launch = Plan });
+        _host.Log.UserAction(F($"launch {game.Product}: {Plan.Clients} client(s), headless {Plan.Headless}, bots {Plan.Bots}, latency {Plan.LatencyMs} ms, loss {Plan.LossPercent}%, build first {BuildFirst}"));
         if (BuildFirst != BuildFirst.No && !await Build(game, BuildFirst == BuildFirst.Release ? BuildKind.Release : BuildKind.Development, cancel))
             return;
         if (!File.Exists(game.Executable))
@@ -209,6 +221,7 @@ public sealed partial class GamesViewModel : ObservableObject
     [RelayCommand]
     private async Task StopAll()
     {
+        _host.Log.UserAction("stop all");
         if (_host.Launcher.Launched.Count == 0)
         {
             Say("Nothing NetWatchr launched is running.");
@@ -222,6 +235,7 @@ public sealed partial class GamesViewModel : ObservableObject
     [RelayCommand]
     private async Task Tile()
     {
+        _host.Log.UserAction("tile windows (monitor " + (TileMonitor + 1) + ")");
         if (TileArea() is not { } area)
             return;
         await _host.Launcher.TileAsync(area, CancellationToken.None);
@@ -230,7 +244,11 @@ public sealed partial class GamesViewModel : ObservableObject
     private bool CanCancel() => Busy;
 
     [RelayCommand(CanExecute = nameof(CanCancel))]
-    private void Cancel() => _work?.Cancel();
+    private void Cancel()
+    {
+        _host.Log.UserAction("cancel");
+        _work?.Cancel();
+    }
 
     private async Task<bool> Build(GameProject game, BuildKind kind, CancellationToken cancel)
     {

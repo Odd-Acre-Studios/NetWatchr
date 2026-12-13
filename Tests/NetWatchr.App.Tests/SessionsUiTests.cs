@@ -30,12 +30,14 @@ public sealed class SessionsUiTests
         ui.Named<StackPanel>("EmptyState").IsVisible.Should().BeFalse();
         SessionsViewModel sessions = ui.ViewModel.Sessions;
         sessions.Processes.Select(p => p.Name).Should().Equal("server", "client1");
-        sessions.Processes[0].Heading.Should().MatchRegex(@"^Proto - Netcore  \d{4}-\d\d-\d\d \d\d:\d\d UTC$");
-        sessions.Processes[1].Heading.Should().BeNull();
+        SessionHeaderRow header = sessions.Rows[0].Should().BeOfType<SessionHeaderRow>().Subject;
+        header.Heading.Should().MatchRegex(@"^Proto - Netcore  \d{4}-\d\d-\d\d \d\d:\d\d UTC$");
+        (header.Summary, header.Expanded, header.Tone).Should().Be(("2 processes", true, Tone.Good));
+        sessions.Rows.Skip(1).Should().Equal(sessions.Processes, "a live session is expanded");
         ProcessRowViewModel client = sessions.Processes[1];
         (client.Status, client.Tone, client.RoundTrip, client.FrameRate).Should().Be(("live", Tone.Good, "56 ms", "144 fps"));
         sessions.SelectedProcess!.Name.Should().Be("server");
-        ui.Named<ListBox>("ProcessList").ItemCount.Should().Be(2);
+        ui.Named<ListBox>("ProcessList").ItemCount.Should().Be(3, "the heading and two processes");
     });
 
     [Fact]
@@ -75,7 +77,9 @@ public sealed class SessionsUiTests
 
         ProcessRowViewModel row = ui.ViewModel.Sessions.Processes.Single();
         (row.Status, row.Tone).Should().Be(("lost", Tone.Bad));
-        row.Heading.Should().EndWith("(ended)");
+        SessionHeaderRow header = (SessionHeaderRow)ui.ViewModel.Sessions.Rows.Single();
+        header.Heading.Should().EndWith("(ended)");
+        (header.Summary, header.Expanded, header.Tone).Should().Be(("1 process, ended", false, Tone.Bad));
         ui.LogText.Should().Contain("lost: stopped without unregistering");
     });
 
@@ -145,5 +149,39 @@ public sealed class SessionsUiTests
         ui.Games.Send(2, """{"type":"event","t":300,"name":"node.regrown","fields":{}}""");
         ui.Run(TimeSpan.FromSeconds(1));
         viewer.Offset.Y.Should().BeApproximately(viewer.Extent.Height - viewer.Viewport.Height, 4);
+    });
+
+    /// <summary>Matt, 2026-12-13: finished runs fold away, and a click opens or closes any session.</summary>
+    [Fact]
+    public Task AnEndedSessionCollapsesByItselfAndAClickTogglesIt() => TestApp.Run(() =>
+    {
+        using UiHarness ui = UiHarness.Start();
+        ui.Games.Start(2, "client", "client1");
+        ui.Run(TimeSpan.FromSeconds(1));
+        SessionsViewModel sessions = ui.ViewModel.Sessions;
+        var header = (SessionHeaderRow)sessions.Rows[0];
+        sessions.Rows.Should().HaveCount(2);
+
+        sessions.SelectedRow = header;
+        ui.Run(TimeSpan.FromSeconds(1));
+        header.Expanded.Should().BeFalse("a click on a heading collapses its session");
+        sessions.Rows.Should().Equal(header);
+        sessions.SelectedProcess!.Name.Should().Be("client1", "the details stay on the process");
+
+        sessions.SelectedRow = header;
+        ui.Run(TimeSpan.FromSeconds(1));
+        header.Expanded.Should().BeTrue();
+
+        ui.Games.Stop(2, unregister: true);
+        ui.Run(TimeSpan.FromSeconds(3));
+        header.Expanded.Should().BeTrue("Matt opened it by hand: his choice stands");
+
+        ui.Games.Start(3, "client", "client1", product: "Proto - Other");
+        ui.Run(TimeSpan.FromSeconds(1));
+        ui.Games.Stop(3, unregister: true);
+        ui.Run(TimeSpan.FromSeconds(3));
+        var other = sessions.Rows.OfType<SessionHeaderRow>().Single(h => h.Heading.StartsWith("Proto - Other", StringComparison.Ordinal));
+        (other.Expanded, other.Tone, other.Summary).Should().Be((false, Tone.Muted, "1 process, ended"), "an ended run folds away by itself");
+        ui.LogText.Should().Contain("User: collapse Proto - Netcore");
     });
 }
