@@ -89,6 +89,11 @@ public sealed class SessionMonitor : IDisposable
             Changed?.Invoke();
     }
 
+    /// <summary>A process the monitor knows (watched now, or in a session it remembers), or null.</summary>
+    public ProcessState? Find(int processId) =>
+        _watched.TryGetValue(processId, out Watched? watched) ? watched.Process
+            : _sessions.SelectMany(s => s.Processes).FirstOrDefault(p => p.ProcessId == processId);
+
     private int _requests;
 
     /// <summary>

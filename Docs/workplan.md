@@ -10,12 +10,18 @@ All dates in this file are UTC (YYYY-MM-DD).
 | M1 | Game side (Odd Acre template): localhost telemetry API, session folder, launch arguments shared | Done 2026-12-13 (template `modules-v78`) |
 | M2 | Live view: sessions, players, round trips, tick health, events, warnings, recording | Done 2026-12-13 (v0.2.1) |
 | M3 | Launcher: build, start, tile, stop and restart servers and clients | Done 2026-12-13 (v0.3.1) |
-| M4 | Live controls: command table, emulation, diagnostics; restarts where needed | In review (v0.4.2, template `modules-v81`) |
-| M5 | CLI: `run` and `check`; the play scripts become wrappers or retire | Next |
+| M4 | Live controls: command table, emulation, diagnostics; restarts where needed | Done 2026-12-13 (v0.4.2, template `modules-v81`) |
+| M5 | CLI: `run` and `check`; the play scripts become wrappers or retire | Part 1 in review (v0.5.0: `check`, the CLI shipped) |
 
 Each milestone ends with Matt using it. Then the prototypes continue with proto-netcore 2b.
 
 ## Decisions (newest first)
+
+- **2026-12-13:** M5 (Matt): the prototypes' CI downloads `netwatchr-cli` from a NetWatchr release (a zip on each
+  release, pinned to a version, so a NetWatchr change reaches CI only when the pin moves); on Matt's machine a script
+  in each prototype runs the CLI installed beside the app (no PATH change). `check` is the network check in C#
+  (`NetworkCheck`: net-check.ps1's eight rules, each proven by breaking it). Part 1 retires play-net.ps1, net-check.ps1
+  and the probe library; part 2 moves play.ps1 (single player in every prototype: IL2CPP, seeds, the live console).
 
 - **2026-12-13:** v0.4.2 fixes a crash on clicking a session's heading (the list's rows were rebuilt while the ListBox
   was still handling the click; Avalonia then read its selection out of range). Headings toggle through their own

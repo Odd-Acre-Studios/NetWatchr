@@ -1,0 +1,128 @@
+using NetWatchr.Core.Checks;
+using NetWatchr.Core.Telemetry;
+
+namespace NetWatchr.Core.Tests;
+
+/// <summary>
+/// The network check's rules, each proven by breaking one thing in an otherwise clean session (as net-check.ps1's rules
+/// were proven by injecting each fault): a check that passes everything is indistinguishable from one that checks
+/// nothing.
+/// </summary>
+public sealed class NetworkCheckTests
+{
+    private static GameEvent Event(string name, double seconds, params (string Key, string Value)[] fields) =>
+        new(seconds, name, fields.Select(f => new KeyValuePair<string, string>(f.Key, f.Value)).ToList());
+
+    private static readonly IReadOnlyDictionary<string, long> AllLogs =
+        new Dictionary<string, long> { ["session.json"] = 1, ["play.jsonl"] = 1, ["connections.jsonl"] = 1, ["metrics.jsonl"] = 1 };
+
+    private static CheckedProcess Server(params GameEvent[] extra) => new("server",
+        [Event("node.placed", 1, ("id", "1"), ("x", "10.99"), ("z", "4.9")), Event("inventory.granted", 5, ("player", "1"), ("item", "item.log"), ("count", "2")),
+            Event("inventory.granted", 6, ("player", "1"), ("item", "item.log"), ("count", "4")), .. extra],
+        [], [], AllLogs, [Event("command.run", 3, ("player", "0"), ("name", "stats.clear"))]);
+
+    private static CheckedProcess Client(string label, string owner, params GameEvent[] extra) => new(label,
+        [Event("net.localPlayer", 1, ("owner", owner)), Event("net.player", 1, ("players", "2")), Event("node.shown", 2, ("id", "1"), ("x", "10.99"), ("z", "4.9")),
+            Event("swing.confirmed", 4, ("ms", "56")), Event("inventory.changed", 5, ("item", "item.log"), ("count", owner == "1" ? "2" : "0")), .. extra],
+        [], [], AllLogs, []);
+
+    private static ProbeFinding Found(string label, string role) =>
+        new(label, role, 1, 9, 120, new CommandResult(1, "probe-outside", "world.delete", false, "not in the command table"),
+            new CommandResult(2, "nw-1", "stats.clear", true, "ran"));
+
+    private static CheckInput Clean() => new(2, [Server(), Client("client1", "1"), Client("client2", "2")],
+        [Found("server", "server"), Found("client1", "client"), Found("client2", "client")],
+        [("client1", "quit"), ("client2", "quit"), ("server", "quit")], []);
+
+    [Fact]
+    public void ACleanSessionPasses()
+    {
+        NetworkCheck.Failures(Clean()).Should().BeEmpty();
+        NetworkCheck.Summary(Clean()).Should().Be("13 events; 2 actions confirmed; 1 nodes placed");
+    }
+
+    [Fact]
+    public void AnErrorAnywhereFails()
+    {
+        CheckInput input = Clean() with { Processes = [Server() with { LogErrors = ["NullReferenceException: x"] }, Client("client1", "1"), Client("client2", "2")] };
+        NetworkCheck.Failures(input).Should().Equal("errors: server: NullReferenceException: x");
+        CheckInput reported = Clean() with { Processes = [Server(), Client("client1", "1") with { Problems = [new Problem(3, "exception", "Boom\nat x")] }, Client("client2", "2")] };
+        NetworkCheck.Failures(reported).Should().Equal("errors: client1: Boom");
+    }
+
+    [Fact]
+    public void AClientThatNeverJoinedOrSawEveryoneFails()
+    {
+        CheckedProcess lonely = Client("client2", "2") with { Events = [Event("net.player", 1, ("players", "1"))] };
+        NetworkCheck.Failures(Clean() with { Processes = [Server(), Client("client1", "1"), lonely] })
+            .Should().Contain("joined: client2 never got its own player");
+    }
+
+    [Fact]
+    public void ANodeElsewhereOrMissingFails()
+    {
+        CheckedProcess moved = Client("client1", "1");
+        moved = moved with { Events = moved.Events.Select(e => e.Name == "node.shown" ? Event("node.shown", 2, ("id", "1"), ("x", "13.99"), ("z", "4.9")) : e).ToList() };
+        NetworkCheck.Failures(Clean() with { Processes = [Server(), moved, Client("client2", "2")] })
+            .Should().Equal("same world: client1 shows node 1 3.00 m from where the server put it");
+    }
+
+    [Fact]
+    public void AClientWithNothingConfirmedFails()
+    {
+        CheckedProcess idle = Client("client2", "2");
+        idle = idle with { Events = idle.Events.Where(e => e.Name != "swing.confirmed").ToList() };
+        NetworkCheck.Failures(Clean() with { Processes = [Server(), Client("client1", "1"), idle] })
+            .Should().Equal("confirmed: client2 had no action confirmed by the server");
+    }
+
+    [Fact]
+    public void ACountNeverGrantedOrNeverShownFails()
+    {
+        CheckedProcess wrong = Client("client1", "1", Event("inventory.changed", 7, ("item", "item.log"), ("count", "9")));
+        NetworkCheck.Failures(Clean() with { Processes = [Server(), wrong, Client("client2", "2")] })
+            .Should().Equal("own inventory: client1 showed 9 item.log, a count the server never granted its player");
+
+        CheckedProcess missed = Client("client1", "1");
+        missed = missed with { Events = missed.Events.Where(e => e.Name != "inventory.changed").ToList() };
+        NetworkCheck.Failures(Clean() with { Processes = [Server(), missed, Client("client2", "2")] })
+            .Should().Equal("own inventory: the server granted player 1 2 item.log, and client1 never showed it");
+    }
+
+    [Fact]
+    public void AFallUndoneWithinASecondFails()
+    {
+        CheckedProcess flipped = Client("client1", "1", Event("node.fell", 10, ("id", "1")), Event("node.regrown", 10.1, ("id", "1")));
+        NetworkCheck.Failures(Clean() with { Processes = [Server(), flipped, Client("client2", "2")] })
+            .Should().Equal("flip-flop: client1 showed node 1 fall and come back 0.10 s later");
+    }
+
+    [Fact]
+    public void TelemetryThatDidntAnswerOrRefuseOrQuitFails()
+    {
+        CheckInput input = Clean() with
+        {
+            Probe = [Found("server", "server") with { Table = new CommandResult(2, "nw-1", "stats.clear", false, "no player") },
+                Found("client1", "client") with { Outside = null, Samples = 2 }],
+            Stops = [("client1", "quit"), ("client2", "killed"), ("server", "quit")],
+            LeftRegistered = [4242],
+        };
+        NetworkCheck.Failures(input).Should().BeEquivalentTo(
+            "telemetry: server didn't run stats.clear itself",
+            "telemetry: client1 sent 2 samples (four a second expected)",
+            "telemetry: client1 didn't refuse a command outside its table",
+            "telemetry: client2 never registered",
+            "telemetry: client2 killed (it didn't quit when asked with app.quit)",
+            "telemetry: process 4242 was still registered after the session (it didn't unregister)");
+    }
+
+    [Fact]
+    public void MissingSplitLogsFailAndASavedSessionSkipsTheLiveRule()
+    {
+        CheckedProcess bare = Client("client2", "2") with { SplitLogs = new Dictionary<string, long> { ["play.jsonl"] = 0 } };
+        CheckInput saved = Clean() with { Processes = [Server() with { Commands = [] }, Client("client1", "1"), bare], Probe = null, Stops = null };
+        NetworkCheck.Failures(saved).Should().BeEquivalentTo(
+            "split logs: client2 wrote no session.json", "split logs: client2 wrote no play.jsonl",
+            "split logs: client2 wrote no connections.jsonl", "split logs: client2 wrote no metrics.jsonl");
+    }
+}

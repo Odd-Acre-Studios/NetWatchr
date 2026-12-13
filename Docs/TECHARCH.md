@@ -138,3 +138,13 @@ is a row of buttons, and a command whose one argument is a choice runs on a clic
 is a slider that snaps to its step, with the presets as buttons and a box for any exact value; anything else (an id)
 is a number box. Every control follows the game's current value from each sample's `settings`, unless Matt has
 changed it and not yet run it.
+
+## The CLI for CI (M5)
+
+- **`check`** (`NetworkCheck`, `LiveProbe`; `SessionReader`): the network check. It launches a headless server and
+  bot clients through the same `Launcher`, asks each process (`LiveProbe`: a command outside its table, then
+  stats.clear), lets the session run, stops everything with app.quit, then judges the session folder's split logs and
+  Unity logs with the eight rules. `--session` judges a saved folder (the live rule skipped). In GitHub Actions a
+  failure copies the session to `RUNNER_TEMP/network-check` for upload and prints an `::error`.
+- **Shipping:** `release.yml` publishes `netwatchr-cli.exe` beside `NetWatchr.exe` (the installed copy has both) and
+  attaches `netwatchr-cli-win-x64.zip` (self-contained) to the release.

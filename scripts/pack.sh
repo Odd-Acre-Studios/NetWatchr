@@ -26,6 +26,9 @@ rm -rf "$OUT/publish" "$OUT/Releases"
 dotnet publish Src/NetWatchr.App/NetWatchr.App.csproj --configuration Release --runtime win-x64 \
     --self-contained true --output "$OUT/publish"
 
+step "Publishing the CLI beside it"
+dotnet publish Src/NetWatchr.Cli/NetWatchr.Cli.csproj --configuration Release --runtime win-x64     --self-contained true --output "$OUT/publish"
+
 step "Packing $version"
 vpk pack --packId NetWatchr --packVersion "$version" --packDir "$OUT/publish" \
     --mainExe NetWatchr.exe --runtime win-x64 --packTitle NetWatchr \
