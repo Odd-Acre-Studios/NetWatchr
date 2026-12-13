@@ -125,4 +125,27 @@ public sealed class NetworkCheckTests
             "split logs: client2 wrote no session.json", "split logs: client2 wrote no play.jsonl",
             "split logs: client2 wrote no connections.jsonl", "split logs: client2 wrote no metrics.jsonl");
     }
+
+    [Fact]
+    public void ASnapshotThatDiffersFromTheServersOrNeverArrivedFails()
+    {
+        GameEvent[] sent = [Event("belongings.sent", 2, ("player", "1"), ("version", "1"), ("fingerprint", "aa")),
+            Event("belongings.sent", 5, ("player", "1"), ("version", "2"), ("fingerprint", "bb")), Event("session.tick", 9)];
+        CheckedProcess held = Client("client1", "1", Event("belongings.received", 2, ("version", "1"), ("fingerprint", "aa")),
+            Event("belongings.received", 5, ("version", "2"), ("fingerprint", "bb")));
+        NetworkCheck.Failures(Clean() with { Processes = [Server(sent), held, Client("client2", "2")] }).Should().BeEmpty();
+
+        CheckedProcess wrong = Client("client1", "1", Event("belongings.received", 2, ("version", "1"), ("fingerprint", "aa")),
+            Event("belongings.received", 5, ("version", "2"), ("fingerprint", "cc")));
+        NetworkCheck.Failures(Clean() with { Processes = [Server(sent), wrong, Client("client2", "2")] })
+            .Should().Equal("own belongings: client1 holds snapshot 2 as cc, and the server sent bb");
+
+        CheckedProcess behind = Client("client1", "1", Event("belongings.received", 2, ("version", "1"), ("fingerprint", "aa")));
+        NetworkCheck.Failures(Clean() with { Processes = [Server(sent), behind, Client("client2", "2")] })
+            .Should().Equal("own belongings: the server sent player 1 snapshot 2, and client1 never took it");
+
+        GameEvent[] late = [sent[0], Event("belongings.sent", 8.5, ("player", "1"), ("version", "2"), ("fingerprint", "bb")), sent[2]];
+        NetworkCheck.Failures(Clean() with { Processes = [Server(late), behind, Client("client2", "2")] })
+            .Should().BeEmpty("a snapshot sent in the session's last second may still be on its way");
+    }
 }

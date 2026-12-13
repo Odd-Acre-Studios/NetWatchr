@@ -15,6 +15,11 @@ All dates in this file are UTC (YYYY-MM-DD).
 
 Each milestone ends with Matt using it. Then the prototypes continue with proto-netcore 2b.
 
+After M5, NetWatchr grows with the prototypes that use it:
+
+- **0.7.0 (2026-12-13):** the network check's ninth rule, own belongings (proto-netcore 2b): every snapshot a client
+  took matches what the server sent its player (version and fingerprint), and it took the server's last one.
+
 ## Decisions (newest first)
 
 - **2026-12-13:** M5 part 2: `play` is the template's play.ps1 in C# (`PlaySession`, `PlayRules`; `PlayRecords`): build

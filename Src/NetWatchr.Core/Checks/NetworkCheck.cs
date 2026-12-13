@@ -26,7 +26,7 @@ public sealed record CheckInput(int Clients, IReadOnlyList<CheckedProcess> Proce
 
 /// <summary>
 /// The network check: a server and bot clients, their logs and live telemetry checked against each other. The same
-/// eight rules the Odd Acre template's <c>net-check.ps1</c> applied, in C# (NetWatchr M5), for CI and for Claude:
+/// eight rules the Odd Acre template's <c>net-check.ps1</c> applied, in C# (NetWatchr M5), and a ninth since, for CI and for Claude:
 /// <list type="number">
 /// <item>No errors: nothing Unity logged as an error or exception, in any process.</item>
 /// <item>Everyone joined: every client got its own player and saw every player.</item>
@@ -40,6 +40,9 @@ public sealed record CheckInput(int Clients, IReadOnlyList<CheckedProcess> Proce
 /// itself); and every process quit when asked and unregistered.</item>
 /// <item>Split logs: every process wrote its session.json, play, connections and metrics logs; the server's commands log
 /// shows stats.clear run.</item>
+/// <item>Own belongings (games that send belongings snapshots, proto-netcore 2b on): every snapshot a client took holds
+/// what the server sent its player (the same fingerprint for the same version), and it took the server's last one
+/// (unless that was sent in the session's last second).</item>
 /// </list>
 /// </summary>
 public static class NetworkCheck
@@ -184,6 +187,31 @@ public static class NetworkCheck
         }
         if (input.Probe is not null && !(server?.Commands ?? []).Any(e => e.Name == "command.run" && e.Field("name") == "stats.clear"))
             failures.Add("split logs: the server's commands.jsonl doesn't show stats.clear run");
+
+        // 9. Own belongings.
+        double serverEnd = (server?.Events ?? []).Select(e => e.Seconds).DefaultIfEmpty(0).Max();
+        foreach (string label in clients)
+        {
+            if (!owners.TryGetValue(label, out string? owner))
+                continue;
+            List<GameEvent> sent = (server?.Events ?? []).Where(e => e.Name == "belongings.sent" && e.Field("player") == owner).ToList();
+            if (sent.Count == 0)
+                continue;
+            List<GameEvent> taken = (Process(label)?.Events ?? []).Where(e => e.Name == "belongings.received").ToList();
+            foreach (GameEvent took in taken)
+            {
+                string version = took.Field("version") ?? "";
+                GameEvent? match = sent.LastOrDefault(e => e.Field("version") == version);
+                if (match is null)
+                    failures.Add("own belongings: " + label + " took snapshot " + version + ", which the server never sent player " + owner);
+                else if (match.Field("fingerprint") != took.Field("fingerprint"))
+                    failures.Add("own belongings: " + label + " holds snapshot " + version + " as " + took.Field("fingerprint") + ", and the server sent "
+                        + match.Field("fingerprint"));
+            }
+            GameEvent last = sent.Last();
+            if (serverEnd - last.Seconds >= 1 && !taken.Any(e => e.Field("version") == last.Field("version")))
+                failures.Add("own belongings: the server sent player " + owner + " snapshot " + last.Field("version") + ", and " + label + " never took it");
+        }
         return failures;
     }
 
