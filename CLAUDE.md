@@ -18,7 +18,7 @@ It is **.NET 10 + Avalonia 12**, set up like Matt's StreamWall (Klakr's layout, 
 RingView), released with Velopack from this **public** repo. Unlike those apps it belongs to Odd Acre Studios:
 the Odd Acre rules apply (UTC dates, US English from the shared word list, Matt makes every commit).
 
-Status: **v0.1.1.** M0 done (repository, updates, releases; the update path proven 2026-12-13). Next: M1, the game side. See `Docs/workplan.md`.
+Status: **v0.1.1.** M0 done (repository, updates, releases; the update path proven 2026-12-13); M1 done (the game side, template `modules-v78`). Next: M2, the live view. See `Docs/workplan.md`.
 
 ## Privacy (non-negotiable)
 
@@ -68,6 +68,14 @@ Docs/                    DESIGN.md, TECHARCH.md, workplan.md
 
 ## Conventions
 
+- **One logic, two presentations** (Matt, 2026-12-13). Everything NetWatchr does (finding sessions, reading a
+  game's telemetry, launching and stopping processes, checks, recordings) lives once, in Core (pure) and Platform
+  (Windows, processes, files, sockets). The App and the CLI only present it: if it's wrong, it's wrong in both; if
+  it works in one, it works in the other. Nothing is duplicated between them.
+- **C#, not PowerShell.** NetWatchr never wraps scripts as commands. PowerShell only where it's the only way to do
+  something, and then as a PowerShell module with tests, called from Platform behind an interface. The prototypes'
+  `play-net.ps1` and `net-check.ps1` (with its telemetry probe) are replaced by this C# logic in M3 and M5, not
+  wrapped by it.
 - ASCII only in everything authored (`AsciiConventionTests`), US English (`scripts/check-us-english.ps1`, the
   shared list; quoted third-party names are never "corrected").
 - Core stays pure (`CorePurityConventionTests`): no packages, no project references, no native calls.

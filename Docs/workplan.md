@@ -7,8 +7,8 @@ All dates in this file are UTC (YYYY-MM-DD).
 | Milestone | What | Status |
 |---|---|---|
 | M0 | Repository: layout, privacy scanning, versioning, Velopack updates, release CI, docs | Done 2026-12-13 (0.1.0 installed, updated to 0.1.1 from the banner) |
-| M1 | Game side (Odd Acre template): localhost telemetry API, session folder, launch arguments shared | Next |
-| M2 | Live view: sessions, players, round trips, tick health, events, warnings, recording | Planned |
+| M1 | Game side (Odd Acre template): localhost telemetry API, session folder, launch arguments shared | Done 2026-12-13 (template `modules-v78`) |
+| M2 | Live view: sessions, players, round trips, tick health, events, warnings, recording | Next |
 | M3 | Launcher: build, start, tile, stop and restart servers and clients | Planned |
 | M4 | Live controls: command table, emulation, diagnostics; restarts where needed | Planned |
 | M5 | CLI: `run` and `check`; the play scripts become wrappers or retire | Planned |
@@ -16,6 +16,17 @@ All dates in this file are UTC (YYYY-MM-DD).
 Each milestone ends with Matt using it. Then the prototypes continue with proto-netcore 2b.
 
 ## Decisions (newest first)
+
+- **2026-12-13:** One logic, two presentations: Core and Platform hold all behavior; the App and the CLI only present
+  it, so neither can be right while the other is wrong. C#, not PowerShell: no script is wrapped as a command;
+  PowerShell only where nothing else can do it, and then as a tested module behind an interface (Matt). The
+  prototypes' play and check scripts are replaced by this logic (M3, M5), not wrapped.
+
+- **2026-12-13:** The game side speaks TCP with one JSON object per line, not WebSocket as first planned: Unity's
+  runtime has no WebSocket server that works under both Mono and IL2CPP without a package, the only client is
+  NetWatchr, and lines are readable from PowerShell for checks. Each process reports for itself (server, each
+  client); NetWatchr connects to each. A command reaches a game only as its F1 panel would send it from that
+  process: a client sends it to the server through its player, and a server alone (no player) refuses it.
 
 - **2026-12-13:** Release 0.1.0 now and 0.1.1 right after, so installing and updating are proven before
   any features (Matt). Recordings keep the newest 50 sessions or 2 GB, whichever comes first, oldest deleted

@@ -47,7 +47,8 @@ debugging that networked games need a single place.
 
 ## Negative effects considered
 
-- **A second way to launch the game could drift from the first.** The launch logic will live in one place
-  (NetWatchr's Core, used by the app and the CLI); the PowerShell scripts become wrappers or retire (M5).
+- **A second way to launch the game could drift from the first.** The launch logic lives in one place, in C#
+  (Core and Platform), used by the app and the CLI alike; the PowerShell play and check scripts are replaced by it,
+  not wrapped (M3, M5).
 - **A telemetry port is an opening into the game.** Localhost only, development builds only, and only the
   command table: the same powers a person at the keyboard has.

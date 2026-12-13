@@ -43,8 +43,24 @@ offers "Restart & install" in a banner. A copy that is not Velopack-installed is
 refuses while the repo is private, tests, publishes win-x64 self-contained, packs with `vpk`, and creates the
 GitHub release `v<version>`.
 
-## The game side (M1, planned)
+## The game side (M1, in the Odd Acre template)
 
-A development-build-only module in the Odd Acre template's shared tooling: each game process opens a
-localhost WebSocket with a versioned JSON protocol and writes a session file into a machine-wide folder that
-NetWatchr watches. Commands arrive only through the game's command table.
+`OddAcre.Proto.Telemetry` in the template's shared tooling (`Assets/Proto/Telemetry`, from `modules-v78`), compiled
+only into the editor and development builds (its define constraint; the template's `build.ps1` fails a release build
+that contains it). The composition root starts one `TelemetryHub` per process (server, each client, a host).
+
+- **Finding a process:** it writes `%LOCALAPPDATA%\OddAcre\Telemetry\Sessions\<pid>.json` (protocol, pid, port,
+  product, version, role, label, start time, its log folder) and deletes it when it stops. NetWatchr watches that
+  folder; a file whose process has gone is a session that ended without cleaning up.
+- **The socket:** TCP on the loopback address only, a port the system picks, UTF-8, one JSON object per line.
+  Out: `hello` (identity and the command table, first), `event` (every PlayLog event), `sample` (four a second: fps,
+  worst frame, named gauges, connections with round trips), `result` (to the watcher that sent a command). In: only
+  `{"type":"command","requestId":..,"name":..,"args":{"node":..,"choice":..}}`, run on the main thread only if the name
+  is in the command table; anything else is answered `ran: false` with why. Every line carries `t` (seconds since the
+  process's session started) and `utc`.
+- **Split logs:** the same lines in the process's own folder: `play.jsonl`, `connections.jsonl` (`net.*`),
+  `commands.jsonl` (`command.*` and every request), `metrics.jsonl` (samples, `frame.*`), `problems.jsonl` (Unity's
+  warnings and errors), `session.json`. `play-net.ps1` puts them in the playtest's folder (`server/`, `client1/`, ...).
+- **Proof:** the template's EditMode tests (`TelemetryHubTests`), proto-netcore's PlayMode test (a host's API answers
+  and refuses outside the table), and `net-check.ps1 -Development` in CI (a probe reads all three processes' sockets
+  and tries commands; the split logs are checked).
