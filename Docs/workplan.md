@@ -11,7 +11,7 @@ All dates in this file are UTC (YYYY-MM-DD).
 | M2 | Live view: sessions, players, round trips, tick health, events, warnings, recording | Done 2026-12-13 (v0.2.1) |
 | M3 | Launcher: build, start, tile, stop and restart servers and clients | Done 2026-12-13 (v0.3.1) |
 | M4 | Live controls: command table, emulation, diagnostics; restarts where needed | Done 2026-12-13 (v0.4.2, template `modules-v81`) |
-| M5 | CLI: `run` and `check`; the play scripts become wrappers or retire | Part 1 done (v0.5.0, template `modules-v82`); part 2 in review (v0.6.0: `play`) |
+| M5 | CLI: `run` and `check`; the play scripts become wrappers or retire | Done 2026-12-13 (v0.6.0, template `modules-v83`: `check` and `play`; the play and check scripts retired) |
 
 Each milestone ends with Matt using it. Then the prototypes continue with proto-netcore 2b.
 
