@@ -5,7 +5,7 @@ start a server and clients, see every connection, round trip and tick in one win
 diagnostics live, and record each session so it can be read later. It replaces a handful of terminal windows
 and launch scripts.
 
-Status: **M0** (the repository, updates and releases). The game side and the live view come next; see
+Status: **M0 done** (the repository, updates and releases). The game side and the live view come next; see
 [`Docs/workplan.md`](Docs/workplan.md).
 
 ## Install
