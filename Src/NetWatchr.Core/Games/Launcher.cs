@@ -1,0 +1,189 @@
+using NetWatchr.Core.Diagnostics;
+using NetWatchr.Core.Sessions;
+
+namespace NetWatchr.Core.Games;
+
+/// <summary>A game process NetWatchr started (Platform's wrapper of the OS process; a fake in tests).</summary>
+public interface IGameProcess : IDisposable
+{
+    int Id { get; }
+
+    bool HasExited { get; }
+
+    void Kill();
+}
+
+/// <summary>Starts processes, writes the small files a launch needs, and finds a free port.</summary>
+public interface IProcessHost
+{
+    IGameProcess Start(ProcessSpec spec);
+
+    void WriteText(string path, string text);
+
+    int FreeUdpPort();
+}
+
+/// <summary>Places game windows (Win32 in the app; nothing headless).</summary>
+public interface IWindowArranger
+{
+    /// <summary>The client area a window of these outer bounds has (what Unity's -screen-width/-height set).</summary>
+    WindowRect ClientArea(WindowRect outer);
+
+    /// <summary>Moves the process's main window to these outer bounds once it has one; false if it never appeared.</summary>
+    Task<bool> PlaceAsync(int processId, WindowRect outer, CancellationToken cancellationToken);
+}
+
+/// <summary>A process NetWatchr launched: what it was started with (to restart it), and the OS process.</summary>
+public sealed class LaunchedProcess(GameProject game, ProcessSpec spec, IGameProcess process, WindowRect? window)
+{
+    public GameProject Game { get; } = game;
+
+    public ProcessSpec Spec { get; } = spec;
+
+    public IGameProcess Process { get; internal set; } = process;
+
+    public WindowRect? Window { get; } = window;
+
+    public int ProcessId => Process.Id;
+}
+
+/// <summary>How a stop went: it quit when asked (cleanly, unregistered), had already exited, or had to be killed.</summary>
+public enum StopOutcome
+{
+    Quit,
+    Exited,
+    Killed,
+}
+
+/// <summary>
+/// Starts a game's server and clients, places the client windows, and stops or restarts any of them: the same logic
+/// for the app and the CLI. Stopping asks first (the game's <c>app.quit</c>, through the monitor's telemetry
+/// connection, as F1's Quit button would) and kills only a process that doesn't quit in time.
+/// </summary>
+public sealed class Launcher(IProcessHost host, IWindowArranger windows, SessionMonitor monitor, TimeProvider time, DiagLog log)
+{
+    public const string QuitCommand = "app.quit";
+    public static readonly TimeSpan ServerHeadStart = TimeSpan.FromSeconds(2);
+    public static readonly TimeSpan QuitWait = TimeSpan.FromSeconds(10);
+
+    private readonly List<LaunchedProcess> _launched = [];
+
+    /// <summary>Every process launched and not yet stopped.</summary>
+    public IReadOnlyList<LaunchedProcess> Launched => _launched;
+
+    public LaunchedProcess? Find(int processId) => _launched.FirstOrDefault(p => p.ProcessId == processId);
+
+    /// <summary>
+    /// Starts a server, then (after a moment, so it's listening) the clients, each window placed in
+    /// <paramref name="tileArea"/> when given. Returns the session's folder in the game's Logs/playtests.
+    /// </summary>
+    public async Task<string> StartAsync(GameProject game, LaunchPlan plan, WindowRect? tileArea, CancellationToken cancellationToken)
+    {
+        plan = plan.Valid();
+        string session = LaunchRules.SessionFolder(game, time.GetUtcNow());
+        host.WriteText(LaunchRules.SimulatorProfilePath(game), LaunchRules.SimulatorProfile);
+        int port = host.FreeUdpPort();
+        log.LaunchStarted(game.Product, plan.Clients, plan.Headless, port);
+
+        Start(game, LaunchRules.Server(game, port, session), null);
+        await Task.Delay(ServerHeadStart, time, cancellationToken).ConfigureAwait(true);
+
+        IReadOnlyList<WindowRect> tiles = tileArea is { } area && !plan.Headless
+            ? LaunchRules.Tile(plan.Clients, area.X, area.Y, area.Width, area.Height)
+            : [];
+        var placing = new List<Task>();
+        for (int n = 1; n <= plan.Clients; n++)
+        {
+            WindowRect? tile = tiles.Count >= n ? tiles[n - 1] : null;
+            WindowRect? client = tile is null ? null : windows.ClientArea(tile);
+            LaunchedProcess started = Start(game, LaunchRules.Client(game, n, port, plan, session, client), tile);
+            if (tile is not null)
+                placing.Add(windows.PlaceAsync(started.ProcessId, tile, cancellationToken));
+        }
+        await Task.WhenAll(placing).ConfigureAwait(true);
+        return session;
+    }
+
+    /// <summary>Asks a process to quit (app.quit), waits, and kills it only if it's still running.</summary>
+    public async Task<StopOutcome> StopAsync(int processId, CancellationToken cancellationToken)
+    {
+        LaunchedProcess? launched = Find(processId);
+        if (launched is not null && launched.Process.HasExited)
+        {
+            Forget(launched);
+            return StopOutcome.Exited;
+        }
+        bool asked = monitor.Send(processId, QuitRequest());
+        // Just launched, the monitor may not have connected yet (it scans each second): give it a moment.
+        for (int wait = 0; !asked && launched is not null && !launched.Process.HasExited && wait < 30; wait++)
+        {
+            await Task.Delay(TimeSpan.FromMilliseconds(100), time, cancellationToken).ConfigureAwait(true);
+            asked = monitor.Send(processId, QuitRequest());
+        }
+        if (asked && launched is not null)
+        {
+            DateTimeOffset until = time.GetUtcNow() + QuitWait;
+            while (!launched.Process.HasExited && time.GetUtcNow() < until)
+                await Task.Delay(TimeSpan.FromMilliseconds(100), time, cancellationToken).ConfigureAwait(true);
+        }
+        if (launched is null)
+        {
+            // Not one of ours: asking is all NetWatchr may do (it has no handle to kill with).
+            log.ProcessStopped(processId, asked ? "asked to quit" : "not connected");
+            return asked ? StopOutcome.Quit : StopOutcome.Exited;
+        }
+        StopOutcome outcome = launched.Process.HasExited ? StopOutcome.Quit : StopOutcome.Killed;
+        if (outcome == StopOutcome.Killed)
+            launched.Process.Kill();
+        log.ProcessStopped(processId, outcome.ToString().ToLowerInvariant());
+        Forget(launched);
+        return outcome;
+    }
+
+    /// <summary>Stops every launched process, clients first, then servers (as play-net.ps1 does).</summary>
+    public async Task<IReadOnlyList<(string Label, StopOutcome Outcome)>> StopAllAsync(CancellationToken cancellationToken)
+    {
+        var outcomes = new List<(string, StopOutcome)>();
+        foreach (LaunchedProcess process in _launched.OrderBy(p => p.Spec.Label == "server" ? 1 : 0).ToList())
+            outcomes.Add((process.Spec.Label, await StopAsync(process.ProcessId, cancellationToken).ConfigureAwait(true)));
+        return outcomes;
+    }
+
+    /// <summary>Stops a launched process and starts it again with the same command line, in the same place.</summary>
+    public async Task<LaunchedProcess?> RestartAsync(int processId, CancellationToken cancellationToken)
+    {
+        if (Find(processId) is not { } launched)
+            return null;
+        await StopAsync(processId, cancellationToken).ConfigureAwait(true);
+        LaunchedProcess again = Start(launched.Game, launched.Spec, launched.Window);
+        if (launched.Window is { } tile)
+            await windows.PlaceAsync(again.ProcessId, tile, cancellationToken).ConfigureAwait(true);
+        return again;
+    }
+
+    /// <summary>Places the launched client windows of a game side by side in an area (again, after they were moved).</summary>
+    public async Task TileAsync(WindowRect area, CancellationToken cancellationToken)
+    {
+        List<LaunchedProcess> clients = _launched.Where(p => p.Spec.Windowed && !p.Process.HasExited).ToList();
+        IReadOnlyList<WindowRect> tiles = LaunchRules.Tile(clients.Count, area.X, area.Y, area.Width, area.Height);
+        await Task.WhenAll(clients.Select((c, i) => windows.PlaceAsync(c.ProcessId, tiles[i], cancellationToken))).ConfigureAwait(true);
+    }
+
+    private LaunchedProcess Start(GameProject game, ProcessSpec spec, WindowRect? window)
+    {
+        IGameProcess process = host.Start(spec);
+        var launched = new LaunchedProcess(game, spec, process, window);
+        _launched.Add(launched);
+        log.ProcessLaunched(game.Product, spec.Label, process.Id);
+        return launched;
+    }
+
+    private void Forget(LaunchedProcess launched)
+    {
+        _launched.Remove(launched);
+        launched.Process.Dispose();
+    }
+
+    private static string QuitRequest() =>
+        "{\"type\":\"command\",\"requestId\":\"netwatchr-quit\",\"name\":\"" + QuitCommand + "\",\"args\":{}}";
+}

@@ -53,6 +53,32 @@ public static class WindowPlacementRules
             pw, ph, saved.Maximized);
     }
 
+    /// <summary>
+    /// What to save for a maximized window whose frame is at (<paramref name="x"/>, <paramref name="y"/>): its last
+    /// normal bounds, maximized, moved onto the monitor it's maximized on when that's another one. Windows moves a
+    /// maximized window between monitors without un-maximizing it, so the last normal bounds can be on the old one
+    /// (Matt, 2026-12-13: it came back maximized on the primary). Never normal before: centered at the minimum size.
+    /// </summary>
+    public static WindowPlacement Maximized(WindowPlacement? lastNormal, int x, int y, IReadOnlyList<ScreenArea> screens,
+        double minWidth, double minHeight)
+    {
+        // A maximized frame starts a few pixels outside its monitor's working area: look a little inside it.
+        ScreenArea? now = screens.FirstOrDefault(s => s.Contains(x + 50, y + 50));
+        if (now is null)
+            return (lastNormal ?? new WindowPlacement(x, y, minWidth, minHeight)) with { Maximized = true };
+        if (lastNormal is not null && HomeScreen(lastNormal, screens) == now)
+            return lastNormal with { Maximized = true };
+
+        (double w, double h) = Fit(lastNormal?.Width ?? minWidth, lastNormal?.Height ?? minHeight, now, minWidth, minHeight);
+        ScreenArea? before = lastNormal is null ? null : HomeScreen(lastNormal, screens);
+        // Where it sat on its old monitor, kept on the new one (clamped to fit); centered when that isn't known.
+        int left = before is null ? now.X + (now.Width - Px(w, now)) / 2 : now.X + (lastNormal!.X - before.X);
+        int top = before is null ? now.Y + (now.Height - Px(h, now)) / 2 : now.Y + (lastNormal!.Y - before.Y);
+        left = Math.Clamp(left, now.X, Math.Max(now.X, now.X + now.Width - Px(w, now)));
+        top = Math.Clamp(top, now.Y, Math.Max(now.Y, now.Y + now.Height - Px(h, now)));
+        return new WindowPlacement(left, top, w, h, Maximized: true);
+    }
+
     /// <summary>A saved placement worth keeping (positive, sensible size); otherwise null.</summary>
     public static WindowPlacement? Normalize(WindowPlacement? placement) =>
         placement is { Width: > 0 and < 100_000, Height: > 0 and < 100_000 } p && !double.IsNaN(p.Width) && !double.IsNaN(p.Height)

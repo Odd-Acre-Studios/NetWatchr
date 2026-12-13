@@ -1,0 +1,167 @@
+using System.ComponentModel;
+using NetWatchr.Core.Diagnostics;
+using NetWatchr.Core.Games;
+using NetWatchr.Core.Presentation;
+using NetWatchr.Core.Sessions;
+using NetWatchr.Platform;
+using Spectre.Console;
+using Spectre.Console.Cli;
+
+namespace NetWatchr.Cli.Commands;
+
+/// <summary>The game folder every game command takes, read the way the app reads it.</summary>
+internal class GameSettings : CommandSettings
+{
+    [CommandArgument(0, "<FOLDER>")]
+    [Description("The game's Unity project folder.")]
+    public string Folder { get; init; } = "";
+
+    public GameProject? Load(out string? problem)
+    {
+        (GameProject? game, string? why) = GameProjectLoader.Load(Folder);
+        problem = why;
+        return game;
+    }
+}
+
+/// <summary><c>netwatchr-cli build &lt;folder&gt; [--release]</c>: the game's Windows player, as the app builds it.</summary>
+internal sealed class BuildCommand : Command<BuildCommand.Settings>
+{
+    public sealed class Settings : GameSettings
+    {
+        [CommandOption("--release")]
+        [Description("A release build (no network emulation, no telemetry) instead of a development one.")]
+        public bool Release { get; init; }
+    }
+
+    public override int Execute(CommandContext context, Settings settings, CancellationToken cancellationToken)
+    {
+        if (settings.Load(out string? problem) is not { } game)
+        {
+            AnsiConsole.MarkupLine("[red]" + Markup.Escape(settings.Folder + ": " + problem) + "[/]");
+            return 1;
+        }
+        var builder = new GameBuilder(new UnityWorkspace(), TimeProvider.System, Cli.Log());
+        BuildResult result = CliLoop.Run(
+            () => builder.BuildAsync(game, settings.Release ? BuildKind.Release : BuildKind.Development, new Progress(), cancellationToken),
+            () => { }, TimeSpan.FromSeconds(1));
+        AnsiConsole.MarkupLine((result.Succeeded ? "[green]" : "[red]") + Markup.Escape(result.Message) + "[/]  [grey]" + Markup.Escape(result.LogPath) + "[/]");
+        return result.Succeeded ? 0 : 1;
+    }
+}
+
+/// <summary>
+/// <c>netwatchr-cli run &lt;folder&gt;</c>: a server and clients of the game's last build, watched for a while, then
+/// stopped as the app stops them (asked to quit; killed only if they don't). Fails if a process was lost or killed.
+/// </summary>
+internal sealed class RunCommand : Command<RunCommand.Settings>
+{
+    public sealed class Settings : GameSettings
+    {
+        [CommandOption("--clients <COUNT>")]
+        [DefaultValue(2)]
+        public int Clients { get; init; } = 2;
+
+        [CommandOption("--headless")]
+        [Description("Clients with no window (checks; never a playtest).")]
+        public bool Headless { get; init; }
+
+        [CommandOption("--bot")]
+        [Description("Clients that play themselves.")]
+        public bool Bots { get; init; }
+
+        [CommandOption("--latency <MS>")]
+        public int LatencyMs { get; init; }
+
+        [CommandOption("--loss <PERCENT>")]
+        public int LossPercent { get; init; }
+
+        [CommandOption("--seconds <SECONDS>")]
+        [Description("How long the session runs before it's stopped (default 45).")]
+        [DefaultValue(45)]
+        public int Seconds { get; init; } = 45;
+
+        [CommandOption("--build <KIND>")]
+        [Description("Build first: development or release (default: use the last build).")]
+        public string? Build { get; init; }
+
+        [CommandOption("--record <FOLDER>")]
+        [Description("Record the session into this folder, as the app does.")]
+        public string? Record { get; init; }
+
+        public override ValidationResult Validate() =>
+            Seconds is < 5 or > 3600 ? ValidationResult.Error("--seconds must be from 5 to 3600.")
+            : Build is not (null or "development" or "release") ? ValidationResult.Error("--build is development or release.")
+            : ValidationResult.Success();
+    }
+
+    public override int Execute(CommandContext context, Settings settings, CancellationToken cancellationToken)
+    {
+        if (settings.Load(out string? problem) is not { } game)
+        {
+            AnsiConsole.MarkupLine("[red]" + Markup.Escape(settings.Folder + ": " + problem) + "[/]");
+            return 1;
+        }
+        if (!game.Networked)
+        {
+            AnsiConsole.MarkupLine("[red]" + Markup.Escape(game.Product + " doesn't use Unity Netcode: there's no server and clients to run.") + "[/]");
+            return 1;
+        }
+        DiagLog log = Cli.Log();
+        using var monitor = new SessionMonitor(new SessionDirectory(SessionDirectory.Default), new TcpTelemetryConnector(),
+            settings.Record is { } record ? new RecordingStore(record) : null, TimeProvider.System, log);
+        var launcher = new Launcher(new ProcessHost(), new WindowArranger(), monitor, TimeProvider.System, log);
+        var plan = new LaunchPlan { Clients = settings.Clients, Headless = settings.Headless, Bots = settings.Bots, LatencyMs = settings.LatencyMs, LossPercent = settings.LossPercent };
+
+        int exit = CliLoop.Run(async () =>
+        {
+            if (settings.Build is { } kind)
+            {
+                BuildResult built = await new GameBuilder(new UnityWorkspace(), TimeProvider.System, log)
+                    .BuildAsync(game, kind == "release" ? BuildKind.Release : BuildKind.Development, new Progress(), cancellationToken);
+                if (!built.Succeeded)
+                {
+                    AnsiConsole.MarkupLine("[red]" + Markup.Escape(built.Message) + "[/]");
+                    return 1;
+                }
+            }
+            if (!File.Exists(game.Executable))
+            {
+                AnsiConsole.MarkupLine("[red]" + Markup.Escape("No build at " + game.Executable + " (use --build development).") + "[/]");
+                return 1;
+            }
+            string session = await launcher.StartAsync(game, plan, null, cancellationToken);
+            AnsiConsole.MarkupLine("[grey]" + Markup.Escape("Session: " + session) + "[/]");
+            await Task.Delay(TimeSpan.FromSeconds(settings.Seconds), cancellationToken);
+            SessionsCommand.Show(monitor);
+            IReadOnlyList<(string Label, StopOutcome Outcome)> stops = await launcher.StopAllAsync(cancellationToken);
+            AnsiConsole.MarkupLine(Markup.Escape("Stopped: " + string.Join(", ", stops.Select(s => s.Label + " " + s.Outcome.ToString().ToLowerInvariant())) + "."));
+            // Let the monitor see every process end before judging.
+            await Task.Delay(SessionMonitor.UnregisterGrace + SessionMonitor.ScanInterval + TimeSpan.FromSeconds(1), cancellationToken);
+            bool killed = stops.Any(s => s.Outcome == StopOutcome.Killed);
+            bool lost = monitor.Sessions.SelectMany(s => s.Processes).Any(p => p.Status == ProcessStatus.Lost);
+            if (killed || lost)
+                AnsiConsole.MarkupLine("[red]A process had to be killed, or stopped without unregistering.[/]");
+            return killed || lost ? 1 : 0;
+        }, monitor.Pump, TimeSpan.FromMilliseconds(100));
+        return exit;
+    }
+}
+
+internal sealed class Progress : IProgress<string>
+{
+    public void Report(string value) => AnsiConsole.MarkupLine("[grey]" + Markup.Escape(value) + "[/]");
+}
+
+internal static class Cli
+{
+    /// <summary>The CLI's log: none of its own (what it does is on the console); the app keeps the log file.</summary>
+    public static DiagLog Log() => new(new NullSink(), new LogRedactor());
+
+    private sealed class NullSink : IDiagSink
+    {
+        public void Write(DiagLevel level, string scope, string message)
+        {
+        }
+    }
+}

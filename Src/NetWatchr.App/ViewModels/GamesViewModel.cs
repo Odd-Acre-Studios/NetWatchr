@@ -1,0 +1,288 @@
+using System.Collections.ObjectModel;
+using System.Globalization;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using NetWatchr.App.Services;
+using NetWatchr.Core.Games;
+using NetWatchr.Platform;
+
+namespace NetWatchr.App.ViewModels;
+
+/// <summary>A game folder in the list: what its project says, or why it isn't one.</summary>
+public sealed partial class GameRowViewModel(string folder) : ObservableObject
+{
+    public string Folder { get; } = folder;
+
+    [ObservableProperty]
+    public partial GameProject? Game { get; private set; }
+
+    [ObservableProperty]
+    public partial string Title { get; private set; } = folder;
+
+    [ObservableProperty]
+    public partial string Detail { get; private set; } = "";
+
+    /// <summary>Reads the project again (it may have been bumped, upgraded or moved).</summary>
+    public void Reload(Func<string, (GameProject? Game, string? Problem)> load)
+    {
+        (GameProject? game, string? problem) = load(Folder);
+        Game = game;
+        Title = game?.Product ?? Path.GetFileName(Folder.TrimEnd('\\', '/'));
+        Detail = game is null
+            ? "Not usable: " + problem
+            : "v" + game.Version + "  |  Unity " + game.UnityVersion + "  |  " + (game.Networked ? "networked" : "not networked (nothing to launch)");
+    }
+}
+
+/// <summary>Whether to build before launching, and how.</summary>
+public enum BuildFirst
+{
+    No,
+    Development,
+    Release,
+}
+
+/// <summary>
+/// The Games page: Matt's game folders, and building and launching the selected one. Presentation only: building is
+/// <see cref="GameBuilder"/>'s and launching <see cref="Launcher"/>'s, the same the CLI runs.
+/// </summary>
+public sealed partial class GamesViewModel : ObservableObject
+{
+    public const int OutputKept = 300;
+
+    private readonly AppHost _host;
+    private readonly Func<string, (GameProject? Game, string? Problem)> _load;
+    private CancellationTokenSource? _work;
+
+    public GamesViewModel(AppHost host, Func<string, (GameProject? Game, string? Problem)>? load = null)
+    {
+        _host = host;
+        _load = load ?? GameProjectLoader.Load;
+        foreach (string folder in host.Settings.GameFolders)
+            Games.Add(Row(folder));
+        SelectedGame = Games.FirstOrDefault();
+        LaunchPlan plan = host.Settings.Launch;
+        Clients = plan.Clients;
+        Headless = plan.Headless;
+        Bots = plan.Bots;
+        LatencyMs = plan.LatencyMs;
+        LossPercent = plan.LossPercent;
+    }
+
+    public ObservableCollection<GameRowViewModel> Games { get; } = [];
+
+    public ObservableCollection<string> Output { get; } = [];
+
+    public IReadOnlyList<BuildFirst> BuildChoices { get; } = [BuildFirst.No, BuildFirst.Development, BuildFirst.Release];
+
+    /// <summary>Raised as a launch starts its processes (the window shows the Sessions page).</summary>
+    public event Action? Launching;
+
+    /// <summary>Asks for a folder (the window's folder picker; tests set their own).</summary>
+    public Func<Task<string?>>? PickFolder { get; set; }
+
+    /// <summary>A monitor's working area by its index (the window knows the monitors; null: don't place windows).</summary>
+    public Func<int, WindowRect?>? MonitorArea { get; set; }
+
+    /// <summary>The monitors, as the window lists them ("1: 2560 x 1400 (primary)").</summary>
+    public ObservableCollection<string> Monitors { get; } = [];
+
+    /// <summary>The monitor client windows are tiled on.</summary>
+    [ObservableProperty]
+    public partial int TileMonitor { get; set; } = -1;
+
+    partial void OnTileMonitorChanged(int value)
+    {
+        if (value >= 0)
+            _host.UpdateSettings(s => s with { TileMonitor = value });
+    }
+
+    /// <summary>The window fills the monitor list; the saved choice is kept if that monitor still exists.</summary>
+    public void ShowMonitors(IReadOnlyList<string> monitors, int primary)
+    {
+        Monitors.Clear();
+        foreach (string monitor in monitors)
+            Monitors.Add(monitor);
+        int saved = _host.Settings.TileMonitor ?? primary;
+        TileMonitor = saved >= 0 && saved < monitors.Count ? saved : primary;
+    }
+
+    private WindowRect? TileArea() => TileMonitor >= 0 ? MonitorArea?.Invoke(TileMonitor) : null;
+
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(RemoveGameCommand), nameof(BuildDevelopmentCommand), nameof(BuildReleaseCommand), nameof(LaunchCommand))]
+    public partial GameRowViewModel? SelectedGame { get; set; }
+
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(BuildDevelopmentCommand), nameof(BuildReleaseCommand), nameof(LaunchCommand), nameof(CancelCommand))]
+    public partial bool Busy { get; private set; }
+
+    [ObservableProperty]
+    public partial int Clients { get; set; }
+
+    [ObservableProperty]
+    public partial bool Headless { get; set; }
+
+    [ObservableProperty]
+    public partial bool Bots { get; set; }
+
+    [ObservableProperty]
+    public partial int LatencyMs { get; set; }
+
+    [ObservableProperty]
+    public partial int LossPercent { get; set; }
+
+    [ObservableProperty]
+    public partial BuildFirst BuildFirst { get; set; } = BuildFirst.No;
+
+    [ObservableProperty]
+    public partial string Status { get; private set; } = "";
+
+    private LaunchPlan Plan => new LaunchPlan { Clients = Clients, Headless = Headless, Bots = Bots, LatencyMs = LatencyMs, LossPercent = LossPercent }.Valid();
+
+    [RelayCommand]
+    private async Task AddGame()
+    {
+        if (PickFolder is null || await PickFolder() is not { Length: > 0 } folder)
+            return;
+        GameRowViewModel? existing = Games.FirstOrDefault(g => string.Equals(g.Folder, folder, StringComparison.OrdinalIgnoreCase));
+        if (existing is null)
+        {
+            existing = Row(folder);
+            Games.Add(existing);
+            SaveFolders();
+        }
+        SelectedGame = existing;
+    }
+
+    private bool CanRemoveGame() => SelectedGame is not null;
+
+    [RelayCommand(CanExecute = nameof(CanRemoveGame))]
+    private void RemoveGame()
+    {
+        if (SelectedGame is not { } row)
+            return;
+        int at = Games.IndexOf(row);
+        Games.Remove(row);
+        SaveFolders();
+        SelectedGame = Games.Count == 0 ? null : Games[Math.Min(at, Games.Count - 1)];
+    }
+
+    [RelayCommand]
+    private void ReloadGames()
+    {
+        foreach (GameRowViewModel row in Games)
+            row.Reload(_load);
+        BuildDevelopmentCommand.NotifyCanExecuteChanged();
+        LaunchCommand.NotifyCanExecuteChanged();
+    }
+
+    private bool CanBuild() => !Busy && SelectedGame?.Game is not null;
+
+    [RelayCommand(CanExecute = nameof(CanBuild))]
+    private Task BuildDevelopment() => Run(async (game, cancel) => await Build(game, BuildKind.Development, cancel));
+
+    [RelayCommand(CanExecute = nameof(CanBuild))]
+    private Task BuildRelease() => Run(async (game, cancel) => await Build(game, BuildKind.Release, cancel));
+
+    private bool CanLaunch() => !Busy && SelectedGame?.Game is { Networked: true };
+
+    [RelayCommand(CanExecute = nameof(CanLaunch))]
+    private Task Launch() => Run(async (game, cancel) =>
+    {
+        _host.UpdateSettings(s => s with { Launch = Plan });
+        if (BuildFirst != BuildFirst.No && !await Build(game, BuildFirst == BuildFirst.Release ? BuildKind.Release : BuildKind.Development, cancel))
+            return;
+        if (!File.Exists(game.Executable))
+        {
+            Say("No build yet: choose Build first, or build it.");
+            return;
+        }
+        LaunchPlan plan = Plan;
+        Say(F($"Starting a server and {plan.Clients} {(plan.Headless ? "headless " : "")}client(s) of {game.Product}..."));
+        // Where the processes are watched: show it as they start.
+        Launching?.Invoke();
+        string session = await _host.Launcher.StartAsync(game, plan, plan.Headless ? null : TileArea(), cancel);
+        Say("Running. Logs: " + session);
+    });
+
+    [RelayCommand]
+    private async Task StopAll()
+    {
+        if (_host.Launcher.Launched.Count == 0)
+        {
+            Say("Nothing NetWatchr launched is running.");
+            return;
+        }
+        Say("Stopping everything NetWatchr launched (clients first, then servers)...");
+        IReadOnlyList<(string Label, StopOutcome Outcome)> stops = await _host.Launcher.StopAllAsync(CancellationToken.None);
+        Say("Stopped: " + string.Join(", ", stops.Select(s => s.Label + " " + s.Outcome.ToString().ToLowerInvariant())) + ".");
+    }
+
+    [RelayCommand]
+    private async Task Tile()
+    {
+        if (TileArea() is not { } area)
+            return;
+        await _host.Launcher.TileAsync(area, CancellationToken.None);
+    }
+
+    private bool CanCancel() => Busy;
+
+    [RelayCommand(CanExecute = nameof(CanCancel))]
+    private void Cancel() => _work?.Cancel();
+
+    private async Task<bool> Build(GameProject game, BuildKind kind, CancellationToken cancel)
+    {
+        BuildResult result = await _host.Builder.BuildAsync(game, kind, new Progress<string>(Say), cancel);
+        Say("Log: " + result.LogPath);
+        return result.Succeeded;
+    }
+
+    private async Task Run(Func<GameProject, CancellationToken, Task> work)
+    {
+        if (SelectedGame?.Game is not { } game || Busy)
+            return;
+        Busy = true;
+        _work = new CancellationTokenSource();
+        try
+        {
+            await work(game, _work.Token);
+        }
+        catch (OperationCanceledException)
+        {
+            Say("Canceled.");
+        }
+        catch (Exception exception) when (exception is IOException or InvalidOperationException or System.ComponentModel.Win32Exception or UnauthorizedAccessException)
+        {
+            Say("Failed: " + _host.Log.Redactor.Redact(exception.Message));
+            _host.Log.UiError("games", exception);
+        }
+        finally
+        {
+            _work.Dispose();
+            _work = null;
+            Busy = false;
+        }
+    }
+
+    private void Say(string line)
+    {
+        string stamped = _host.Time.GetUtcNow().UtcDateTime.ToString("HH:mm:ss", CultureInfo.InvariantCulture) + "  " + line;
+        Output.Add(stamped);
+        while (Output.Count > OutputKept)
+            Output.RemoveAt(0);
+        Status = line;
+    }
+
+    private GameRowViewModel Row(string folder)
+    {
+        var row = new GameRowViewModel(folder);
+        row.Reload(_load);
+        return row;
+    }
+
+    private void SaveFolders() => _host.UpdateSettings(s => s with { GameFolders = Games.Select(g => g.Folder).ToList() });
+
+    private static string F(FormattableString text) => text.ToString(CultureInfo.InvariantCulture);
+}

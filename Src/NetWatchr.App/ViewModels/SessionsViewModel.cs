@@ -1,5 +1,7 @@
 using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using NetWatchr.Core.Games;
 using NetWatchr.Core.Presentation;
 using NetWatchr.Core.Sessions;
 using NetWatchr.Core.Telemetry;
@@ -59,15 +61,75 @@ public sealed partial class SessionsViewModel : ObservableObject
 
     private readonly SessionMonitor _monitor;
     private readonly TimeProvider _time;
+    private readonly Launcher? _launcher;
     private long _shownEvents = -1;
     private int _shownFlags = -1;
     private int? _shownProcess;
     private string _shownFilter = "";
 
-    public SessionsViewModel(SessionMonitor monitor, TimeProvider time)
+    public SessionsViewModel(SessionMonitor monitor, TimeProvider time, Launcher? launcher = null)
     {
         _monitor = monitor;
         _time = time;
+        _launcher = launcher;
+    }
+
+    /// <summary>Opens a file or folder in Windows (the app sets it; tests leave it alone).</summary>
+    public Action<string>? Open { get; set; }
+
+    /// <summary>Whether NetWatchr launched the selected process (it can restart only those).</summary>
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(RestartSelectedCommand))]
+    public partial bool SelectedIsLaunched { get; private set; }
+
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(StopSelectedCommand))]
+    public partial bool SelectedIsRunning { get; private set; }
+
+    [ObservableProperty]
+    public partial string ActionStatus { get; private set; } = "";
+
+    private bool CanStopSelected() => SelectedIsRunning && _launcher is not null;
+
+    /// <summary>Asks the selected process to quit (app.quit, as its F1 button does); one NetWatchr launched is killed if it won't.</summary>
+    [RelayCommand(CanExecute = nameof(CanStopSelected))]
+    private async Task StopSelected()
+    {
+        if (SelectedProcess is not { } row || _launcher is null)
+            return;
+        ActionStatus = "Stopping " + row.Name + "...";
+        StopOutcome outcome = await _launcher.StopAsync(row.ProcessId, CancellationToken.None);
+        ActionStatus = row.Name + ": " + outcome switch
+        {
+            StopOutcome.Quit => "quit when asked.",
+            StopOutcome.Exited => "had already stopped.",
+            _ => "didn't quit in time; killed.",
+        };
+    }
+
+    private bool CanRestartSelected() => SelectedIsLaunched;
+
+    [RelayCommand(CanExecute = nameof(CanRestartSelected))]
+    private async Task RestartSelected()
+    {
+        if (SelectedProcess is not { } row || _launcher is null)
+            return;
+        ActionStatus = "Restarting " + row.Name + "...";
+        LaunchedProcess? again = await _launcher.RestartAsync(row.ProcessId, CancellationToken.None);
+        ActionStatus = again is null ? row.Name + " wasn't launched by NetWatchr." : row.Name + " restarted (process " + again.ProcessId + ").";
+    }
+
+    /// <summary>The selected process's Unity log if NetWatchr launched it, else its folder of split telemetry logs.</summary>
+    [RelayCommand]
+    private void OpenSelectedLog()
+    {
+        if (SelectedProcess is not { } row)
+            return;
+        string? target = _launcher?.Find(row.ProcessId)?.Spec.LogPath ?? Find(row.ProcessId)?.Item2.Hello?.LogsFolder;
+        if (!string.IsNullOrEmpty(target))
+            Open?.Invoke(target);
+        else
+            ActionStatus = "No log is known for " + row.Name + ".";
     }
 
     public ObservableCollection<ProcessRowViewModel> Processes { get; } = [];
@@ -131,6 +193,8 @@ public sealed partial class SessionsViewModel : ObservableObject
         {
             DetailTitle = "";
             DetailLine = "";
+            SelectedIsLaunched = false;
+            SelectedIsRunning = false;
             Gauges.Clear();
             Flags.Clear();
             Events.Clear();
@@ -139,8 +203,11 @@ public sealed partial class SessionsViewModel : ObservableObject
         }
 
         ProcessLine line = ProcessLine.From(process, _time.GetUtcNow());
+        SelectedIsLaunched = _launcher?.Find(process.ProcessId) is not null;
+        SelectedIsRunning = process.Status is ProcessStatus.Live or ProcessStatus.Connecting or ProcessStatus.Unreadable;
         DetailTitle = process.Name + "  (" + process.Registration.Role + ", process " + process.ProcessId + ")";
-        DetailLine = line.Status + "  |  " + line.RoundTrip + "  |  " + line.FrameRate + "  |  " + session.Product + " " + line.Version;
+        DetailLine = line.Status + "  |  " + line.RoundTrip + "  |  " + line.FrameRate + "  |  " + session.Product + " " + line.Version
+            + (SelectedIsLaunched ? "  |  launched by NetWatchr" : "");
 
         bool other = force || _shownProcess != process.ProcessId;
         _shownProcess = process.ProcessId;

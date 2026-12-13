@@ -38,7 +38,7 @@ internal sealed class SessionsCommand : Command<SessionsCommand.Settings>
         var directory = new SessionDirectory(settings.Folder ?? SessionDirectory.Default);
         RecordingStore? recordings = settings.Record is { } record ? new RecordingStore(record) : null;
         using var monitor = new SessionMonitor(directory, new TcpTelemetryConnector(), recordings, TimeProvider.System,
-            new DiagLog(new NullSink(), new LogRedactor()));
+            Cli.Log());
         DateTime until = DateTime.UtcNow.AddSeconds(settings.Seconds);
         while (DateTime.UtcNow < until && !cancellationToken.IsCancellationRequested)
         {
@@ -52,6 +52,13 @@ internal sealed class SessionsCommand : Command<SessionsCommand.Settings>
             AnsiConsole.MarkupLine("[grey]No game sessions are running (watching " + Markup.Escape(directory.Folder) + ").[/]");
             return 0;
         }
+        Show(monitor);
+        return 0;
+    }
+
+    /// <summary>Every session the monitor knows, as tables, with their flags: the same lines the app shows.</summary>
+    public static void Show(SessionMonitor monitor)
+    {
         DateTimeOffset now = DateTimeOffset.UtcNow;
         foreach (SessionGroup session in monitor.Sessions)
         {
@@ -67,7 +74,6 @@ internal sealed class SessionsCommand : Command<SessionsCommand.Settings>
             foreach (Flag flag in session.Processes.SelectMany(p => p.Flags).OrderBy(f => f.AtUtc))
                 AnsiConsole.MarkupLine("[" + Color(SessionText.ToneOf(flag.Severity)) + "]" + Markup.Escape(SessionText.Flag(flag)) + "[/]");
         }
-        return 0;
     }
 
     /// <summary>The same tones the app colors, in the console's palette.</summary>
@@ -78,11 +84,4 @@ internal sealed class SessionsCommand : Command<SessionsCommand.Settings>
         Tone.Bad => "red",
         _ => "grey",
     };
-
-    private sealed class NullSink : IDiagSink
-    {
-        public void Write(DiagLevel level, string scope, string message)
-        {
-        }
-    }
 }

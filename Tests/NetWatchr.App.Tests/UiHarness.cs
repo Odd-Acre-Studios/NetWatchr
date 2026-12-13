@@ -44,6 +44,7 @@ internal sealed class UiHarness : IDisposable
     public AppHost Host { get; }
     public FakeGames Games { get; private init; } = null!;
     public MemorySettings Settings { get; private init; } = null!;
+    public FakeBuilds Builds { get; private init; } = null!;
     public FakeUpdater Updater { get; }
     public MemorySink Sink { get; }
     public FakeTimeProvider Time { get; }
@@ -59,12 +60,13 @@ internal sealed class UiHarness : IDisposable
         var sink = new MemorySink();
         var time = new FakeTimeProvider();
         var games = new FakeGames();
-        var host = new AppHost(sink, updater, time, devCopy: !installed, games, games, recordings: null, recordingsFolder: null, settings);
+        var builds = new FakeBuilds();
+        var host = new AppHost(sink, updater, time, devCopy: !installed, games, games, recordings: null, recordingsFolder: null, settings, builds, games, games);
         var vm = new MainWindowViewModel(host);
         var window = new MainWindow { DataContext = vm, Host = host };
         window.Show();
         host.Start();
-        var harness = new UiHarness(host, updater, sink, time, vm, window) { Games = games, Settings = settings };
+        var harness = new UiHarness(host, updater, sink, time, vm, window) { Games = games, Settings = settings, Builds = builds };
         harness.Settle();
         return harness;
     }

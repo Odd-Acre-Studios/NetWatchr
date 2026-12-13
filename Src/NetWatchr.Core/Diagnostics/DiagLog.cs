@@ -60,6 +60,23 @@ public sealed class DiagLog(IDiagSink sink, LogRedactor redactor)
 
     public void SettingsSaveFailed() => Emit(DiagLevel.Warn, "Settings", "settings could not be saved; keeping them for this run");
 
+    // Games: builds and launches, by product and label.
+
+    public void BuildStarted(string product, string kind, int run) =>
+        Emit(DiagLevel.Info, "Games", F($"building {product} ({kind}), run {run}"));
+
+    public void BuildFinished(string product, bool succeeded, int runs, int burstCrashes) =>
+        Emit(succeeded ? DiagLevel.Info : DiagLevel.Warn, "Games",
+            F($"{product} build {(succeeded ? "succeeded" : "failed")} after {runs} run(s); {burstCrashes} Burst crash(es)"));
+
+    public void LaunchStarted(string product, int clients, bool headless, int port) =>
+        Emit(DiagLevel.Info, "Games", F($"launching {product}: a server and {clients} {(headless ? "headless " : "")}client(s) on port {port}"));
+
+    public void ProcessLaunched(string product, string label, int processId) =>
+        Emit(DiagLevel.Info, "Games", F($"started {product} {label} (process {processId})"));
+
+    public void ProcessStopped(int processId, string how) => Emit(DiagLevel.Info, "Games", F($"process {processId}: {how}"));
+
     private void Emit(DiagLevel level, string scope, string message) => sink.Write(level, scope, redactor.Redact(message));
 
     internal static string F(FormattableString text) => text.ToString(CultureInfo.InvariantCulture);

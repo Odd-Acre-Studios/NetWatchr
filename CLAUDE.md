@@ -18,7 +18,7 @@ It is **.NET 10 + Avalonia 12**, set up like Matt's StreamWall (Klakr's layout, 
 RingView), released with Velopack from this **public** repo. Unlike those apps it belongs to Odd Acre Studios:
 the Odd Acre rules apply (UTC dates, US English from the shared word list, Matt makes every commit).
 
-Status: **v0.2.1.** M0 done (repository, updates, releases); M1 done (the game side, template `modules-v78`); M2 (the live view) in Matt's hands. Next: M3, the launcher. See `Docs/workplan.md`.
+Status: **v0.3.0.** M0 to M2 done (repository and updates; the game side, template `modules-v78`/`v79`; the live view); M3 (the launcher) in Matt's hands. Next: M4, live controls. See `Docs/workplan.md`.
 
 ## Privacy (non-negotiable)
 
@@ -45,6 +45,12 @@ dotnet test --solution NetWatchr.slnx           # MTP runner (global.json); conv
 dotnet run --project Src/NetWatchr.App          # the app (a dev copy: %APPDATA%\NetWatchr\Dev, no updates)
 dotnet run --project Src/NetWatchr.Cli -- version
 dotnet run --project Src/NetWatchr.Cli -- sessions [--seconds 2] [--record <folder>] [--folder <sessions folder>]
+dotnet run --project Src/NetWatchr.Cli -- build <game folder> [--release]
+dotnet run --project Src/NetWatchr.Cli -- run <game folder> [--build development|release] [--clients 2] [--headless]
+    [--bot] [--latency MS] [--loss PERCENT] [--seconds 45] [--record <folder>]   # Claude: always --headless
+dotnet run --project Src/NetWatchr.Cli -- build <game folder> [--release]
+dotnet run --project Src/NetWatchr.Cli -- run <game folder> [--build development|release] [--clients 2] [--headless] [--bot]
+    [--latency MS] [--loss PERCENT] [--seconds 45] [--record <folder>]   # what Claude uses: headless, never a window
 pwsh scripts/check-us-english.ps1               # the shared Odd Acre US-English check (CI runs it)
 ./scripts/run.sh [Debug|Release] [app args]     # clean, build, run
 ./scripts/bump-version.sh [Major|Minor|Patch]   # edits Directory.Build.props only

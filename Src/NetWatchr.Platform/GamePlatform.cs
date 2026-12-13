@@ -1,0 +1,197 @@
+using System.Diagnostics;
+using System.Net;
+using System.Net.Sockets;
+using System.Text;
+using System.Text.Json;
+using NetWatchr.Core.Games;
+
+namespace NetWatchr.Platform;
+
+/// <summary>Reads a game folder's project files into a <see cref="GameProject"/>.</summary>
+public static class GameProjectLoader
+{
+    public static (GameProject? Game, string? Problem) Load(string folder)
+    {
+        string? Read(params string[] parts)
+        {
+            string path = Path.Combine([folder, .. parts]);
+            try
+            {
+                return File.Exists(path) ? File.ReadAllText(path) : null;
+            }
+            catch (IOException)
+            {
+                return null;
+            }
+        }
+
+        if (!Directory.Exists(folder))
+            return (null, "the folder doesn't exist");
+        return GameProjectReader.Read(Path.GetFullPath(folder), Read("ProjectSettings", "ProjectVersion.txt"),
+            Read("ProjectSettings", "ProjectSettings.asset"), Read("Packages", "manifest.json"));
+    }
+}
+
+/// <summary>
+/// The Unity editor and the project's files, for <see cref="GameBuilder"/>. Editors are found the way the Unity Hub
+/// keeps them: <c>UNITY_ROOT</c> if set, else the Hub's own "editors folder" setting, else its default folder.
+/// </summary>
+public sealed class UnityWorkspace : IBuildWorkspace
+{
+    public string? EditorPath(string unityVersion)
+    {
+        foreach (string root in EditorRoots())
+        {
+            string editor = Path.Combine(root, unityVersion, "Editor", "Unity.exe");
+            if (File.Exists(editor))
+                return editor;
+        }
+        return null;
+    }
+
+    /// <summary>Where installed editors may be, most specific first.</summary>
+    public static IEnumerable<string> EditorRoots()
+    {
+        if (Environment.GetEnvironmentVariable("UNITY_ROOT") is { Length: > 0 } fromEnvironment)
+            yield return fromEnvironment;
+        string hubSetting = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "UnityHub", "secondaryInstallPath.json");
+        string? fromHub = null;
+        try
+        {
+            if (File.Exists(hubSetting))
+                fromHub = JsonSerializer.Deserialize<string>(File.ReadAllText(hubSetting));
+        }
+        catch (Exception exception) when (exception is IOException or JsonException)
+        {
+            fromHub = null;
+        }
+        if (!string.IsNullOrWhiteSpace(fromHub))
+            yield return fromHub;
+        yield return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "Unity", "Hub", "Editor");
+    }
+
+    public async Task<int> RunEditorAsync(string editor, IReadOnlyList<string> arguments, CancellationToken cancellationToken)
+    {
+        var start = new ProcessStartInfo(editor) { UseShellExecute = false, CreateNoWindow = true };
+        foreach (string argument in arguments)
+            start.ArgumentList.Add(argument);
+        using Process process = Process.Start(start) ?? throw new InvalidOperationException("The Unity editor didn't start.");
+        try
+        {
+            await process.WaitForExitAsync(cancellationToken).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException)
+        {
+            process.Kill(entireProcessTree: true);
+            throw;
+        }
+        return process.ExitCode;
+    }
+
+    public string? ReadText(string path)
+    {
+        try
+        {
+            // Shared: the editor may still hold its log for a moment after exiting.
+            using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            using var reader = new StreamReader(stream, Encoding.UTF8);
+            return reader.ReadToEnd();
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            return null;
+        }
+    }
+
+    public byte[]? ReadBytes(string path) => File.Exists(path) ? File.ReadAllBytes(path) : null;
+
+    public void WriteBytes(string path, byte[] bytes) => File.WriteAllBytes(path, bytes);
+
+    public void DeleteFolder(string path)
+    {
+        if (Directory.Exists(path))
+            Directory.Delete(path, recursive: true);
+    }
+
+    public void CopyFile(string from, string to)
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(to)!);
+        File.Copy(from, to, overwrite: true);
+    }
+
+    public bool FileExists(string path) => File.Exists(path);
+}
+
+/// <summary>Starts game processes as play-net.ps1 does, with their console output read and dropped.</summary>
+public sealed class ProcessHost : IProcessHost
+{
+    public IGameProcess Start(ProcessSpec spec)
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(spec.LogPath)!);
+        var start = new ProcessStartInfo(spec.Executable)
+        {
+            WorkingDirectory = spec.WorkingFolder,
+            UseShellExecute = false,
+            // The player prints its memory setup to the console; what matters is in its -logFile. Read and dropped,
+            // so it neither shows nor fills a pipe and stalls the game.
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            CreateNoWindow = !spec.Windowed,
+        };
+        foreach (string argument in spec.Arguments)
+            start.ArgumentList.Add(argument);
+        Process process = Process.Start(start) ?? throw new InvalidOperationException("The game didn't start: " + spec.Executable);
+        process.OutputDataReceived += (_, _) => { };
+        process.ErrorDataReceived += (_, _) => { };
+        process.BeginOutputReadLine();
+        process.BeginErrorReadLine();
+        return new GameProcess(process);
+    }
+
+    public void WriteText(string path, string text)
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        File.WriteAllText(path, text, new UTF8Encoding(false));
+    }
+
+    public int FreeUdpPort()
+    {
+        using var probe = new UdpClient(new IPEndPoint(IPAddress.Loopback, 0));
+        return ((IPEndPoint)probe.Client.LocalEndPoint!).Port;
+    }
+
+    private sealed class GameProcess(Process process) : IGameProcess
+    {
+        public int Id { get; } = process.Id;
+
+        public bool HasExited
+        {
+            get
+            {
+                try
+                {
+                    return process.HasExited;
+                }
+                catch (InvalidOperationException)
+                {
+                    return true;
+                }
+            }
+        }
+
+        public void Kill()
+        {
+            try
+            {
+                process.Kill();
+                process.WaitForExit(5000);
+            }
+            catch (InvalidOperationException)
+            {
+                // Already gone.
+            }
+        }
+
+        public void Dispose() => process.Dispose();
+    }
+}

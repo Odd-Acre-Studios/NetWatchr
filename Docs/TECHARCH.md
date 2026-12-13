@@ -97,3 +97,25 @@ or resize stops, and on close. Anything unreadable or out of range falls back to
 
 Lists of lines (events, flags) read oldest first and follow the newest at the bottom, like a console; scrolled up to
 read, a list holds its place until scrolled back down (Matt, 2026-12-13).
+
+## The launcher (M3)
+
+All in Core, behind interfaces Platform implements; the app's Games page and the CLI's `build` and `run` present it.
+
+- **Games** (`GameProject`, `GameProjectReader`; `GameProjectLoader` reads the files): product, company, version
+  (`bundleVersion`), Unity version (`ProjectVersion.txt`) and whether it uses Unity Netcode, from the project itself.
+  The folders are Matt's, in `settings.json`.
+- **Builds** (`GameBuilder`; `UnityWorkspace`): the template's `BuildScript.PerformDevelopmentBuild`/`PerformBuild`
+  in batch mode, logging to the game's `Logs/build-Win64-Mono.log`. The editor is found as the Unity Hub keeps them
+  (`UNITY_ROOT`, the Hub's editors-folder setting, its default folder). The Burst crash (IN-163542) is retried up to
+  twice with `Library/BurstCache` cleared, its log kept in `Logs/burst-crashes/` and `ProjectSettings.asset` put back;
+  then NetWatchr's telemetry must be in a development build and in no other. The same rules as the template's
+  `build.ps1`, in C#, until M5.
+- **Launching** (`Launcher`, `LaunchRules`; `ProcessHost`, `WindowArranger`): a server (headless), two seconds, then
+  the clients, with `play-net.ps1`'s arguments (labels, logs and split telemetry logs in the game's
+  `Logs/playtests/<UTC>-net/`, Netcode's simulator on at zero, bots, latency, loss). Client windows are tiled on the
+  chosen monitor (side by side up to three, then a grid, 16:9 at most) and moved there with Win32 once they appear;
+  Unity can't place its own. Stopping asks with `app.quit` through the monitor's telemetry connection and kills only
+  a process still running ten seconds later; restarting starts the same command line in the same place.
+- **One thread:** the CLI runs the monitor, launcher and builder on one thread (`CliLoop`), as the app does on its UI
+  thread.

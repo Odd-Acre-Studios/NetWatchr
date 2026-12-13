@@ -1,8 +1,13 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <!-- Windows services for the app: data paths, the log file, single instance and Velopack updates. -->
+  <!--
+    Windows services for the app and the CLI: data paths, the log file, single instance, Velopack updates, the sessions
+    folder and telemetry sockets, recordings, settings, and games (Unity builds, processes, window placement).
+  -->
   <PropertyGroup>
     <TargetFramework>$(NetWatchrWindowsTfm)</TargetFramework>
     <SupportedOSPlatformVersion>$(NetWatchrMinWindows)</SupportedOSPlatformVersion>
+    <!-- LibraryImport's generated marshalling (WindowArranger's Win32 calls). -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
 
   <ItemGroup>

@@ -1,11 +1,13 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using NetWatchr.Core.Games;
 
 namespace NetWatchr.Core.Settings;
 
 /// <summary>
-/// What NetWatchr remembers between runs (<c>settings.json</c>): where its window was and how its panes were sized.
-/// Nothing about the games it watched is kept here; that's what recordings are for.
+/// What NetWatchr remembers between runs (<c>settings.json</c>): where its window was, how its panes were sized, the
+/// game folders Matt added and how he last launched. Nothing about the games it watched is kept here; that's what
+/// recordings are for.
 /// </summary>
 public sealed record AppSettings
 {
@@ -20,6 +22,22 @@ public sealed record AppSettings
 
     /// <summary>The process list's width (the splitter).</summary>
     public double ProcessListWidth { get; init; } = DefaultProcessListWidth;
+
+    /// <summary>The game folders Matt added, in his order.</summary>
+    public IReadOnlyList<string> GameFolders { get; init; } = [];
+
+    /// <summary>How games were last launched (clients, headless, bots, latency, loss).</summary>
+    public LaunchPlan Launch { get; init; } = new();
+
+    /// <summary>Which monitor client windows are tiled on (its index in Windows' list); null for the primary.</summary>
+    public int? TileMonitor { get; init; }
+
+    /// <inheritdoc />
+    public bool Equals(AppSettings? other) =>
+        other is not null && Window == other.Window && ProcessListWidth.Equals(other.ProcessListWidth)
+        && GameFolders.SequenceEqual(other.GameFolders, StringComparer.OrdinalIgnoreCase) && Launch == other.Launch && TileMonitor == other.TileMonitor;
+
+    public override int GetHashCode() => HashCode.Combine(Window, ProcessListWidth, GameFolders.Count, Launch, TileMonitor);
 
     private static readonly JsonSerializerOptions Options = new()
     {
@@ -47,7 +65,14 @@ public sealed record AppSettings
         double width = double.IsFinite(read.ProcessListWidth)
             ? Math.Clamp(read.ProcessListWidth, MinimumProcessListWidth, MaximumProcessListWidth)
             : DefaultProcessListWidth;
-        return read with { Window = WindowPlacementRules.Normalize(read.Window), ProcessListWidth = width };
+        return read with
+        {
+            Window = WindowPlacementRules.Normalize(read.Window),
+            ProcessListWidth = width,
+            GameFolders = (read.GameFolders ?? []).Where(f => !string.IsNullOrWhiteSpace(f)).Distinct(StringComparer.OrdinalIgnoreCase).ToList(),
+            Launch = (read.Launch ?? new LaunchPlan()).Valid(),
+            TileMonitor = read.TileMonitor is >= 0 and < 16 ? read.TileMonitor : null,
+        };
     }
 }
 

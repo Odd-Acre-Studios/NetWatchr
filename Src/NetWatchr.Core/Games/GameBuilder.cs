@@ -1,0 +1,148 @@
+using System.Globalization;
+using System.Text.RegularExpressions;
+using NetWatchr.Core.Diagnostics;
+
+namespace NetWatchr.Core.Games;
+
+public enum BuildKind
+{
+    /// <summary>What playtests and NetWatchr run: network emulation and NetWatchr's telemetry are in it.</summary>
+    Development,
+
+    /// <summary>What ships: neither is in it.</summary>
+    Release,
+}
+
+/// <summary>How a build ended: whether it worked, after how many runs, where its log is, and in a sentence.</summary>
+public sealed record BuildResult(bool Succeeded, int ExitCode, int Runs, string LogPath, string Message, IReadOnlyList<string> CrashLogs);
+
+/// <summary>What the builder needs from the machine (Platform in the app, fakes in tests).</summary>
+public interface IBuildWorkspace
+{
+    /// <summary>The installed editor of that version, or null.</summary>
+    string? EditorPath(string unityVersion);
+
+    /// <summary>Runs the editor and returns its exit code (Unity writes its log to the path in the arguments).</summary>
+    Task<int> RunEditorAsync(string editor, IReadOnlyList<string> arguments, CancellationToken cancellationToken);
+
+    string? ReadText(string path);
+
+    byte[]? ReadBytes(string path);
+
+    void WriteBytes(string path, byte[] bytes);
+
+    void DeleteFolder(string path);
+
+    void CopyFile(string from, string to);
+
+    bool FileExists(string path);
+}
+
+/// <summary>
+/// Builds a game's Windows player with the editor its project names, as the Odd Acre template's <c>build.ps1</c> does:
+/// the same build methods, the same log (<c>Logs/build-Win64-Mono.log</c>), and the same handling of the Burst
+/// compiler's known crash (IN-163542): a run that crashed runs again, up to twice, after clearing Burst's cache, its
+/// log kept in <c>Logs/burst-crashes/</c> and <c>ProjectSettings.asset</c> put back as it was. Then the check that NetWatchr's
+/// telemetry is in a development build and in no other.
+/// </summary>
+public sealed partial class GameBuilder(IBuildWorkspace workspace, TimeProvider time, DiagLog log)
+{
+    public const int Runs = 3;
+    public const string TelemetryAssembly = "OddAcre.Proto.Telemetry";
+
+    public static IReadOnlyList<string> Arguments(GameProject game, BuildKind kind, string logPath) =>
+    [
+        "-projectPath", game.Folder, "-batchmode", "-nographics", "-quit", "-buildTarget", "Win64",
+        "-executeMethod", "OddAcre.Proto.Editor.BuildScript." + (kind == BuildKind.Development ? "PerformDevelopmentBuild" : "PerformBuild"),
+        "-logFile", logPath,
+    ];
+
+    public static string LogPath(GameProject game) => Path.Combine(game.LogsFolder, "build-Win64-Mono.log");
+
+    /// <summary>Whether a Unity log shows the Burst compiler's crash (build.ps1's Save-BurstCrashLog patterns).</summary>
+    public static bool BurstCrashed(string log) => BurstCrash().IsMatch(log);
+
+    /// <summary>A licensed editor logs this early; without it a failure is nearly always the license.</summary>
+    public static bool Licensed(string log) => log.Contains("Successfully resolved entitlement details", StringComparison.Ordinal);
+
+    /// <summary>The build script's own last line, <c>Build succeeded: ...</c>, if there is one.</summary>
+    public static string? Succeeded(string log) => SucceededLine().Matches(log) is { Count: > 0 } lines ? lines[^1].Value.TrimEnd('\r') : null;
+
+    public async Task<BuildResult> BuildAsync(GameProject game, BuildKind kind, IProgress<string>? progress, CancellationToken cancellationToken)
+    {
+        string? editor = workspace.EditorPath(game.UnityVersion);
+        string logPath = LogPath(game);
+        if (editor is null)
+        {
+            var missing = new BuildResult(false, -1, 0, logPath, "Unity " + game.UnityVersion + " isn't installed (the Unity Hub's editors folder).", []);
+            log.BuildFinished(game.Product, succeeded: false, runs: 0, burstCrashes: 0);
+            progress?.Report(missing.Message);
+            return missing;
+        }
+
+        string settingsPath = Path.Combine(game.Folder, "ProjectSettings", "ProjectSettings.asset");
+        byte[]? settingsBefore = workspace.ReadBytes(settingsPath);
+        var crashLogs = new List<string>();
+        int exitCode = -1;
+        int run = 0;
+        string text = "";
+        while (run < Runs)
+        {
+            run++;
+            progress?.Report(F($"Building {game.Product} ({kind.ToString().ToLowerInvariant()}) with Unity {game.UnityVersion}, run {run}..."));
+            log.BuildStarted(game.Product, kind.ToString(), run);
+            exitCode = await workspace.RunEditorAsync(editor, Arguments(game, kind, logPath), cancellationToken).ConfigureAwait(true);
+            text = workspace.ReadText(logPath) ?? "";
+            bool crashed = BurstCrashed(text);
+            if (crashed)
+            {
+                crashLogs.Add(KeepCrashLog(game, logPath));
+                byte[]? settingsAfter = workspace.ReadBytes(settingsPath);
+                if (settingsBefore is not null && (settingsAfter is null || !settingsAfter.AsSpan().SequenceEqual(settingsBefore)))
+                    workspace.WriteBytes(settingsPath, settingsBefore);
+            }
+            if (exitCode == 0 || !crashed)
+                break;
+            if (run < Runs)
+            {
+                workspace.DeleteFolder(Path.Combine(game.Folder, "Library", "BurstCache"));
+                progress?.Report("The Burst compiler crashed (the known bug); cleared its cache, running Unity again.");
+            }
+        }
+
+        BuildResult result;
+        if (exitCode != 0)
+        {
+            string why = !Licensed(text) ? " No Unity license was found for this Windows account." : "";
+            result = new BuildResult(false, exitCode, run, logPath, F($"The build failed (Unity exited with {exitCode}).{why} See the log."), crashLogs);
+        }
+        else
+        {
+            bool hasTelemetry = workspace.FileExists(Path.Combine(game.BuildFolder, game.Product + "_Data", "Managed", TelemetryAssembly + ".dll"));
+            result = hasTelemetry != (kind == BuildKind.Development)
+                ? new BuildResult(false, 0, run, logPath, kind == BuildKind.Development
+                    ? "The development build is missing NetWatchr's telemetry (" + TelemetryAssembly + ")."
+                    : "The release build contains NetWatchr's telemetry (" + TelemetryAssembly + "); it must not.", crashLogs)
+                : new BuildResult(true, 0, run, logPath, Succeeded(text) ?? "Build succeeded.", crashLogs);
+        }
+        log.BuildFinished(game.Product, result.Succeeded, run, crashLogs.Count);
+        progress?.Report(result.Message);
+        return result;
+    }
+
+    private string KeepCrashLog(GameProject game, string logPath)
+    {
+        string copy = Path.Combine(game.LogsFolder, "burst-crashes",
+            time.GetUtcNow().UtcDateTime.ToString("yyyy-MM-dd_HH-mm-ss", CultureInfo.InvariantCulture) + "Z-" + Path.GetFileName(logPath));
+        workspace.CopyFile(logPath, copy);
+        return copy;
+    }
+
+    private static string F(FormattableString text) => text.ToString(CultureInfo.InvariantCulture);
+
+    [GeneratedRegex(@"Burst compiler failed|Burst compiler \(.*\) failed|Unexpected error in Burst compilation")]
+    private static partial Regex BurstCrash();
+
+    [GeneratedRegex(@"^Build succeeded: .*$", RegexOptions.Multiline)]
+    private static partial Regex SucceededLine();
+}

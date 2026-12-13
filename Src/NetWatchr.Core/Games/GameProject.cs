@@ -1,0 +1,61 @@
+using System.Text.RegularExpressions;
+
+namespace NetWatchr.Core.Games;
+
+/// <summary>
+/// A Unity game NetWatchr can build and launch: a folder Matt added, read from its own project files (never from
+/// NetWatchr's settings, so a version bump or a Unity upgrade shows at once).
+/// </summary>
+/// <param name="Folder">The project's root (where <c>ProjectSettings/</c> is).</param>
+/// <param name="Product">The player's name (<c>productName</c>), which is also its executable's name.</param>
+/// <param name="Version">The game's version (<c>bundleVersion</c>).</param>
+/// <param name="UnityVersion">The editor it's built with (<c>ProjectVersion.txt</c>).</param>
+/// <param name="Networked">Whether it uses Unity Netcode: only then is there a server and clients to launch.</param>
+public sealed record GameProject(string Folder, string Product, string Company, string Version, string UnityVersion, bool Networked)
+{
+    /// <summary>Where the Odd Acre build script puts the Windows player (BuildScript.OutputFolder).</summary>
+    public string BuildFolder => Path.Combine(Folder, "Build", "Win64");
+
+    public string Executable => Path.Combine(BuildFolder, Product + ".exe");
+
+    /// <summary>The project's own Logs/ (ignored by git), where its scripts keep build logs and playtests too.</summary>
+    public string LogsFolder => Path.Combine(Folder, "Logs");
+}
+
+/// <summary>Reads a Unity project's files (their text; Platform does the reading from disk).</summary>
+public static partial class GameProjectReader
+{
+    /// <summary>The project, or null with why it isn't one.</summary>
+    public static (GameProject? Game, string? Problem) Read(string folder, string? projectVersion, string? projectSettings, string? manifest)
+    {
+        if (projectVersion is null || projectSettings is null)
+            return (null, "not a Unity project (no ProjectSettings/ProjectVersion.txt or ProjectSettings.asset)");
+        string? unity = EditorVersion(projectVersion);
+        string? product = Setting(projectSettings, "productName");
+        if (unity is null || string.IsNullOrWhiteSpace(product))
+            return (null, "its project settings have no editor version or product name");
+        return (new GameProject(folder, product, Setting(projectSettings, "companyName") ?? "", Setting(projectSettings, "bundleVersion") ?? "?",
+            unity, manifest is not null && UsesNetcode(manifest)), null);
+    }
+
+    public static string? EditorVersion(string projectVersion) =>
+        EditorVersionLine().Match(projectVersion) is { Success: true } match ? match.Groups[1].Value : null;
+
+    /// <summary>A top-level player setting (<c>  productName: Proto - Netcore</c>).</summary>
+    public static string? Setting(string projectSettings, string name)
+    {
+        foreach (string line in projectSettings.Split('\n'))
+        {
+            string trimmed = line.TrimEnd('\r');
+            string prefix = "  " + name + ": ";
+            if (trimmed.StartsWith(prefix, StringComparison.Ordinal))
+                return trimmed[prefix.Length..].Trim();
+        }
+        return null;
+    }
+
+    public static bool UsesNetcode(string manifest) => manifest.Contains("\"com.unity.netcode\"", StringComparison.Ordinal);
+
+    [GeneratedRegex(@"^m_EditorVersion:\s*(\S+)", RegexOptions.Multiline)]
+    private static partial Regex EditorVersionLine();
+}

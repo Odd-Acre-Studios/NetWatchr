@@ -1,9 +1,11 @@
 using System.Collections.Specialized;
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Platform.Storage;
 using Avalonia.Threading;
 using NetWatchr.App.Services;
 using NetWatchr.App.ViewModels;
+using NetWatchr.Core.Games;
 using NetWatchr.Core.Settings;
 
 namespace NetWatchr.App.Views;
@@ -70,8 +72,9 @@ public sealed partial class MainWindow : Window
         WindowPlacement? placement = WindowState switch
         {
             WindowState.Normal => _lastNormal = new WindowPlacement(Position.X, Position.Y, Math.Round(ClientSize.Width), Math.Round(ClientSize.Height)),
-            WindowState.Maximized when _lastNormal is not null => _lastNormal with { Maximized = true },
-            _ => null, // minimized, or maximized before any normal bounds are known: keep what's saved
+            // On whichever monitor it's maximized on now, which may not be the one its normal bounds were on.
+            WindowState.Maximized => WindowPlacementRules.Maximized(_lastNormal, Position.X, Position.Y, ScreenAreas(), MinWidth, MinHeight),
+            _ => null, // minimized: keep what's saved
         };
         double listWidth = SessionsGrid.ColumnDefinitions[0].ActualWidth;
         host.UpdateSettings(s => s with
@@ -112,7 +115,32 @@ public sealed partial class MainWindow : Window
         {
             FollowNewest(EventList, vm.Sessions.Events);
             FollowNewest(FlagList, vm.Sessions.Flags);
+            FollowNewest(GameOutput, vm.Games.Output);
+            vm.Games.PickFolder = PickFolderAsync;
+            vm.Games.MonitorArea = MonitorArea;
+            IReadOnlyList<Avalonia.Platform.Screen> screens = Screens.All;
+            vm.Games.ShowMonitors(
+                [.. screens.Select((s, i) => (i + 1) + ": " + s.Bounds.Width + " x " + s.Bounds.Height + (s.IsPrimary ? " (primary)" : ""))],
+                Math.Max(0, screens.ToList().FindIndex(s => s.IsPrimary)));
         }
+    }
+
+    /// <summary>A game's project folder, from Windows' folder picker.</summary>
+    private async Task<string?> PickFolderAsync()
+    {
+        IReadOnlyList<IStorageFolder> picked = await StorageProvider.OpenFolderPickerAsync(
+            new FolderPickerOpenOptions { Title = "Add a game: its Unity project folder", AllowMultiple = false });
+        return picked.Count == 0 ? null : picked[0].TryGetLocalPath();
+    }
+
+    /// <summary>A monitor's working area (the screen less the taskbar), in screen pixels.</summary>
+    private WindowRect? MonitorArea(int index)
+    {
+        IReadOnlyList<Avalonia.Platform.Screen> screens = Screens.All;
+        if (index < 0 || index >= screens.Count)
+            return null;
+        PixelRect area = screens[index].WorkingArea;
+        return new WindowRect(area.X, area.Y, area.Width, area.Height);
     }
 
     /// <summary>

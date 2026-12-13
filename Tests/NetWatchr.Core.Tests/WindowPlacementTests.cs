@@ -100,6 +100,36 @@ public sealed class WindowPlacementTests
         (placed.Maximized, Primary.Contains(placed.X, placed.Y)).Should().Be((true, true));
     }
 
+    /// <summary>
+    /// Matt, 2026-12-13: maximized on his right monitor, it came back maximized on the primary. Windows moves a maximized
+    /// window between monitors without un-maximizing it, so its last normal bounds stay on the old monitor.
+    /// </summary>
+    [Fact]
+    public void AWindowMaximizedOnAnotherMonitorComesBackThere()
+    {
+        var lastNormal = new WindowPlacement(300, 200, 1180, 760);
+        // Maximized on the left monitor: Windows puts the frame just outside its working area.
+        WindowPlacement saved = WindowPlacementRules.Maximized(lastNormal, -1928, -8, Both, MinW, MinH);
+        saved.Maximized.Should().BeTrue();
+        Left.Contains(saved.X, saved.Y).Should().BeTrue("the normal bounds follow it to the monitor it's maximized on");
+        (saved.Width, saved.Height).Should().Be((1180, 760));
+
+        WindowPlacement restored = WindowPlacementRules.Restore(saved, Both, MinW, MinH)!;
+        (Left.Contains(restored.X, restored.Y), restored.Maximized).Should().Be((true, true));
+    }
+
+    [Fact]
+    public void AWindowMaximizedOnItsOwnMonitorKeepsItsNormalBounds() =>
+        WindowPlacementRules.Maximized(new WindowPlacement(300, 200, 1180, 760), -8, -8, Both, MinW, MinH)
+            .Should().Be(new WindowPlacement(300, 200, 1180, 760, Maximized: true));
+
+    [Fact]
+    public void AWindowThatWasNeverNormalIsCenteredOnTheMonitorItsMaximizedOn()
+    {
+        WindowPlacement saved = WindowPlacementRules.Maximized(null, -1928, -8, Both, MinW, MinH);
+        (Left.Contains(saved.X, saved.Y), saved.Maximized, saved.Width, saved.Height).Should().Be((true, true, MinW, MinH));
+    }
+
     [Theory]
     [InlineData(0, 700)]
     [InlineData(-5, 700)]

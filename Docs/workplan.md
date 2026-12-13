@@ -8,14 +8,21 @@ All dates in this file are UTC (YYYY-MM-DD).
 |---|---|---|
 | M0 | Repository: layout, privacy scanning, versioning, Velopack updates, release CI, docs | Done 2026-12-13 (0.1.0 installed, updated to 0.1.1 from the banner) |
 | M1 | Game side (Odd Acre template): localhost telemetry API, session folder, launch arguments shared | Done 2026-12-13 (template `modules-v78`) |
-| M2 | Live view: sessions, players, round trips, tick health, events, warnings, recording | In review (v0.2.1 after Matt's first playtest) |
-| M3 | Launcher: build, start, tile, stop and restart servers and clients | Next |
+| M2 | Live view: sessions, players, round trips, tick health, events, warnings, recording | Done 2026-12-13 (v0.2.1) |
+| M3 | Launcher: build, start, tile, stop and restart servers and clients | In review (v0.3.0; Matt's playtest) |
 | M4 | Live controls: command table, emulation, diagnostics; restarts where needed | Planned |
 | M5 | CLI: `run` and `check`; the play scripts become wrappers or retire | Planned |
 
 Each milestone ends with Matt using it. Then the prototypes continue with proto-netcore 2b.
 
 ## Decisions (newest first)
+
+- **2026-12-13:** M3 (Matt): games are folders Matt adds (a folder picker), read from their own project files; NetWatchr
+  builds in C# now (`GameBuilder`: the template's `build.ps1` rules, Burst retry included), so the build logic exists
+  twice (C# and the template's PowerShell) until the CLI replaces the scripts in CI (M5). Launched processes write
+  into the game's `Logs/playtests/<UTC>-net/`, as `play-net.ps1` does, so a playtest is read the same way. Closing
+  NetWatchr leaves launched games running (they're independent processes; Stop all first to end them). A maximized
+  window is saved on the monitor it's maximized on (Matt found it coming back on the primary).
 
 - **2026-12-13:** After the M2 playtest (Matt): settings persist like his other apps (window placement, pane width);
   events and flags read oldest first with the newest at the bottom, kept scrolled there; a disconnect the other end

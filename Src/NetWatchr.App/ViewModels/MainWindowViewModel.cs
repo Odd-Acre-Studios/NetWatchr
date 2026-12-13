@@ -21,13 +21,24 @@ public sealed partial class MainWindowViewModel : ObservableObject
     public MainWindowViewModel(AppHost host)
     {
         _host = host;
-        Sessions = new SessionsViewModel(host.Monitor, host.Time);
+        Sessions = new SessionsViewModel(host.Monitor, host.Time, host.Launcher);
+        Games = new GamesViewModel(host);
+        Games.Launching += () => SelectedTab = SessionsTab;
         RecordingText = host.RecordingsFolder is null ? "Not recording." : "Recording every session (the newest 50 or 2 GB are kept).";
         host.Updates.StateChanged += Show;
         Show(host.Updates.State);
     }
 
     public SessionsViewModel Sessions { get; }
+
+    public GamesViewModel Games { get; }
+
+    public const int SessionsTab = 0;
+    public const int GamesTab = 1;
+
+    /// <summary>The page shown: Sessions or Games.</summary>
+    [ObservableProperty]
+    public partial int SelectedTab { get; set; }
 
     public string RecordingText { get; }
 

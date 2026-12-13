@@ -1,0 +1,152 @@
+using Avalonia.Controls;
+using NetWatchr.App.ViewModels;
+using NetWatchr.Core.Games;
+using NetWatchr.Core.Presentation;
+
+namespace NetWatchr.App.Tests;
+
+/// <summary>
+/// The Games page through the real window: a folder added, built and launched, the launched processes watched and
+/// stopped. The game is a minimal Unity project on disk; its processes are simulated (FakeGames) and its builds too.
+/// </summary>
+public sealed class GamesUiTests : IDisposable
+{
+    private readonly string _folder = Path.Combine(Path.GetTempPath(), "NetWatchr.Tests", Guid.NewGuid().ToString("N"), "proto-test");
+
+    public GamesUiTests()
+    {
+        Directory.CreateDirectory(Path.Combine(_folder, "ProjectSettings"));
+        Directory.CreateDirectory(Path.Combine(_folder, "Packages"));
+        Directory.CreateDirectory(Path.Combine(_folder, "Build", "Win64"));
+        File.WriteAllText(Path.Combine(_folder, "ProjectSettings", "ProjectVersion.txt"), "m_EditorVersion: 6000.7.0f1\n");
+        File.WriteAllText(Path.Combine(_folder, "ProjectSettings", "ProjectSettings.asset"),
+            "PlayerSettings:\n  companyName: Odd Acre Studios\n  productName: Proto - Test\n  bundleVersion: 0.3.0\n");
+        File.WriteAllText(Path.Combine(_folder, "Packages", "manifest.json"), """{"dependencies":{"com.unity.netcode":"7.2.0"}}""");
+        File.WriteAllText(Path.Combine(_folder, "Build", "Win64", "Proto - Test.exe"), "");
+    }
+
+    private static UiHarness Start(string folder)
+    {
+        UiHarness ui = UiHarness.Start(saved: new MemorySettings { Stored = new Core.Settings.AppSettings { GameFolders = [folder] } });
+        ShowGames(ui);
+        return ui;
+    }
+
+    /// <summary>Opens the Games tab, as Matt would: a tab that isn't shown isn't drawn.</summary>
+    private static void ShowGames(UiHarness ui)
+    {
+        ui.Named<TabControl>("Tabs").SelectedIndex = 1;
+        ui.Settle();
+    }
+
+    [Fact]
+    public Task AddingAFolderListsTheGameAndRemembersIt() => TestApp.Run(() =>
+    {
+        using UiHarness ui = UiHarness.Start();
+        ShowGames(ui);
+        GamesViewModel games = ui.ViewModel.Games;
+        games.PickFolder = () => Task.FromResult<string?>(_folder);
+        ui.Named<Button>("AddGameButton").Command!.Execute(null);
+        ui.Settle();
+
+        GameRowViewModel row = games.Games.Single();
+        (row.Title, row.Detail).Should().Be(("Proto - Test", "v0.3.0  |  Unity 6000.7.0f1  |  networked"));
+        games.SelectedGame.Should().Be(row);
+        ui.Settings.Stored.GameFolders.Should().Equal(_folder);
+    });
+
+    [Fact]
+    public Task AFolderThatIsntAGameSaysWhyAndCantBeLaunched() => TestApp.Run(() =>
+    {
+        string empty = Path.Combine(Path.GetDirectoryName(_folder)!, "empty");
+        Directory.CreateDirectory(empty);
+        using UiHarness ui = Start(empty);
+        GameRowViewModel row = ui.ViewModel.Games.Games.Single();
+        row.Detail.Should().StartWith("Not usable: not a Unity project");
+        ui.Named<Button>("LaunchButton").IsEffectivelyEnabled.Should().BeFalse("a command that can't run disables its button");
+    });
+
+    [Fact]
+    public Task LaunchingStartsAServerAndClientsThatShowInSessionsAndStopAllQuitsThem() => TestApp.Run(() =>
+    {
+        using UiHarness ui = Start(_folder);
+        GamesViewModel games = ui.ViewModel.Games;
+        games.Clients = 2;
+        games.Bots = true;
+        games.LaunchCommand.Execute(null);
+        ui.Run(TimeSpan.FromSeconds(4));
+
+        ui.Games.Launched.Values.Select(l => l.Spec.Label).Should().Equal("server", "client1", "client2");
+        ui.Named<TabControl>("Tabs").SelectedIndex.Should().Be(0, "a launch shows the Sessions page, where its processes are watched");
+        ui.Games.Launched.Values.Last().Spec.Arguments.Should().Contain("-bot");
+        ui.ViewModel.Sessions.Processes.Select(p => (p.Name, p.Status)).Should().Equal(("server", "live"), ("client1", "live"), ("client2", "live"));
+        games.Output.Last().Should().Contain("Running. Logs: ");
+        ui.Settings.Stored.Launch.Should().Be(new LaunchPlan { Clients = 2, Bots = true }, "the plan is remembered");
+
+        games.StopAllCommand.Execute(null);
+        ui.Run(TimeSpan.FromSeconds(4));
+        games.Output.Last().Should().EndWith("Stopped: client1 quit, client2 quit, server quit.");
+        ui.ViewModel.Sessions.Processes.Should().OnlyContain(p => p.Status == "ended");
+    });
+
+    [Fact]
+    public Task TheSelectedProcessCanBeRestartedOrStoppedAndOneThatWontQuitIsKilled() => TestApp.Run(() =>
+    {
+        using UiHarness ui = Start(_folder);
+        ui.ViewModel.Games.Clients = 1;
+        ui.ViewModel.Games.LaunchCommand.Execute(null);
+        ui.Run(TimeSpan.FromSeconds(4));
+        SessionsViewModel sessions = ui.ViewModel.Sessions;
+        sessions.SelectedProcess = sessions.Processes.Single(p => p.Name == "client1");
+        ui.Settle();
+        sessions.SelectedIsLaunched.Should().BeTrue();
+        ui.Named<TextBlock>("DetailLine").Text.Should().EndWith("launched by NetWatchr");
+
+        sessions.RestartSelectedCommand.Execute(null);
+        ui.Run(TimeSpan.FromSeconds(4));
+        sessions.ActionStatus.Should().StartWith("client1 restarted (process ");
+        ui.Games.Launched.Values.Count(l => l.Spec.Label == "client1").Should().Be(2);
+
+        ui.Games.QuitWhenAsked = false;
+        sessions.SelectedProcess = sessions.Processes.Last(p => p.Name == "client1");
+        ui.Settle();
+        sessions.StopSelectedCommand.Execute(null);
+        ui.Run(TimeSpan.FromSeconds(12));
+        sessions.ActionStatus.Should().Be("client1: didn't quit in time; killed.");
+        ui.Games.Launched.Values.Last().Process.Killed.Should().BeTrue();
+    });
+
+    [Fact]
+    public Task AFailedBuildSaysSoAndLaunchesNothing() => TestApp.Run(() =>
+    {
+        using UiHarness ui = Start(_folder);
+        ui.Builds.Installed = false;
+        GamesViewModel games = ui.ViewModel.Games;
+        games.BuildFirst = BuildFirst.Development;
+        games.LaunchCommand.Execute(null);
+        ui.Run(TimeSpan.FromSeconds(1));
+
+        games.Output.Should().Contain(line => line.EndsWith("Unity 6000.7.0f1 isn't installed (the Unity Hub's editors folder).", StringComparison.Ordinal));
+        ui.Games.Launched.Should().BeEmpty();
+        games.Busy.Should().BeFalse();
+    });
+
+    [Fact]
+    public Task ADevelopmentBuildRunsAndReportsItsResult() => TestApp.Run(() =>
+    {
+        using UiHarness ui = Start(_folder);
+        ui.Builds.Files.Add(Path.Combine(_folder, "Build", "Win64", "Proto - Test_Data", "Managed", "OddAcre.Proto.Telemetry.dll"));
+        ui.Named<Button>("BuildDevelopmentButton").Command!.Execute(null);
+        ui.Run(TimeSpan.FromSeconds(1));
+
+        ui.Builds.Builds.Should().Be(1);
+        ui.ViewModel.Games.Output.Should().Contain(line => line.EndsWith("Build succeeded: Build/Win64 (fake)", StringComparison.Ordinal));
+    });
+
+    public void Dispose()
+    {
+        string root = Path.GetDirectoryName(_folder)!;
+        if (Directory.Exists(root))
+            Directory.Delete(root, recursive: true);
+    }
+}

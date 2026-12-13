@@ -22,6 +22,7 @@ public sealed partial class App : Application
 
             AppHost host = AppHost.CreateReal(dev: Program.IsDevCopy);
             var viewModel = new MainWindowViewModel(host) { OpenFolder = ShellOpen.Folder };
+            viewModel.Sessions.Open = ShellOpen.Path;
             var window = new MainWindow { DataContext = viewModel, Host = host };
             desktop.MainWindow = window;
 
