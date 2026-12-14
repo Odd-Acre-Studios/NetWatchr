@@ -109,6 +109,9 @@ Docs/                    DESIGN.md, TECHARCH.md, workplan.md
 - **Test what's clicked by clicking it** (`UiHarness.Click`: a real mouse press and release). Setting a view model's
   property skips the control's own handling: the M4 playtest's crash (a session heading rebuilt the ListBox's rows
   while the ListBox was still handling the click that selected it) passed a test that set the selection in code.
+  Project-wide, for every test (Matt, 2026-12-14): a UI test drives a feature through the real controls (clicks,
+  keys); calling a view model's command or setting its properties is only for setup and teardown. Older tests that
+  do it for the step under test are converted when they're next touched.
 - **Never change a list's items while it's handling a selection.** Act from a button's command instead.
 
 ## Release

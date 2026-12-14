@@ -24,6 +24,15 @@ After M5, NetWatchr grows with the prototypes that use it:
 - **0.9.0 (2026-12-14):** the network check's tenth rule, Bound items (proto-netcore 2c): a Bound item dropped on
   the ground is shown to no client but its owner's.
 
+## Tests to convert
+
+UI tests that still run a view model's command or set its properties for the step under test, instead of clicking
+the real control (CLAUDE.md, "Test what's clicked by clicking it"; Matt, 2026-12-14: project-wide). Convert each when
+it's next touched, and take it off this list.
+
+- `GamesUiTests.cs` (9 places)
+- `SessionsUiTests.cs` (10 places)
+
 ## Decisions (newest first)
 
 - **2026-12-13:** M5 part 2: `play` is the template's play.ps1 in C# (`PlaySession`, `PlayRules`; `PlayRecords`): build
