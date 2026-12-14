@@ -282,6 +282,19 @@ public sealed class LauncherTests
     }
 
     [Fact]
+    public void StoppingASessionStopsItsClientsBeforeItsServerAndLeavesOthersRunning()
+    {
+        (Launcher launcher, SessionMonitor monitor) = Create();
+        Drive(monitor, () => launcher.StartAsync(Game, new LaunchPlan { Clients = 2 }, null, CancellationToken.None));
+        foreach ((int pid, string label) in new[] { (100, "server"), (101, "client1"), (102, "client2") })
+            _games.Register(pid, label, _host.Processes[pid]);
+
+        Drive(monitor, () => launcher.StopEachAsync([(100, "server"), (101, "client1")], CancellationToken.None))
+            .Select(s => s.Label).Should().Equal("client1", "server");
+        launcher.Launched.Select(p => p.Spec.Label).Should().Equal("client2");
+    }
+
+    [Fact]
     public void RestartStartsTheSameCommandLineAgain()
     {
         (Launcher launcher, SessionMonitor monitor) = Create();

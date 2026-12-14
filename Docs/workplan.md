@@ -19,6 +19,8 @@ After M5, NetWatchr grows with the prototypes that use it:
 
 - **0.7.0 (2026-12-13):** the network check's ninth rule, own belongings (proto-netcore 2b): every snapshot a client
   took matches what the server sent its player (version and fingerprint), and it took the server's last one.
+- **0.8.0 (2026-12-14):** Stop all on each session's heading: quits every running process of that session, the
+  clients before the server (Matt: "quickly cleanly quit the whole session"). Core's `Launcher.StopEachAsync`.
 
 ## Decisions (newest first)
 

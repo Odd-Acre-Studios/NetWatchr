@@ -5,7 +5,7 @@
     but the release workflow never releases it.
   -->
   <PropertyGroup>
-    <VersionPrefix>0.7.0</VersionPrefix>
+    <VersionPrefix>0.8.0</VersionPrefix>
     <!--
       Stops the .NET SDK appending "+<git-commit-hash>" to AssemblyInformationalVersion, so the
       window title and the update check see a clean "1.2.3".

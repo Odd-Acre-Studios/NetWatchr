@@ -288,4 +288,28 @@ public sealed class SessionsUiTests
         ui.Run(TimeSpan.FromMilliseconds(300));
         header.Expanded.Should().BeFalse();
     });
+
+    /// <summary>
+    /// Matt, 2026-12-14: "something to the session so I can quickly cleanly quit the whole session". A real click on
+    /// the heading's Stop all asks every running process of that session to quit, the clients before the server.
+    /// </summary>
+    [Fact]
+    public Task ClickingStopAllQuitsTheWholeSessionClientsFirst() => TestApp.Run(() =>
+    {
+        using UiHarness ui = UiHarness.Start();
+        ui.Games.Start(1, "server", "server");
+        ui.Games.Start(2, "client", "client1");
+        ui.Run(TimeSpan.FromSeconds(1));
+        ui.Settle();
+        ListBox list = ui.Named<ListBox>("ProcessList");
+        Button stop = list.GetVisualDescendants().OfType<Button>().First(button => button.Name == "StopSession");
+        stop.IsVisible.Should().BeTrue("the session is running");
+
+        ui.Click(stop);
+        ui.Run(TimeSpan.FromSeconds(1));
+
+        ui.Games.Received.Where(r => r.Line.Contains("\"name\":\"app.quit\"")).Select(r => r.ProcessId).Should().Equal([2, 1],
+            "every process asked to quit, the client before the server");
+        ((SessionHeaderRow)ui.ViewModel.Sessions.Rows.First()).Expanded.Should().BeTrue("Stop all doesn't toggle the heading");
+    });
 }

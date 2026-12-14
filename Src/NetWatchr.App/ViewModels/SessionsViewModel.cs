@@ -24,12 +24,23 @@ public abstract class SessionListRow : ObservableObject
 /// read its selection at positions that no longer existed ("Index was out of range"; NetWatchr froze and closed, M4
 /// playtest).
 /// </remarks>
-public sealed partial class SessionHeaderRow(string key, Action<SessionHeaderRow> toggle) : SessionListRow
+public sealed partial class SessionHeaderRow(string key, Action<SessionHeaderRow> toggle, Func<SessionHeaderRow, Task> stop) : SessionListRow
 {
     public string Key { get; } = key;
 
     [RelayCommand]
     private void Toggle() => toggle(this);
+
+    /// <summary>Stops every process of the session still running, clients first (Matt, 2026-12-14).</summary>
+    [RelayCommand]
+    private Task Stop() => stop(this);
+
+    /// <summary>Whether any of the session's processes is still running: its Stop all button shows only then.</summary>
+    [ObservableProperty]
+    public partial bool CanStop { get; set; }
+
+    /// <summary>The running processes: their ids and names (server, client1...), for <see cref="StopCommand"/>.</summary>
+    public IReadOnlyList<(int ProcessId, string Name)> Running { get; set; } = [];
 
     [ObservableProperty]
     public partial string Heading { get; set; } = "";
@@ -144,6 +155,24 @@ public sealed partial class SessionsViewModel : ObservableObject
             StopOutcome.Exited => "had already stopped.",
             _ => "didn't quit in time; killed.",
         };
+    }
+
+    private static bool IsRunning(ProcessState process) => process.Status is ProcessStatus.Live or ProcessStatus.Connecting or ProcessStatus.Unreadable;
+
+    /// <summary>Stops a whole session from its heading: clients first, then the server (Core's <see cref="Launcher.StopEachAsync"/>).</summary>
+    private async Task StopSession(SessionHeaderRow header)
+    {
+        if (_launcher is null || header.Running.Count == 0)
+            return;
+        _log?.UserAction("stop session " + header.Heading + " (" + string.Join(", ", header.Running.Select(p => p.Name)) + ")");
+        ActionStatus = "Stopping " + header.Heading + "...";
+        IReadOnlyList<(string Label, StopOutcome Outcome)> stops = await _launcher.StopEachAsync(header.Running, CancellationToken.None);
+        ActionStatus = header.Heading + ": " + string.Join(", ", stops.Select(s => s.Label + " " + s.Outcome switch
+        {
+            StopOutcome.Quit => "quit",
+            StopOutcome.Exited => "had stopped",
+            _ => "killed",
+        })) + ".";
     }
 
     private bool CanRestartSelected() => SelectedIsLaunched;
@@ -261,13 +290,15 @@ public sealed partial class SessionsViewModel : ObservableObject
         foreach (SessionGroup session in _monitor.Sessions)
         {
             string key = KeyOf(session);
-            SessionHeaderRow header = _headers.TryGetValue(key, out SessionHeaderRow? known) ? known : new SessionHeaderRow(key, Toggle);
+            SessionHeaderRow header = _headers.TryGetValue(key, out SessionHeaderRow? known) ? known : new SessionHeaderRow(key, Toggle, StopSession);
             headers[key] = header;
             // Ended sessions fold away by themselves; a choice Matt made (a click) stands.
             header.Expanded = _chosen.TryGetValue(key, out bool chosen) ? chosen : session.IsLive;
             List<ProcessLine> lines = session.Processes.Select(p => ProcessLine.From(p, now)).ToList();
             header.Heading = SessionText.Heading(session);
             header.Summary = lines.Count + (lines.Count == 1 ? " process" : " processes") + (session.IsLive ? "" : ", ended");
+            header.Running = session.Processes.Where(IsRunning).Select(p => (p.ProcessId, p.Name)).ToList();
+            header.CanStop = header.Running.Count > 0 && _launcher is not null;
             header.Tone = lines.Any(l => l.Tone == Tone.Bad) ? Tone.Bad : !session.IsLive ? Tone.Muted
                 : lines.Any(l => l.Tone == Tone.Warn) ? Tone.Warn : lines.Any(l => l.Tone == Tone.Good) ? Tone.Good : Tone.Muted;
             rows.Add(header);
@@ -341,7 +372,7 @@ public sealed partial class SessionsViewModel : ObservableObject
 
         ProcessLine line = ProcessLine.From(process, _time.GetUtcNow());
         SelectedIsLaunched = _launcher?.Find(process.ProcessId) is not null;
-        SelectedIsRunning = process.Status is ProcessStatus.Live or ProcessStatus.Connecting or ProcessStatus.Unreadable;
+        SelectedIsRunning = IsRunning(process);
         DetailTitle = process.Name + "  (" + process.Registration.Role + ", process " + process.ProcessId + ")";
         DetailLine = line.Status + "  |  " + line.RoundTrip + "  |  " + line.FrameRate + "  |  " + session.Product + " " + line.Version
             + (SelectedIsLaunched ? "  |  launched by NetWatchr" : "");

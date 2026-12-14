@@ -56,6 +56,10 @@
                     <ListBox.DataTemplates>
                         <DataTemplate x:DataType="vm:SessionHeaderRow">
                             <!-- Its own button: toggling never goes through the list's selection (the M4 playtest's crash). -->
+                            <DockPanel>
+                            <Button x:Name="StopSession" DockPanel.Dock="Right" Content="Stop all" Command="{Binding StopCommand}" IsVisible="{Binding CanStop}"
+                                    VerticalAlignment="Center" Margin="6,0,0,0" Padding="8,2" FontSize="12"
+                                    ToolTip.Tip="Quit every process of this session: the clients, then the server." />
                             <Button x:Name="SessionHeading" Command="{Binding ToggleCommand}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
                                     Background="Transparent" BorderThickness="0" Padding="0" ToolTip.Tip="Click to collapse or expand this session.">
                             <DockPanel Margin="0,4,0,2">
@@ -71,6 +75,7 @@
                                 </StackPanel>
                             </DockPanel>
                             </Button>
+                            </DockPanel>
                         </DataTemplate>
                         <DataTemplate x:DataType="vm:ProcessRowViewModel">
                             <StackPanel Spacing="2" Margin="18,0,0,0">

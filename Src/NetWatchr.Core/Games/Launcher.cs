@@ -144,11 +144,20 @@ public sealed class Launcher(IProcessHost host, IWindowArranger windows, Session
     }
 
     /// <summary>Stops every launched process, clients first, then servers (as play-net.ps1 does).</summary>
-    public async Task<IReadOnlyList<(string Label, StopOutcome Outcome)>> StopAllAsync(CancellationToken cancellationToken)
+    public Task<IReadOnlyList<(string Label, StopOutcome Outcome)>> StopAllAsync(CancellationToken cancellationToken) =>
+        StopEachAsync(_launched.Select(p => (p.ProcessId, p.Spec.Label)).ToList(), cancellationToken);
+
+    /// <summary>
+    /// Stops these processes (a session's, from its heading; Matt, 2026-12-14: "quickly cleanly quit the whole
+    /// session"), clients first, then servers, so no client sees its server go: each asked to quit, one NetWatchr
+    /// launched killed if it won't.
+    /// </summary>
+    public async Task<IReadOnlyList<(string Label, StopOutcome Outcome)>> StopEachAsync(IReadOnlyList<(int ProcessId, string Label)> processes,
+        CancellationToken cancellationToken)
     {
         var outcomes = new List<(string, StopOutcome)>();
-        foreach (LaunchedProcess process in _launched.OrderBy(p => p.Spec.Label == "server" ? 1 : 0).ToList())
-            outcomes.Add((process.Spec.Label, await StopAsync(process.ProcessId, cancellationToken).ConfigureAwait(true)));
+        foreach ((int processId, string label) in processes.OrderBy(p => p.Label == "server" ? 1 : 0).ToList())
+            outcomes.Add((label, await StopAsync(processId, cancellationToken).ConfigureAwait(true)));
         return outcomes;
     }
 
