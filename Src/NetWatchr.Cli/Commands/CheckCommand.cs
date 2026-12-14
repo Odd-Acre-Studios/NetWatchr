@@ -10,7 +10,7 @@ using Spectre.Console.Cli;
 namespace NetWatchr.Cli.Commands;
 
 /// <summary>
-/// <c>netwatchr-cli check &lt;folder&gt;</c>: the network check (<see cref="NetworkCheck"/>'s nine rules) on a headless
+/// <c>netwatchr-cli check &lt;folder&gt;</c>: the network check (<see cref="NetworkCheck"/>'s ten rules) on a headless
 /// server and bot clients of the game's build, or on a saved session (<c>--session</c>). What CI runs; a game without
 /// Unity Netcode passes at once. Exits 1 on any failure, naming the rule and the session folder.
 /// </summary>

@@ -26,7 +26,7 @@ public sealed record CheckInput(int Clients, IReadOnlyList<CheckedProcess> Proce
 
 /// <summary>
 /// The network check: a server and bot clients, their logs and live telemetry checked against each other. The same
-/// eight rules the Odd Acre template's <c>net-check.ps1</c> applied, in C# (NetWatchr M5), and a ninth since, for CI and for Claude:
+/// eight rules the Odd Acre template's <c>net-check.ps1</c> applied, in C# (NetWatchr M5), and two since, for CI and for Claude:
 /// <list type="number">
 /// <item>No errors: nothing Unity logged as an error or exception, in any process.</item>
 /// <item>Everyone joined: every client got its own player and saw every player.</item>
@@ -43,6 +43,8 @@ public sealed record CheckInput(int Clients, IReadOnlyList<CheckedProcess> Proce
 /// <item>Own belongings (games that send belongings snapshots, proto-netcore 2b on): every snapshot a client took holds
 /// what the server sent its player (the same fingerprint for the same version), and it took the server's last one
 /// (unless that was sent in the session's last second).</item>
+/// <item>Bound items stay their owner's (proto-netcore 2c on): a Bound item dropped on the ground is shown to no client
+/// but its owner's (Matt: like Diablo 4, only the owner sees it).</item>
 /// </list>
 /// </summary>
 public static class NetworkCheck
@@ -211,6 +213,20 @@ public static class NetworkCheck
             GameEvent last = sent.Last();
             if (serverEnd - last.Seconds >= 1 && !taken.Any(e => e.Field("version") == last.Field("version")))
                 failures.Add("own belongings: the server sent player " + owner + " snapshot " + last.Field("version") + ", and " + label + " never took it");
+        }
+
+        // 10. Bound items stay their owner's.
+        Dictionary<string, string> boundDrops = (server?.Events ?? []).Where(e => e.Name == "item.dropped" && e.Field("bound") == "true")
+            .GroupBy(e => e.Field("ground") ?? "").ToDictionary(g => g.Key, g => g.Last().Field("player") ?? "");
+        foreach (string label in clients)
+        {
+            if (!owners.TryGetValue(label, out string? owner))
+                continue;
+            foreach (string ground in (Process(label)?.Events ?? []).Where(e => e.Name == "ground.shown").Select(e => e.Field("ground") ?? "").Distinct())
+            {
+                if (boundDrops.TryGetValue(ground, out string? whose) && whose != owner)
+                    failures.Add("bound items: " + label + " was shown player " + whose + "'s Bound item (ground " + ground + ")");
+            }
         }
         return failures;
     }

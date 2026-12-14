@@ -144,7 +144,7 @@ changed it and not yet run it.
 - **`check`** (`NetworkCheck`, `LiveProbe`; `SessionReader`): the network check. It launches a headless server and
   bot clients through the same `Launcher`, asks each process (`LiveProbe`: a command outside its table, then
   stats.clear), lets the session run, stops everything with app.quit, then judges the session folder's split logs and
-  Unity logs with the nine rules (the ninth, own belongings, since 0.7.0). `--session` judges a saved folder (the live rule skipped). In GitHub Actions a
+  Unity logs with the ten rules (the ninth, own belongings, since 0.7.0; the tenth, Bound items, since 0.9.0). `--session` judges a saved folder (the live rule skipped). In GitHub Actions a
   failure copies the session to `RUNNER_TEMP/network-check` for upload and prints an `::error`.
 - **Shipping:** `release.yml` publishes `netwatchr-cli.exe` beside `NetWatchr.exe` (the installed copy has both) and
   attaches `netwatchr-cli-win-x64.zip` (self-contained) to the release.

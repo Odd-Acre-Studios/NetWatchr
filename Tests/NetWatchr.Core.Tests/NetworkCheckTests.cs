@@ -148,4 +148,18 @@ public sealed class NetworkCheckTests
         NetworkCheck.Failures(Clean() with { Processes = [Server(late), behind, Client("client2", "2")] })
             .Should().BeEmpty("a snapshot sent in the session's last second may still be on its way");
     }
+
+    [Fact]
+    public void ABoundItemShownToAnyoneButItsOwnerFails()
+    {
+        GameEvent[] drops = [Event("item.dropped", 3, ("player", "1"), ("ground", "7"), ("bound", "true")),
+            Event("item.dropped", 4, ("player", "1"), ("ground", "8"), ("bound", "false"))];
+        CheckedProcess owner = Client("client1", "1", Event("ground.shown", 3, ("ground", "7")), Event("ground.shown", 4, ("ground", "8")));
+        CheckedProcess other = Client("client2", "2", Event("ground.shown", 4, ("ground", "8")));
+        NetworkCheck.Failures(Clean() with { Processes = [Server(drops), owner, other] }).Should().BeEmpty("the owner sees both; the other only the free one");
+
+        CheckedProcess peeking = Client("client2", "2", Event("ground.shown", 3, ("ground", "7")));
+        NetworkCheck.Failures(Clean() with { Processes = [Server(drops), owner, peeking] })
+            .Should().Equal("bound items: client2 was shown player 1's Bound item (ground 7)");
+    }
 }
