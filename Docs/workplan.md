@@ -23,6 +23,10 @@ After M5, NetWatchr grows with the prototypes that use it:
   clients before the server (Matt: "quickly cleanly quit the whole session"). Core's `Launcher.StopEachAsync`.
 - **0.9.0 (2026-12-14):** the network check's tenth rule, Bound items (proto-netcore 2c): a Bound item dropped on
   the ground is shown to no client but its owner's.
+- **0.9.1 (2026-12-14):** fixes a crash on clicking a session's heading, a different cause from 0.4.2's: Windows
+  reused a process id (an ended session's client2 and the next session's server were both 62116), and the page keyed
+  its rows by the id alone, so its refresh failed (it stopped updating) and the click crashed it. Rows are keyed by
+  session and id; the details look a process up in its own session.
 
 ## Tests to convert
 

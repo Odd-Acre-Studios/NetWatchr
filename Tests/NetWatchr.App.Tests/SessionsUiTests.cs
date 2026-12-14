@@ -290,6 +290,44 @@ public sealed class SessionsUiTests
     });
 
     /// <summary>
+    /// Windows hands a process id out again (2026-12-14: an ended session's client2 and the next session's server were
+    /// both process 62116; the page keyed rows by the id alone, stopped refreshing, and crashed when Matt clicked a
+    /// heading). Each session keeps its own row, both refresh, and a real click on the old heading works.
+    /// </summary>
+    [Fact]
+    public Task AProcessIdReusedInALaterSessionGetsItsOwnRowAndHeadingsStillClick() => TestApp.Run(() =>
+    {
+        using UiHarness ui = UiHarness.Start();
+        ui.Games.Start(7, "client", "client2");
+        ui.Run(TimeSpan.FromSeconds(1));
+        ui.Games.Stop(7, unregister: true);
+        ui.Run(TimeSpan.FromSeconds(3));
+        ui.Games.Start(7, "server", "server");
+        ui.Games.Start(8, "client", "client1");
+        ui.Run(TimeSpan.FromSeconds(1));
+
+        SessionsViewModel sessions = ui.ViewModel.Sessions;
+        sessions.Rows.OfType<SessionHeaderRow>().Should().HaveCount(2, "the ended session and the new one");
+        sessions.Processes.Select(p => (p.Name, p.ProcessId)).Should().Equal([("server", 7), ("client1", 8), ("client2", 7)],
+            "the newest session first");
+        sessions.Processes.Select(p => p.Status).Should().Equal("live", "live", "ended");
+
+        ListBox list = ui.Named<ListBox>("ProcessList");
+        Control OldHeading() => list.GetVisualDescendants().OfType<Button>().Where(button => button.Name == "SessionHeading")
+            .First(button => button.DataContext is SessionHeaderRow { Expanded: false });
+        ui.Click(OldHeading());
+        ui.Run(TimeSpan.FromMilliseconds(300));
+        sessions.Rows.Should().HaveCount(5, "the old session opened: two headings and three processes");
+
+        sessions.SelectedProcess = sessions.Processes[2];
+        ui.Settle();
+        ui.Named<TextBlock>("DetailTitle").Text.Should().Be("client2  (client, process 7)", "the old session's process, not the live one");
+        sessions.SelectedProcess = sessions.Processes[0];
+        ui.Settle();
+        ui.Named<TextBlock>("DetailTitle").Text.Should().Be("server  (server, process 7)");
+    });
+
+    /// <summary>
     /// Matt, 2026-12-14: "something to the session so I can quickly cleanly quit the whole session". A real click on
     /// the heading's Stop all asks every running process of that session to quit, the clients before the server.
     /// </summary>

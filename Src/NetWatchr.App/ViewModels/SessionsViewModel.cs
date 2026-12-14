@@ -57,9 +57,20 @@ public sealed partial class SessionHeaderRow(string key, Action<SessionHeaderRow
 }
 
 /// <summary>One process in the list; updated in place so the selection and scroll stay put.</summary>
-public sealed partial class ProcessRowViewModel(int processId) : SessionListRow
+/// <remarks>
+/// A row is its session's process: Windows hands a process id out again, so an ended session and a new one can each
+/// hold a process with the same id (2026-12-14: the 18:47 session's client2 and the 20:40 session's server were both
+/// process 62116, and keying rows by the id alone crashed the page).
+/// </remarks>
+public sealed partial class ProcessRowViewModel(int processId, string session) : SessionListRow
 {
     public int ProcessId { get; } = processId;
+
+    /// <summary>The key of the session it's in.</summary>
+    public string Session { get; } = session;
+
+    /// <summary>Unique on the page: the session and the process id.</summary>
+    public string Key => Session + "/" + ProcessId.ToString(System.Globalization.CultureInfo.InvariantCulture);
 
     [ObservableProperty]
     public partial string Name { get; set; } = "";
@@ -112,7 +123,7 @@ public sealed partial class SessionsViewModel : ObservableObject
     private bool _syncing;
     private long _shownEvents = -1;
     private int _shownFlags = -1;
-    private int? _shownProcess;
+    private string? _shownProcess;
     private string _shownFilter = "";
 
     public SessionsViewModel(SessionMonitor monitor, TimeProvider time, Launcher? launcher = null, Core.Diagnostics.DiagLog? log = null)
@@ -196,7 +207,7 @@ public sealed partial class SessionsViewModel : ObservableObject
         if (SelectedProcess is not { } row)
             return;
         _log?.UserAction("open log " + row.Name + " (process " + row.ProcessId + ")");
-        string? target = _launcher?.Find(row.ProcessId)?.Spec.LogPath ?? Find(row.ProcessId)?.Item2.Hello?.LogsFolder;
+        string? target = _launcher?.Find(row.ProcessId)?.Spec.LogPath ?? Find(row)?.Item2.Hello?.LogsFolder;
         if (!string.IsNullOrEmpty(target))
             Open?.Invoke(target);
         else
@@ -283,9 +294,9 @@ public sealed partial class SessionsViewModel : ObservableObject
     public void Refresh()
     {
         DateTimeOffset now = _time.GetUtcNow();
-        var processes = new List<ProcessState>();
+        var processes = new List<(ProcessState Process, string Key)>();
         var rows = new List<SessionListRow>();
-        Dictionary<int, ProcessRowViewModel> existing = Processes.ToDictionary(p => p.ProcessId);
+        Dictionary<string, ProcessRowViewModel> existing = Processes.ToDictionary(p => p.Key);
         var headers = new Dictionary<string, SessionHeaderRow>();
         foreach (SessionGroup session in _monitor.Sessions)
         {
@@ -304,9 +315,10 @@ public sealed partial class SessionsViewModel : ObservableObject
             rows.Add(header);
             foreach (ProcessState process in session.Processes)
             {
-                processes.Add(process);
-                ProcessRowViewModel row = existing.TryGetValue(process.ProcessId, out ProcessRowViewModel? had) ? had : new ProcessRowViewModel(process.ProcessId);
-                existing[process.ProcessId] = row;
+                ProcessRowViewModel row = existing.TryGetValue(key + "/" + process.ProcessId.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                    out ProcessRowViewModel? had) ? had : new ProcessRowViewModel(process.ProcessId, key);
+                processes.Add((process, row.Key));
+                existing[row.Key] = row;
                 if (header.Expanded)
                     rows.Add(row);
             }
@@ -315,14 +327,14 @@ public sealed partial class SessionsViewModel : ObservableObject
         foreach ((string key, SessionHeaderRow header) in headers)
             _headers[key] = header;
 
-        if (!processes.Select(p => p.ProcessId).SequenceEqual(Processes.Select(p => p.ProcessId)))
+        if (!processes.Select(p => p.Key).SequenceEqual(Processes.Select(p => p.Key)))
         {
-            Replace(Processes, processes.Select(p => existing[p.ProcessId]).ToList());
+            Replace(Processes, processes.Select(p => existing[p.Key]).ToList());
             if (SelectedProcess is null || !Processes.Contains(SelectedProcess))
                 SelectedProcess = Processes.FirstOrDefault();
         }
-        foreach (ProcessState process in processes)
-            existing[process.ProcessId].Show(ProcessLine.From(process, now));
+        foreach ((ProcessState process, string rowKey) in processes)
+            existing[rowKey].Show(ProcessLine.From(process, now));
         if (!rows.SequenceEqual(Rows))
         {
             _syncing = true;
@@ -332,10 +344,11 @@ public sealed partial class SessionsViewModel : ObservableObject
         SelectedRow = SelectedProcess is { } shown && Rows.Contains(shown) ? shown : null;
 
         // A restarted process is selected once it's up (Matt, 2026-12-13).
-        if (_selectWhenLive is int pending && processes.FirstOrDefault(p => p.ProcessId == pending) is { Status: ProcessStatus.Live })
+        if (_selectWhenLive is int pending
+            && processes.FirstOrDefault(p => p.Process.ProcessId == pending && p.Process.Status == ProcessStatus.Live) is { Key: not null } live)
         {
             _selectWhenLive = null;
-            SelectedProcess = existing[pending];
+            SelectedProcess = existing[live.Key];
         }
         HasSessions = Processes.Count > 0;
         ShowDetails(force: false);
@@ -354,7 +367,7 @@ public sealed partial class SessionsViewModel : ObservableObject
 
     private void ShowDetails(bool force)
     {
-        (SessionGroup Session, ProcessState Process)? found = Find(SelectedProcess?.ProcessId);
+        (SessionGroup Session, ProcessState Process)? found = Find(SelectedProcess);
         if (found is not (SessionGroup session, ProcessState process))
         {
             DetailTitle = "";
@@ -377,8 +390,8 @@ public sealed partial class SessionsViewModel : ObservableObject
         DetailLine = line.Status + "  |  " + line.RoundTrip + "  |  " + line.FrameRate + "  |  " + session.Product + " " + line.Version
             + (SelectedIsLaunched ? "  |  launched by NetWatchr" : "");
 
-        bool other = force || _shownProcess != process.ProcessId;
-        _shownProcess = process.ProcessId;
+        bool other = force || _shownProcess != SelectedProcess?.Key;
+        _shownProcess = SelectedProcess?.Key;
         if (other || !ReferenceEquals(_shownHello, process.Hello))
         {
             _shownHello = process.Hello;
@@ -448,15 +461,18 @@ public sealed partial class SessionsViewModel : ObservableObject
         Replace(target, items);
     }
 
-    private (SessionGroup, ProcessState)? Find(int? processId)
+    /// <summary>A row's process, in its own session (another session may have a process with the same id).</summary>
+    private (SessionGroup, ProcessState)? Find(ProcessRowViewModel? row)
     {
-        if (processId is null)
+        if (row is null)
             return null;
         foreach (SessionGroup session in _monitor.Sessions)
         {
+            if (KeyOf(session) != row.Session)
+                continue;
             foreach (ProcessState process in session.Processes)
             {
-                if (process.ProcessId == processId)
+                if (process.ProcessId == row.ProcessId)
                     return (session, process);
             }
         }
