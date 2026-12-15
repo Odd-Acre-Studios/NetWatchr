@@ -43,7 +43,7 @@ internal sealed class BuildCommand : Command<BuildCommand.Settings>
         }
         var builder = new GameBuilder(new UnityWorkspace(), TimeProvider.System, Cli.Log());
         BuildResult result = CliLoop.Run(
-            () => builder.BuildAsync(game, settings.Release ? BuildKind.Release : BuildKind.Development, new Progress(), cancellationToken),
+            () => builder.BuildForSessionsAsync(game, settings.Release ? BuildKind.Release : BuildKind.Development, new Progress(), cancellationToken),
             () => { }, TimeSpan.FromSeconds(1));
         AnsiConsole.MarkupLine((result.Succeeded ? "[green]" : "[red]") + Markup.Escape(result.Message) + "[/]  [grey]" + Markup.Escape(result.LogPath) + "[/]");
         return result.Succeeded ? 0 : 1;
@@ -108,9 +108,10 @@ internal sealed class RunCommand : Command<RunCommand.Settings>
             return 1;
         }
         DiagLog log = Cli.Log();
-        using var monitor = new SessionMonitor(new SessionDirectory(SessionDirectory.Default), new TcpTelemetryConnector(),
+        var containers = new ContainerRegistry();
+        using var monitor = new SessionMonitor(new SessionDirectory(SessionDirectory.Default, containers), new TcpTelemetryConnector(),
             settings.Record is { } record ? new RecordingStore(record) : null, TimeProvider.System, log);
-        var launcher = new Launcher(new ProcessHost(), new WindowArranger(), monitor, TimeProvider.System, log);
+        var launcher = new Launcher(new ProcessHost(), new WindowArranger(), monitor, TimeProvider.System, log, containers, SessionDirectory.Default);
         var plan = new LaunchPlan { Clients = settings.Clients, Headless = settings.Headless, Bots = settings.Bots, LatencyMs = settings.LatencyMs, LossPercent = settings.LossPercent };
 
         int exit = CliLoop.Run(async () =>
@@ -118,7 +119,7 @@ internal sealed class RunCommand : Command<RunCommand.Settings>
             if (settings.Build is { } kind)
             {
                 BuildResult built = await new GameBuilder(new UnityWorkspace(), TimeProvider.System, log)
-                    .BuildAsync(game, kind == "release" ? BuildKind.Release : BuildKind.Development, new Progress(), cancellationToken);
+                    .BuildForSessionsAsync(game, kind == "release" ? BuildKind.Release : BuildKind.Development, new Progress(), cancellationToken);
                 if (!built.Succeeded)
                 {
                     AnsiConsole.MarkupLine("[red]" + Markup.Escape(built.Message) + "[/]");
@@ -130,7 +131,16 @@ internal sealed class RunCommand : Command<RunCommand.Settings>
                 AnsiConsole.MarkupLine("[red]" + Markup.Escape("No build at " + game.Executable + " (use --build development).") + "[/]");
                 return 1;
             }
-            string session = await launcher.StartAsync(game, plan, null, cancellationToken);
+            string session;
+            try
+            {
+                session = await launcher.StartAsync(game, plan, null, cancellationToken);
+            }
+            catch (LaunchRefusedException refused)
+            {
+                AnsiConsole.MarkupLine("[red]" + Markup.Escape(refused.Message) + "[/]");
+                return 1;
+            }
             AnsiConsole.MarkupLine("[grey]" + Markup.Escape("Session: " + session) + "[/]");
             await Task.Delay(TimeSpan.FromSeconds(settings.Seconds), cancellationToken);
             SessionsCommand.Show(monitor);

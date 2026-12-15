@@ -24,7 +24,24 @@ public interface IProcessHost
     void WriteText(string path, string text);
 
     int FreeUdpPort();
+
+    /// <summary>A free TCP port on this machine (a containerized server's telemetry).</summary>
+    int FreeTcpPort();
+
+    /// <summary>Why Docker can't run a container now (not installed, not started), or null when it can.</summary>
+    string? DockerProblem();
+
+    /// <summary>Stops a container now (<c>docker kill</c>): killing its attached <c>docker run</c> wouldn't.</summary>
+    void KillContainer(string container);
+
+    bool FileExists(string path);
+
+    /// <summary>Makes a folder if it isn't there (a container's mounts must exist before it starts).</summary>
+    void EnsureFolder(string path);
 }
+
+/// <summary>Why a launch didn't start: the reason, for the user (no Docker, no server build).</summary>
+public sealed class LaunchRefusedException(string message) : Exception(message);
 
 /// <summary>Places game windows (Win32 in the app; nothing headless).</summary>
 public interface IWindowArranger
@@ -63,7 +80,12 @@ public enum StopOutcome
 /// for the app and the CLI. Stopping asks first (the game's <c>app.quit</c>, through the monitor's telemetry
 /// connection, as F1's Quit button would) and kills only a process that doesn't quit in time.
 /// </summary>
-public sealed class Launcher(IProcessHost host, IWindowArranger windows, SessionMonitor monitor, TimeProvider time, DiagLog log)
+/// <remarks>
+/// The server runs in a Linux container (Matt, 2026-12-14), never as a Windows process: a launch without Docker, or
+/// without the server's build, is refused with the reason (<see cref="LaunchRefusedException"/>).
+/// </remarks>
+public sealed class Launcher(IProcessHost host, IWindowArranger windows, SessionMonitor monitor, TimeProvider time, DiagLog log,
+    ContainerRegistry containers, string registrationsFolder)
 {
     public const string QuitCommand = "app.quit";
     public static readonly TimeSpan ServerHeadStart = TimeSpan.FromSeconds(2);
@@ -83,12 +105,19 @@ public sealed class Launcher(IProcessHost host, IWindowArranger windows, Session
     public async Task<string> StartAsync(GameProject game, LaunchPlan plan, WindowRect? tileArea, CancellationToken cancellationToken)
     {
         plan = plan.Valid();
+        if (host.DockerProblem() is { } docker)
+            throw new LaunchRefusedException("Start Docker Desktop: the server runs in a Linux container. (" + docker + ")");
+        string server = Path.Combine(game.ServerBuildFolder, game.ServerExecutableName);
+        if (!host.FileExists(server))
+            throw new LaunchRefusedException("There's no Linux server build (" + server + "): build first.");
         string session = LaunchRules.SessionFolder(game, time.GetUtcNow());
         host.WriteText(LaunchRules.SimulatorProfilePath(game), LaunchRules.SimulatorProfile);
         int port = host.FreeUdpPort();
         log.LaunchStarted(game.Product, plan.Clients, plan.Headless, port);
 
-        Start(game, LaunchRules.Server(game, port, session), null);
+        host.EnsureFolder(session);
+        host.EnsureFolder(registrationsFolder);
+        Start(game, LaunchRules.Server(game, port, host.FreeTcpPort(), session, registrationsFolder), null);
         await Task.Delay(ServerHeadStart, time, cancellationToken).ConfigureAwait(true);
 
         IReadOnlyList<WindowRect> tiles = tileArea is { } area && !plan.Headless
@@ -137,7 +166,11 @@ public sealed class Launcher(IProcessHost host, IWindowArranger windows, Session
         }
         StopOutcome outcome = launched.Process.HasExited ? StopOutcome.Quit : StopOutcome.Killed;
         if (outcome == StopOutcome.Killed)
+        {
+            if (launched.Spec.Container is { } container)
+                host.KillContainer(container);
             launched.Process.Kill();
+        }
         log.ProcessStopped(processId, outcome.ToString().ToLowerInvariant());
         Forget(launched);
         return outcome;
@@ -184,6 +217,8 @@ public sealed class Launcher(IProcessHost host, IWindowArranger windows, Session
     private LaunchedProcess Start(GameProject game, ProcessSpec spec, WindowRect? window)
     {
         IGameProcess process = host.Start(spec);
+        if (spec.Container is { } container)
+            containers.Register(container, process.Id);
         var launched = new LaunchedProcess(game, spec, process, window);
         _launched.Add(launched);
         log.ProcessLaunched(game.Product, spec.Label, process.Id);
@@ -193,6 +228,8 @@ public sealed class Launcher(IProcessHost host, IWindowArranger windows, Session
     private void Forget(LaunchedProcess launched)
     {
         _launched.Remove(launched);
+        if (launched.Spec.Container is { } container)
+            containers.Forget(container);
         launched.Process.Dispose();
     }
 

@@ -167,13 +167,18 @@ public sealed class LaunchRulesTests
 {
     private static readonly GameProject Game = new("G", "Proto - Netcore", "Odd Acre Studios", "0.1.0", "6000.7.0f1", true);
 
+    /// <summary>The server is the Linux build in a container (Matt, 2026-12-14), logging into the session through its mount.</summary>
     [Fact]
-    public void TheServerIsHeadlessLabeledAndLogsIntoTheSession()
+    public void TheServerRunsTheLinuxBuildInAContainerAndLogsIntoTheSession()
     {
-        ProcessSpec server = LaunchRules.Server(Game, 7990, "S");
-        server.Arguments.Should().Equal("-batchmode", "-nographics", "-server", "7990", "-logFile", Path.Combine("S", "server.log"),
-            "-label", "server", "-telemetryLogs", Path.Combine("S", "server"));
-        (server.Label, server.Windowed, server.Executable).Should().Be(("server", false, Game.Executable));
+        ProcessSpec server = LaunchRules.Server(Game, 7990, 47000, "S", "R");
+        string container = LaunchRules.ServerContainer(Game, 7990);
+        server.Arguments.Should().Equal("run", "--rm", "--name", container, "-p", "7990:7990/udp", "-p", "47000:47000/tcp",
+            "--mount", "type=bind,source=" + Path.Combine("G", "Build", "LinuxServer") + ",target=/server,readonly",
+            "--mount", "type=bind,source=S,target=/session", "--mount", "type=bind,source=R,target=/registrations",
+            "ubuntu:24.04", "/server/Proto - Netcore.x86_64", "-server", "7990", "-logFile", "/session/server.log", "-label", "server",
+            "-telemetryLogs", "/session/server", "-telemetrySessions", "/registrations", "-telemetryContainer", container, "-telemetryPort", "47000");
+        (server.Label, server.Windowed, server.Executable, server.LogPath).Should().Be(("server", false, "docker", Path.Combine("S", "server.log")));
     }
 
     [Fact]
@@ -209,12 +214,13 @@ public sealed class LauncherTests
     private readonly FakeHost _host = new();
     private readonly FakeArranger _windows = new();
     private readonly FakeGames _games = new();
+    private readonly ContainerRegistry _containers = new();
 
     private (Launcher Launcher, SessionMonitor Monitor) Create()
     {
         var log = new DiagLog(new NullSink(), new LogRedactor());
         var monitor = new SessionMonitor(_games, _games, null, _time, log);
-        return (new Launcher(_host, _windows, monitor, _time, log), monitor);
+        return (new Launcher(_host, _windows, monitor, _time, log, _containers, "registrations"), monitor);
     }
 
     /// <summary>Runs a launcher call to the end, moving the fake clock and pumping the monitor as the app's timer does.</summary>
@@ -242,6 +248,56 @@ public sealed class LauncherTests
         _windows.Placed.Should().Equal((101, new WindowRect(0, 340, 1280, 720)), (102, new WindowRect(1280, 340, 1280, 720)));
         _host.Started[1].Arguments.Should().ContainInConsecutiveOrder("-screen-width", "1264");
         launcher.Launched.Should().HaveCount(3);
+    }
+
+    /// <summary>
+    /// Matt (2026-12-14): the server runs on Linux, in a container, never as a Windows process. Its docker run mounts the
+    /// Linux build, the session's folder and the registrations; publishes the game's and the telemetry's ports; and the
+    /// server registers under the container's name, which the launcher records against the docker run.
+    /// </summary>
+    [Fact]
+    public void TheServerRunsInALinuxContainerItsNameRecordedAgainstTheDockerRun()
+    {
+        (Launcher launcher, SessionMonitor monitor) = Create();
+        Drive(monitor, () => launcher.StartAsync(Game, new LaunchPlan { Clients = 1 }, null, CancellationToken.None));
+
+        ProcessSpec server = _host.Started[0];
+        string container = "netwatchr-proto---netcore-server-7990";
+        (server.Executable, server.Container).Should().Be(("docker", container));
+        server.Arguments.Should().ContainInConsecutiveOrder("run", "--rm", "--name", container);
+        server.Arguments.Should().ContainInConsecutiveOrder("-p", "7990:7990/udp", "-p", "47000:47000/tcp");
+        server.Arguments.Should().Contain("--mount", "type=bind,source=" + Path.Combine("G", "Build", "LinuxServer") + ",target=/server,readonly");
+        server.Arguments.Should().ContainInConsecutiveOrder(LaunchRules.ServerImage, "/server/Proto - Netcore.x86_64", "-server", "7990");
+        server.Arguments.Should().ContainInConsecutiveOrder("-telemetryContainer", container, "-telemetryPort", "47000");
+        _containers.TryGetProcess(container, out int runner).Should().BeTrue();
+        runner.Should().Be(100, "the docker run stands for the server");
+        _host.Started[1].Arguments.Should().ContainInConsecutiveOrder("-client", "127.0.0.1:7990");
+    }
+
+    [Fact]
+    public async Task WithoutDockerOrAServerBuildALaunchIsRefusedAndNothingStarts()
+    {
+        (Launcher launcher, _) = Create();
+        _host.DockerDown = true;
+        Func<Task> noDocker = () => launcher.StartAsync(Game, new LaunchPlan(), null, TestContext.Current.CancellationToken);
+        await noDocker.Should().ThrowAsync<LaunchRefusedException>().WithMessage("Start Docker Desktop*");
+        _host.DockerDown = false;
+        _host.NoServerBuild = true;
+        Func<Task> noBuild = () => launcher.StartAsync(Game, new LaunchPlan(), null, TestContext.Current.CancellationToken);
+        await noBuild.Should().ThrowAsync<LaunchRefusedException>().WithMessage("There's no Linux server build*");
+        _host.Started.Should().BeEmpty();
+    }
+
+    [Fact]
+    public void AServerThatDoesntQuitHasItsContainerKilled()
+    {
+        (Launcher launcher, SessionMonitor monitor) = Create();
+        Drive(monitor, () => launcher.StartAsync(Game, new LaunchPlan { Clients = 1 }, null, CancellationToken.None));
+        _games.Register(100, "server", _host.Processes[100], quits: false);
+
+        Drive(monitor, () => launcher.StopAsync(100, CancellationToken.None)).Should().Be(StopOutcome.Killed);
+        _host.KilledContainers.Should().Equal("netwatchr-proto---netcore-server-7990");
+        _containers.TryGetProcess("netwatchr-proto---netcore-server-7990", out _).Should().BeFalse("forgotten once stopped");
     }
 
     [Fact]
@@ -349,6 +405,23 @@ public sealed class LauncherTests
         public void WriteText(string path, string text) => Written[path] = text;
 
         public int FreeUdpPort() => 7990;
+        public int FreeTcpPort() => 47000;
+
+        public string? DockerProblem() => DockerDown ? "Docker isn't running." : null;
+
+        public bool DockerDown { get; set; }
+
+        public List<string> KilledContainers { get; } = [];
+
+        public void KillContainer(string container) => KilledContainers.Add(container);
+
+        public bool NoServerBuild { get; set; }
+
+        public bool FileExists(string path) => !NoServerBuild;
+
+        public void EnsureFolder(string path)
+        {
+        }
     }
 
     private sealed class FakeArranger : IWindowArranger

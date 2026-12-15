@@ -14,6 +14,9 @@ public enum BuildKind
 
     /// <summary>The occasional IL2CPP check build (release settings), into Build/Win64-IL2CPP.</summary>
     Il2Cpp,
+
+    /// <summary>A networked game's dedicated server: Unity's Linux Dedicated Server target, development, into Build/LinuxServer.</summary>
+    LinuxServer,
 }
 
 /// <summary>How a build ended: whether it worked, after how many runs, where its log is, and in a sentence.</summary>
@@ -55,18 +58,41 @@ public sealed partial class GameBuilder(IBuildWorkspace workspace, TimeProvider 
 
     public static IReadOnlyList<string> Arguments(GameProject game, BuildKind kind, string logPath) =>
     [
-        "-projectPath", game.Folder, "-batchmode", "-nographics", "-quit", "-buildTarget", "Win64",
+        "-projectPath", game.Folder, "-batchmode", "-nographics", "-quit",
+        // The editor opens on the build's target, so it doesn't switch to it (and reimport) mid-run.
+        .. kind == BuildKind.LinuxServer ? new[] { "-buildTarget", "Linux64", "-standaloneBuildSubtarget", "Server" } : new[] { "-buildTarget", "Win64" },
         "-executeMethod", "OddAcre.Proto.Editor.BuildScript." + kind switch
         {
             BuildKind.Development => "PerformDevelopmentBuild",
             BuildKind.Il2Cpp => "PerformIl2CppBuild",
+            BuildKind.LinuxServer => "PerformLinuxServerBuild",
             _ => "PerformBuild",
         },
         "-logFile", logPath,
     ];
 
     public static string LogPath(GameProject game, BuildKind kind = BuildKind.Development) =>
-        Path.Combine(game.LogsFolder, kind == BuildKind.Il2Cpp ? "build-Win64-IL2CPP.log" : "build-Win64-Mono.log");
+        Path.Combine(game.LogsFolder, kind switch
+        {
+            BuildKind.Il2Cpp => "build-Win64-IL2CPP.log",
+            BuildKind.LinuxServer => "build-LinuxServer.log",
+            _ => "build-Win64-Mono.log",
+        });
+
+    /// <summary>
+    /// What a session runs: the Windows player of <paramref name="kind"/>, and for a networked game's development build its
+    /// Linux dedicated server too (the server runs in a container, never as a Windows process; Matt, 2026-12-14; a release
+    /// is the player alone, what ships). Stops at the first that fails.
+    /// </summary>
+    public async Task<BuildResult> BuildForSessionsAsync(GameProject game, BuildKind kind, IProgress<string>? progress, CancellationToken cancellationToken)
+    {
+        BuildResult player = await BuildAsync(game, kind, progress, cancellationToken).ConfigureAwait(true);
+        if (!player.Succeeded || !game.Networked || kind != BuildKind.Development)
+            return player;
+        BuildResult server = await BuildAsync(game, BuildKind.LinuxServer, progress, cancellationToken).ConfigureAwait(true);
+        return server with { Runs = player.Runs + server.Runs, CrashLogs = [.. player.CrashLogs, .. server.CrashLogs],
+            Message = server.Succeeded ? player.Message + " " + server.Message : server.Message };
+    }
 
     /// <summary>Whether a Unity log shows the Burst compiler's crash (build.ps1's Save-BurstCrashLog patterns).</summary>
     public static bool BurstCrashed(string log) => BurstCrash().IsMatch(log);
@@ -129,9 +155,11 @@ public sealed partial class GameBuilder(IBuildWorkspace workspace, TimeProvider 
         {
             bool hasTelemetry = kind == BuildKind.Il2Cpp
                 ? MetadataNames(workspace.ReadBytes(Path.Combine(PlayRules.BuildFolder(game, Backend.Il2Cpp), game.Product + "_Data", "il2cpp_data", "Metadata", "global-metadata.dat")))
-                : workspace.FileExists(Path.Combine(game.BuildFolder, game.Product + "_Data", "Managed", TelemetryAssembly + ".dll"));
-            result = hasTelemetry != (kind == BuildKind.Development)
-                ? new BuildResult(false, 0, run, logPath, kind == BuildKind.Development
+                : workspace.FileExists(Path.Combine(kind == BuildKind.LinuxServer ? game.ServerBuildFolder : game.BuildFolder, game.Product + "_Data", "Managed",
+                    TelemetryAssembly + ".dll"));
+            bool development = kind is BuildKind.Development or BuildKind.LinuxServer;
+            result = hasTelemetry != development
+                ? new BuildResult(false, 0, run, logPath, development
                     ? "The development build is missing NetWatchr's telemetry (" + TelemetryAssembly + ")."
                     : "The release build contains NetWatchr's telemetry (" + TelemetryAssembly + "); it must not.", crashLogs)
                 : new BuildResult(true, 0, run, logPath, Succeeded(text) ?? "Build succeeded.", crashLogs);

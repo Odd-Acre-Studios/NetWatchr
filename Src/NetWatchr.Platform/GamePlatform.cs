@@ -160,6 +160,55 @@ public sealed class ProcessHost : IProcessHost
         return ((IPEndPoint)probe.Client.LocalEndPoint!).Port;
     }
 
+    public int FreeTcpPort()
+    {
+        var probe = new TcpListener(IPAddress.Loopback, 0);
+        probe.Start();
+        int port = ((IPEndPoint)probe.LocalEndpoint).Port;
+        probe.Stop();
+        return port;
+    }
+
+    public string? DockerProblem()
+    {
+        (int exit, string output) = Docker(TimeSpan.FromSeconds(15), "info", "--format", "{{.ServerVersion}} {{.OSType}}");
+        if (exit == -1)
+            return "Docker isn't installed: docker wasn't found.";
+        if (exit != 0)
+            return "Docker isn't running.";
+        return output.Contains("linux", StringComparison.OrdinalIgnoreCase) ? null : "Docker runs Windows containers; switch it to Linux containers.";
+    }
+
+    public void KillContainer(string container) => Docker(TimeSpan.FromSeconds(15), "kill", container);
+
+    public bool FileExists(string path) => File.Exists(path);
+
+    public void EnsureFolder(string path) => Directory.CreateDirectory(path);
+
+    /// <summary>Runs the docker CLI and waits: its exit code (-1 when it isn't there or didn't finish) and its output.</summary>
+    private static (int Exit, string Output) Docker(TimeSpan wait, params string[] arguments)
+    {
+        var start = new ProcessStartInfo("docker") { UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true, CreateNoWindow = true };
+        foreach (string argument in arguments)
+            start.ArgumentList.Add(argument);
+        try
+        {
+            using Process process = Process.Start(start)!;
+            Task<string> output = process.StandardOutput.ReadToEndAsync();
+            _ = process.StandardError.ReadToEndAsync();
+            if (!process.WaitForExit(wait))
+            {
+                process.Kill();
+                return (-1, "");
+            }
+            return (process.ExitCode, output.Result);
+        }
+        catch (System.ComponentModel.Win32Exception)
+        {
+            return (-1, "");
+        }
+    }
+
     private sealed class GameProcess(Process process) : IGameProcess
     {
         public int Id { get; } = process.Id;

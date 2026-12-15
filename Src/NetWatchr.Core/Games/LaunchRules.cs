@@ -31,7 +31,11 @@ public sealed record LaunchPlan
 }
 
 /// <summary>One process to start: its label, the player and its arguments, and where its Unity log goes.</summary>
-public sealed record ProcessSpec(string Label, string Executable, string WorkingFolder, IReadOnlyList<string> Arguments, string LogPath, bool Windowed);
+public sealed record ProcessSpec(string Label, string Executable, string WorkingFolder, IReadOnlyList<string> Arguments, string LogPath, bool Windowed)
+{
+    /// <summary>The container it runs in, when it's a <c>docker run</c> (the server); null for a game process.</summary>
+    public string? Container { get; init; }
+}
 
 /// <summary>A window's place, in screen pixels.</summary>
 public sealed record WindowRect(int X, int Y, int Width, int Height);
@@ -60,12 +64,37 @@ public static class LaunchRules
 
     public static string SimulatorProfilePath(GameProject game) => Path.Combine(game.LogsFolder, "network-simulator-off.json");
 
-    public static ProcessSpec Server(GameProject game, int port, string sessionFolder)
+    /// <summary>The image the server runs in: an Ubuntu Unity 6.7's dedicated server supports (22.04 or 24.04).</summary>
+    public const string ServerImage = "ubuntu:24.04";
+
+    /// <summary>The container's name: the game, and the port it serves on (unique while it runs).</summary>
+    public static string ServerContainer(GameProject game, int port) =>
+        "netwatchr-" + new string(game.Product.ToLowerInvariant().Select(c => char.IsAsciiLetterOrDigit(c) ? c : '-').ToArray()).Trim('-') + "-server-" + Text(port);
+
+    /// <summary>
+    /// The dedicated server: the game's Linux build in a container (Matt, 2026-12-14: "I don't want to mess with
+    /// windows servers"), started attached so the <c>docker run</c> lives as long as it does, removed when it stops. The
+    /// build is mounted read-only; the session's folder and NetWatchr's registration folder are mounted, so its logs and
+    /// registration land where they would for a Windows process. The game's UDP port and a fixed telemetry port are
+    /// published; it registers under the container's name, which NetWatchr matches to this process.
+    /// </summary>
+    public static ProcessSpec Server(GameProject game, int port, int telemetryPort, string sessionFolder, string sessionsFolder)
     {
         string log = Path.Combine(sessionFolder, "server.log");
-        return new ProcessSpec("server", game.Executable, game.BuildFolder,
-            ["-batchmode", "-nographics", "-server", Text(port), "-logFile", log, "-label", "server", "-telemetryLogs", Path.Combine(sessionFolder, "server")],
-            log, Windowed: false);
+        string container = ServerContainer(game, port);
+        return new ProcessSpec("server", "docker", game.Folder,
+            [
+                "run", "--rm", "--name", container,
+                "-p", Text(port) + ":" + Text(port) + "/udp", "-p", Text(telemetryPort) + ":" + Text(telemetryPort) + "/tcp",
+                "--mount", "type=bind,source=" + game.ServerBuildFolder + ",target=/server,readonly",
+                "--mount", "type=bind,source=" + sessionFolder + ",target=/session",
+                "--mount", "type=bind,source=" + sessionsFolder + ",target=/registrations",
+                ServerImage,
+                "/server/" + game.ServerExecutableName, "-server", Text(port), "-logFile", "/session/server.log", "-label", "server",
+                "-telemetryLogs", "/session/server", "-telemetrySessions", "/registrations",
+                "-telemetryContainer", container, "-telemetryPort", Text(telemetryPort),
+            ],
+            log, Windowed: false) { Container = container };
     }
 
     public static ProcessSpec Client(GameProject game, int number, int port, LaunchPlan plan, string sessionFolder, WindowRect? window)

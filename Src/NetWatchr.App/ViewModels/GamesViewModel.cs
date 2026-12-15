@@ -241,8 +241,17 @@ public sealed partial class GamesViewModel : ObservableObject
         Say(F($"Starting a server and {plan.Clients} {(plan.Headless ? "headless " : "")}client(s) of {game.Product}..."));
         // Where the processes are watched: show it as they start.
         Launching?.Invoke();
-        string session = await _host.Launcher.StartAsync(game, plan, plan.Headless ? null : TileArea(), cancel);
-        Say("Running. Logs: " + session);
+        try
+        {
+            string session = await _host.Launcher.StartAsync(game, plan, plan.Headless ? null : TileArea(), cancel);
+            Say("Running. Logs: " + session);
+        }
+        catch (LaunchRefusedException refused)
+        {
+            // No Docker, or no server build: said plainly, nothing started (Matt, 2026-12-14: refuse and say why).
+            _host.Log.UserAction("launch refused: " + refused.Message);
+            Say(refused.Message);
+        }
     });
 
     /// <summary>
@@ -292,7 +301,7 @@ public sealed partial class GamesViewModel : ObservableObject
 
     private async Task<bool> Build(GameProject game, BuildKind kind, CancellationToken cancel)
     {
-        BuildResult result = await _host.Builder.BuildAsync(game, kind, new Progress<string>(Say), cancel);
+        BuildResult result = await _host.Builder.BuildForSessionsAsync(game, kind, new Progress<string>(Say), cancel);
         Say("Log: " + result.LogPath);
         return result.Succeeded;
     }

@@ -74,6 +74,23 @@ internal sealed class FakeGames : ISessionDirectory, ITelemetryConnector, IProce
 
     public int FreeUdpPort() => 7990;
 
+    public int FreeTcpPort() => 47000;
+
+    /// <summary>Why Docker can't run (a launch is refused), or null when it can.</summary>
+    public string? DockerDown { get; set; }
+
+    public string? DockerProblem() => DockerDown;
+
+    public List<string> KilledContainers { get; } = [];
+
+    public void KillContainer(string container) => KilledContainers.Add(container);
+
+    public bool FileExists(string path) => true;
+
+    public void EnsureFolder(string path)
+    {
+    }
+
     // IWindowArranger
     public WindowRect ClientArea(WindowRect outer) => outer;
 

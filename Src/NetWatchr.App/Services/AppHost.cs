@@ -17,7 +17,8 @@ public sealed class AppHost : IDisposable
 {
     public AppHost(IDiagSink sink, IUpdater updater, TimeProvider time, bool devCopy, ISessionDirectory sessions,
         ITelemetryConnector connector, IRecordingStore? recordings, string? recordingsFolder, ISettingsStore settings,
-        IBuildWorkspace workspace, IProcessHost processes, IWindowArranger windows, IPlayRecords plays)
+        IBuildWorkspace workspace, IProcessHost processes, IWindowArranger windows, IPlayRecords plays, ContainerRegistry? containers = null,
+        string? registrationsFolder = null)
     {
         _settingsStore = settings;
         Settings = settings.Load();
@@ -29,7 +30,8 @@ public sealed class AppHost : IDisposable
         Updates = new UpdateService(updater, time, Log);
         Monitor = new SessionMonitor(sessions, connector, recordings, time, Log);
         Builder = new GameBuilder(workspace, time, Log);
-        Launcher = new Launcher(processes, windows, Monitor, time, Log);
+        Launcher = new Launcher(processes, windows, Monitor, time, Log, containers ?? new ContainerRegistry(),
+            registrationsFolder ?? SessionDirectory.Default);
         Play = new PlaySession(processes, plays, time);
     }
 
@@ -81,9 +83,13 @@ public sealed class AppHost : IDisposable
     public static AppHost CreateReal(bool dev)
     {
         AppPaths paths = AppPaths.ForCurrentUser(dev);
+        // The servers' containers: the launcher records each, and the directory reads a server's registration as its
+        // docker run (a containerized server's own process id means nothing here).
+        var containers = new ContainerRegistry();
         return new AppHost(new FileDiagSink(paths.Logs), new VelopackUpdater(), TimeProvider.System, dev,
-            new SessionDirectory(SessionDirectory.Default), new TcpTelemetryConnector(), new RecordingStore(paths.Recordings), paths.Recordings,
-            new SettingsStore(paths.Settings), new UnityWorkspace(), new ProcessHost(), new WindowArranger(), new PlayRecords());
+            new SessionDirectory(SessionDirectory.Default, containers), new TcpTelemetryConnector(), new RecordingStore(paths.Recordings), paths.Recordings,
+            new SettingsStore(paths.Settings), new UnityWorkspace(), new ProcessHost(), new WindowArranger(), new PlayRecords(), containers,
+            SessionDirectory.Default);
     }
 
     public void Start()

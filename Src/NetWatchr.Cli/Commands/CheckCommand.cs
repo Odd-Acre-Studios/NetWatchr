@@ -62,16 +62,17 @@ internal sealed class CheckCommand : Command<CheckCommand.Settings>
         }
 
         DiagLog log = Cli.Log();
-        var directory = new SessionDirectory(SessionDirectory.Default);
+        var containers = new ContainerRegistry();
+        var directory = new SessionDirectory(SessionDirectory.Default, containers);
         using var monitor = new SessionMonitor(directory, new TcpTelemetryConnector(), null, TimeProvider.System, log);
-        var launcher = new Launcher(new ProcessHost(), new WindowArranger(), monitor, TimeProvider.System, log);
+        var launcher = new Launcher(new ProcessHost(), new WindowArranger(), monitor, TimeProvider.System, log, containers, SessionDirectory.Default);
 
         return CliLoop.Run(async () =>
         {
             if (settings.Build is { } kind)
             {
                 BuildResult built = await new GameBuilder(new UnityWorkspace(), TimeProvider.System, log)
-                    .BuildAsync(game, kind == "release" ? BuildKind.Release : BuildKind.Development, new Progress(), cancellationToken);
+                    .BuildForSessionsAsync(game, kind == "release" ? BuildKind.Release : BuildKind.Development, new Progress(), cancellationToken);
                 if (!built.Succeeded)
                 {
                     AnsiConsole.MarkupLine("[red]" + Markup.Escape(built.Message) + "[/]");
@@ -84,7 +85,16 @@ internal sealed class CheckCommand : Command<CheckCommand.Settings>
                 return 1;
             }
             AnsiConsole.WriteLine("Network check: a server and " + settings.Clients + " bot clients for " + settings.Seconds + " s.");
-            string session = await launcher.StartAsync(game, new LaunchPlan { Clients = settings.Clients, Headless = true, Bots = true }, null, cancellationToken);
+            string session;
+            try
+            {
+                session = await launcher.StartAsync(game, new LaunchPlan { Clients = settings.Clients, Headless = true, Bots = true }, null, cancellationToken);
+            }
+            catch (LaunchRefusedException refused)
+            {
+                AnsiConsole.MarkupLine("[red]" + Markup.Escape(refused.Message) + "[/]");
+                return 1;
+            }
             List<(int Pid, string Label)> started = launcher.Launched.Select(p => (p.ProcessId, p.Spec.Label)).ToList();
 
             // The live questions while the session runs, then the session runs its course.

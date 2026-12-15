@@ -105,6 +105,20 @@ public sealed class PlaySessionTests
         }
 
         public int FreeUdpPort() => 7990;
+
+        public int FreeTcpPort() => 0;
+
+        public string? DockerProblem() => null;
+
+        public void KillContainer(string container)
+        {
+        }
+
+        public bool FileExists(string path) => true;
+
+        public void EnsureFolder(string path)
+        {
+        }
     }
 
     /// <summary>A player log being written: text appended as the game would.</summary>

@@ -27,6 +27,14 @@ After M5, NetWatchr grows with the prototypes that use it:
   reused a process id (an ended session's client2 and the next session's server were both 62116), and the page keyed
   its rows by the id alone, so its refresh failed (it stopped updating) and the click crashed it. Rows are keyed by
   session and id; the details look a process up in its own session.
+- **0.10.0 (2026-12-14):** the dedicated server runs on Linux, in a container (Matt: "I don't want to mess with
+  windows servers"): a networked game's development build is its Windows player and its Linux dedicated server
+  (`BuildKind.LinuxServer`); Launch, `run` and `check` start the server with an attached `docker run` of `ubuntu:24.04`
+  (Unity 6.7's server supports 22.04 and 24.04), the build mounted read-only, the session's folder and the
+  registrations mounted, the game's UDP port and a fixed telemetry port published. The server registers under the
+  container's name; `ContainerRegistry` reads it as the `docker run`, so liveness, the rows and stopping work as for
+  any process (a server that won't quit is `docker kill`ed). Without Docker, or without the server's build, a launch
+  is refused with the reason (Matt: refuse and say why).
 
 ## Tests to convert
 
@@ -34,7 +42,7 @@ UI tests that still run a view model's command or set its properties for the ste
 the real control (CLAUDE.md, "Test what's clicked by clicking it"; Matt, 2026-12-14: project-wide). Convert each when
 it's next touched, and take it off this list.
 
-- `GamesUiTests.cs` (9 places)
+- `GamesUiTests.cs` (8 places)
 - `SessionsUiTests.cs` (10 places)
 
 ## Decisions (newest first)

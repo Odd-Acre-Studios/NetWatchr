@@ -8,7 +8,7 @@ namespace NetWatchr.Core.Sessions;
 /// the loopback port its telemetry listens on.
 /// </summary>
 public sealed record SessionRegistration(int ProtocolVersion, int ProcessId, int Port, string Product, string Version, string Role,
-    string? Label, string LogsFolder)
+    string? Label, string LogsFolder, string? Container = null)
 {
     /// <summary>The registration in a session file's text, or null if it isn't one.</summary>
     public static SessionRegistration? Parse(string json)
@@ -25,7 +25,8 @@ public sealed record SessionRegistration(int ProtocolVersion, int ProcessId, int
                 return null;
             return new SessionRegistration((int)(TelemetryParser.Number(root, "protocol") ?? 0), pid, port,
                 TelemetryParser.Text(root, "product") ?? "", TelemetryParser.Text(root, "version") ?? "",
-                TelemetryParser.Text(root, "role") ?? "", TelemetryParser.Text(root, "label"), TelemetryParser.Text(root, "logs") ?? "");
+                TelemetryParser.Text(root, "role") ?? "", TelemetryParser.Text(root, "label"), TelemetryParser.Text(root, "logs") ?? "",
+                TelemetryParser.Text(root, "container"));
         }
         catch (JsonException)
         {

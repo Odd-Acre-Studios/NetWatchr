@@ -18,6 +18,15 @@ public sealed record GameProject(string Folder, string Product, string Company, 
 
     public string Executable => Path.Combine(BuildFolder, Product + ".exe");
 
+    /// <summary>
+    /// Where a networked game's Linux dedicated server goes (BuildScript.LinuxServerOutputFolder): run in a container,
+    /// never as a Windows process (Matt, 2026-12-14).
+    /// </summary>
+    public string ServerBuildFolder => Path.Combine(Folder, "Build", "LinuxServer");
+
+    /// <summary>The server's executable's name, as the container runs it.</summary>
+    public string ServerExecutableName => Product + ".x86_64";
+
     /// <summary>The project's own Logs/ (ignored by git), where its scripts keep build logs and playtests too.</summary>
     public string LogsFolder => Path.Combine(Folder, "Logs");
 }

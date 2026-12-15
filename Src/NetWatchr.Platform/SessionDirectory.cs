@@ -1,14 +1,17 @@
 using System.Diagnostics;
 using System.Globalization;
+using NetWatchr.Core.Games;
 using NetWatchr.Core.Sessions;
 
 namespace NetWatchr.Platform;
 
 /// <summary>
 /// The folder game processes register in (OddAcre.Proto.Telemetry): one <c>&lt;pid&gt;.json</c> per running process,
-/// deleted when it stops. A file whose process has gone (a crash) is skipped, never deleted: it's the game's.
+/// deleted when it stops. A file whose process has gone (a crash) is skipped, never deleted: it's the game's. A server
+/// in a container registers as <c>&lt;container&gt;.json</c>: it's read as the <c>docker run</c> NetWatchr started it with
+/// (<paramref name="containers"/>), and skipped if NetWatchr didn't start it.
 /// </summary>
-public sealed class SessionDirectory(string folder) : ISessionDirectory
+public sealed class SessionDirectory(string folder, ContainerRegistry? containers = null) : ISessionDirectory
 {
     /// <summary><c>%LOCALAPPDATA%\OddAcre\Telemetry\Sessions</c>, where every Odd Acre game registers by default.</summary>
     public static string Default =>
@@ -36,6 +39,8 @@ public sealed class SessionDirectory(string folder) : ISessionDirectory
             {
                 continue;
             }
+            if (registration?.Container is { } container)
+                registration = containers is not null && containers.TryGetProcess(container, out int runner) ? registration with { ProcessId = runner } : null;
             if (registration is not null && IsAlive(registration.ProcessId))
                 found.Add(registration);
         }
@@ -43,7 +48,9 @@ public sealed class SessionDirectory(string folder) : ISessionDirectory
     }
 
     public bool IsRegistered(int processId) =>
-        File.Exists(Path.Combine(Folder, processId.ToString(CultureInfo.InvariantCulture) + ".json"));
+        File.Exists(Path.Combine(Folder, (containers is not null && containers.TryGetContainer(processId, out string container)
+            ? container
+            : processId.ToString(CultureInfo.InvariantCulture)) + ".json"));
 
     public bool IsAlive(int processId)
     {

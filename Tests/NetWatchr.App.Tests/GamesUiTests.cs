@@ -139,10 +139,11 @@ public sealed class GamesUiTests : IDisposable
     {
         using UiHarness ui = Start(_folder);
         ui.Builds.Files.Add(Path.Combine(_folder, "Build", "Win64", "Proto - Test_Data", "Managed", "OddAcre.Proto.Telemetry.dll"));
-        ui.Named<Button>("BuildDevelopmentButton").Command!.Execute(null);
+        ui.Builds.Files.Add(Path.Combine(_folder, "Build", "LinuxServer", "Proto - Test_Data", "Managed", "OddAcre.Proto.Telemetry.dll"));
+        ui.Click(ui.Named<Button>("BuildDevelopmentButton"));
         ui.Run(TimeSpan.FromSeconds(1));
 
-        ui.Builds.Builds.Should().Be(1);
+        ui.Builds.Builds.Should().Be(2, "a networked game's development build is its Windows player and its Linux server (2026-12-14)");
         ui.ViewModel.Games.Output.Should().Contain(line => line.EndsWith("Build succeeded: Build/Win64 (fake)", StringComparison.Ordinal));
     });
 
