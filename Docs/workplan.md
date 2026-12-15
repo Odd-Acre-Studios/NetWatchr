@@ -54,6 +54,10 @@ After M5, NetWatchr grows with the prototypes that use it:
   ("the pump didn't run for N s") so a repeat shows. A crash's log line now holds the whole exception with its inner
   ones (a background task's "Access is denied" at 16:25 had no stack). The games list can be put in order by dragging
   (Matt), kept between runs.
+- **0.12.0 (2026-12-15):** check rule 11, others see swings (proto-character 2d): every swing the server saw a player
+  start (`swing.shown`), every other client saw (`swing.seen`, the same player and count), unless it came before that
+  client knew the player (`swings.known`) or in the session's last second. Checked on a real proto-character session
+  (two bots, 11 swings, each seen by the other client): OK.
 
 ## Tests to convert
 

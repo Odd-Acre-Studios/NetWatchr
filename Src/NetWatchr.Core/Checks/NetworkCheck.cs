@@ -45,6 +45,9 @@ public sealed record CheckInput(int Clients, IReadOnlyList<CheckedProcess> Proce
 /// (unless that was sent in the session's last second).</item>
 /// <item>Bound items stay their owner's (proto-netcore 2c on): a Bound item dropped on the ground is shown to no client
 /// but its owner's (Matt: like Diablo 4, only the owner sees it).</item>
+/// <item>Others see swings (games that log <c>swing.shown</c>, proto-character 2d on): every swing the server saw a player
+/// start, every other client saw (<c>swing.seen</c>, the same player and count), unless it started before that client
+/// knew the player (<c>swings.known</c>) or in the session's last second.</item>
 /// </list>
 /// </summary>
 public static class NetworkCheck
@@ -230,6 +233,26 @@ public static class NetworkCheck
             {
                 if (boundDrops.TryGetValue(ground, out string? whose) && whose != owner)
                     failures.Add("bound items: " + label + " was shown player " + whose + "'s Bound item (ground " + ground + ")");
+            }
+        }
+        // 11. Others see swings.
+        List<GameEvent> swingsShown = (server?.Events ?? []).Where(e => e.Name == "swing.shown" && serverEnd - e.Seconds >= 1).ToList();
+        foreach (string label in clients)
+        {
+            if (!owners.TryGetValue(label, out string? owner) || Process(label) is not { } client)
+                continue;
+            HashSet<(string, string)> seen = client.Events.Where(e => e.Name == "swing.seen")
+                .Select(e => (e.Field("player") ?? "", e.Field("n") ?? "")).ToHashSet();
+            Dictionary<string, int> known = client.Events.Where(e => e.Name == "swings.known")
+                .GroupBy(e => e.Field("player") ?? "").ToDictionary(g => g.Key, g => Int(g.First().Field("n")));
+            foreach (GameEvent swing in swingsShown.Where(e => e.Field("player") != owner))
+            {
+                string player = swing.Field("player") ?? "";
+                string n = swing.Field("n") ?? "";
+                if (!known.TryGetValue(player, out int before) || Int(n) <= before)
+                    continue;
+                if (!seen.Contains((player, n)))
+                    failures.Add("others see swings: player " + player + "'s swing " + n + " (" + F($"{swing.Seconds:0.0}") + " s) never showed on " + label);
             }
         }
         return failures;

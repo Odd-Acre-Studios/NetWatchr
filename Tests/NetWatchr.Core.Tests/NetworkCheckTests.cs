@@ -169,4 +169,28 @@ public sealed class NetworkCheckTests
         NetworkCheck.Failures(Clean() with { Processes = [Server(drops), owner, peeking] })
             .Should().Equal("bound items: client2 was shown player 1's Bound item (ground 7)");
     }
+
+    /// <summary>
+    /// <b>What breaks if this fails:</b> a player's swings don't show in the other windows, or the check fails a client
+    /// that met the player after the swing, or a swing in the session's last second (proto-character 2d).
+    /// </summary>
+    [Fact]
+    public void ASwingNotShownToAnotherClientFails()
+    {
+        GameEvent[] swings = [Event("swing.shown", 3, ("player", "1"), ("n", "1")), Event("swing.shown", 4, ("player", "1"), ("n", "2")),
+            Event("swing.shown", 6.5, ("player", "1"), ("n", "3"))];
+        CheckedProcess swinger = Client("client1", "1");
+        CheckedProcess watcher = Client("client2", "2", Event("swings.known", 2, ("player", "1"), ("n", "0")),
+            Event("swing.seen", 3.1, ("player", "1"), ("n", "1")), Event("swing.seen", 4.1, ("player", "1"), ("n", "2")));
+        NetworkCheck.Failures(Clean() with { Processes = [Server(swings), swinger, watcher] })
+            .Should().BeEmpty("the third swing came in the session's last second; the swinger's own client isn't judged");
+
+        CheckedProcess missed = Client("client2", "2", Event("swings.known", 2, ("player", "1"), ("n", "0")), Event("swing.seen", 3.1, ("player", "1"), ("n", "1")));
+        NetworkCheck.Failures(Clean() with { Processes = [Server(swings), swinger, missed] })
+            .Should().Equal("others see swings: player 1's swing 2 (4.0 s) never showed on client2");
+
+        CheckedProcess late = Client("client2", "2", Event("swings.known", 4.5, ("player", "1"), ("n", "2")));
+        NetworkCheck.Failures(Clean() with { Processes = [Server(swings), swinger, late] })
+            .Should().BeEmpty("client2 met player 1 after their second swing");
+    }
 }
