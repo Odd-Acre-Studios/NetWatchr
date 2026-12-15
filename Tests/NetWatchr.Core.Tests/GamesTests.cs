@@ -181,6 +181,26 @@ public sealed class LaunchRulesTests
         (server.Label, server.Windowed, server.Executable, server.LogPath).Should().Be(("server", false, "docker", Path.Combine("S", "server.log")));
     }
 
+    /// <summary>
+    /// On Linux (CI's Linux runner) a client is a container too: the Linux client build, headless, on the server
+    /// container's network (127.0.0.1 is the server), its telemetry port published from the server container.
+    /// </summary>
+    [Fact]
+    public void OnLinuxAClientRunsInAContainerOnTheServersNetwork()
+    {
+        var plan = new LaunchPlan { Bots = true, ContainerClients = true };
+        ProcessSpec client = LaunchRules.ContainerClient(Game, 2, 7990, 47002, plan, "S", "R");
+        string server = LaunchRules.ServerContainer(Game, 7990);
+        (client.Executable, client.Container, client.Windowed).Should().Be(("docker", "netwatchr-proto---netcore-client2-7990", false));
+        client.Arguments.Should().ContainInConsecutiveOrder("--network", "container:" + server);
+        client.Arguments.Should().Contain("type=bind,source=" + Path.Combine("G", "Build", "LinuxClient") + ",target=/client,readonly");
+        client.Arguments.Should().ContainInConsecutiveOrder("ubuntu:24.04", "/client/Proto - Netcore.x86_64", "-client", "127.0.0.1:7990");
+        client.Arguments.Should().ContainInConsecutiveOrder("-batchmode", "-nographics", "-bot");
+        client.Arguments.Should().ContainInConsecutiveOrder("-telemetryContainer", "netwatchr-proto---netcore-client2-7990", "-telemetryPort", "47002");
+        LaunchRules.Server(Game, 7990, 47000, "S", "R", [47001, 47002]).Arguments
+            .Should().ContainInConsecutiveOrder("-p", "47001:47001/tcp", "-p", "47002:47002/tcp");
+    }
+
     [Fact]
     public void AClientGetsItsWindowBotLatencyEmulationAndLogs()
     {
@@ -286,6 +306,19 @@ public sealed class LauncherTests
         Func<Task> noBuild = () => launcher.StartAsync(Game, new LaunchPlan(), null, TestContext.Current.CancellationToken);
         await noBuild.Should().ThrowAsync<LaunchRefusedException>().WithMessage("There's no Linux server build*");
         _host.Started.Should().BeEmpty();
+    }
+
+    [Fact]
+    public void OnLinuxEveryClientIsAContainerToo()
+    {
+        (Launcher launcher, SessionMonitor monitor) = Create();
+        Drive(monitor, () => launcher.StartAsync(Game, new LaunchPlan { Clients = 2, Headless = true, Bots = true, ContainerClients = true }, null,
+            CancellationToken.None));
+
+        _host.Started.Select(s => (s.Label, s.Executable, s.Container is not null)).Should().Equal(
+            ("server", "docker", true), ("client1", "docker", true), ("client2", "docker", true));
+        _host.Started[1].Arguments.Should().Contain("container:netwatchr-proto---netcore-server-7990");
+        _containers.TryGetProcess("netwatchr-proto---netcore-client2-7990", out _).Should().BeTrue();
     }
 
     [Fact]

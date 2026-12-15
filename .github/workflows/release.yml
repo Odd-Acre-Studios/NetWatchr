@@ -77,13 +77,18 @@ jobs:
               --self-contained true \
               --output publish
 
-      # The CLI ships two ways: beside the app (so it updates with it, and the prototypes' netwatchr.ps1 finds it), and
-      # as its own zip on the release, which the prototypes' CI downloads at a pinned version.
+      # The CLI ships three ways: beside the app (so it updates with it, and the prototypes' netwatchr.ps1 finds it), as
+      # its own zip on the release, which the prototypes' CI downloads at a pinned version, and for Linux (the Linux
+      # runner's network check: the server and the bots in containers; 2026-12-15). It builds for Windows and for plain
+      # .NET, so each publish names its framework.
       - name: Publish the CLI
         if: steps.gate.outputs.SKIP == 'false'
         run: |
-          dotnet publish Src/NetWatchr.Cli/NetWatchr.Cli.csproj --configuration Release --runtime win-x64 --self-contained true --output publish
-          dotnet publish Src/NetWatchr.Cli/NetWatchr.Cli.csproj --configuration Release --runtime win-x64 --self-contained true --output cli
+          windows=$(grep -oP '(?<=<NetWatchrWindowsTfm>)[^<]+' Directory.Build.props)
+          dotnet publish Src/NetWatchr.Cli/NetWatchr.Cli.csproj --configuration Release --framework "$windows" --runtime win-x64 --self-contained true --output publish
+          dotnet publish Src/NetWatchr.Cli/NetWatchr.Cli.csproj --configuration Release --framework "$windows" --runtime win-x64 --self-contained true --output cli
+          dotnet publish Src/NetWatchr.Cli/NetWatchr.Cli.csproj --configuration Release --framework net10.0 --runtime linux-x64 --self-contained true --output cli-linux
+          tar -czf netwatchr-cli-linux-x64.tar.gz -C cli-linux .
 
       - name: Zip the CLI
         if: steps.gate.outputs.SKIP == 'false'
@@ -112,4 +117,4 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           tag="${{ steps.version.outputs.TAG }}"
-          gh release create "$tag" Releases/* netwatchr-cli-win-x64.zip --title "NetWatchr $tag" --notes ""
+          gh release create "$tag" Releases/* netwatchr-cli-win-x64.zip netwatchr-cli-linux-x64.tar.gz --title "NetWatchr $tag" --notes ""

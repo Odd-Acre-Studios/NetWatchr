@@ -7,7 +7,7 @@
   <PropertyGroup>
     <OutputType>Exe</OutputType>
     <!-- Windows, like Platform, which it shares with the app (sessions, sockets, processes). -->
-    <TargetFramework>$(NetWatchrWindowsTfm)</TargetFramework>
+    <TargetFrameworks>$(NetWatchrWindowsTfm);net10.0</TargetFrameworks>
     <SupportedOSPlatformVersion>$(NetWatchrMinWindows)</SupportedOSPlatformVersion>
     <AssemblyName>netwatchr-cli</AssemblyName>
     <RootNamespace>NetWatchr.Cli</RootNamespace>

@@ -35,6 +35,12 @@ After M5, NetWatchr grows with the prototypes that use it:
   container's name; `ContainerRegistry` reads it as the `docker run`, so liveness, the rows and stopping work as for
   any process (a server that won't quit is `docker kill`ed). Without Docker, or without the server's build, a launch
   is refused with the reason (Matt: refuse and say why).
+- **0.11.0 (2026-12-15):** the CLI on Linux, for the Linux runner's network check (build-runner's `matt-pwr-wsl`):
+  `netwatchr-cli-linux-x64.tar.gz` on each release (the CLI and Platform also build for plain .NET; nothing Windows-only
+  runs headless). On Linux the clients are containers too (`LaunchPlan.ContainerClients`): the game's Linux client build
+  (`Build/LinuxClient`) in `ubuntu:24.04`, headless, on the server container's network (so 127.0.0.1 is the server, as
+  on Windows), each client's telemetry port published from the server container. Proved in the WSL runner, as a job
+  would run it: OK, 1425 events, 23 actions confirmed.
 
 ## Tests to convert
 

@@ -27,6 +27,12 @@ public sealed record GameProject(string Folder, string Product, string Company, 
     /// <summary>The server's executable's name, as the container runs it.</summary>
     public string ServerExecutableName => Product + ".x86_64";
 
+    /// <summary>
+    /// Where a networked game's Linux client goes (BuildScript.LinuxClientOutputFolder): the bots of a check on Linux,
+    /// in containers beside the server (CI's Linux runner).
+    /// </summary>
+    public string LinuxClientBuildFolder => Path.Combine(Folder, "Build", "LinuxClient");
+
     /// <summary>The project's own Logs/ (ignored by git), where its scripts keep build logs and playtests too.</summary>
     public string LogsFolder => Path.Combine(Folder, "Logs");
 }

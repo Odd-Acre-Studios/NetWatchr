@@ -112,7 +112,9 @@ internal sealed class RunCommand : Command<RunCommand.Settings>
         using var monitor = new SessionMonitor(new SessionDirectory(SessionDirectory.Default, containers), new TcpTelemetryConnector(),
             settings.Record is { } record ? new RecordingStore(record) : null, TimeProvider.System, log);
         var launcher = new Launcher(new ProcessHost(), new WindowArranger(), monitor, TimeProvider.System, log, containers, SessionDirectory.Default);
-        var plan = new LaunchPlan { Clients = settings.Clients, Headless = settings.Headless, Bots = settings.Bots, LatencyMs = settings.LatencyMs, LossPercent = settings.LossPercent };
+        var plan = new LaunchPlan { Clients = settings.Clients, Bots = settings.Bots, LatencyMs = settings.LatencyMs, LossPercent = settings.LossPercent,
+            // On Linux the clients are containers too (headless only: there's no window to place).
+            ContainerClients = !OperatingSystem.IsWindows(), Headless = settings.Headless || !OperatingSystem.IsWindows() };
 
         int exit = CliLoop.Run(async () =>
         {
@@ -126,7 +128,8 @@ internal sealed class RunCommand : Command<RunCommand.Settings>
                     return 1;
                 }
             }
-            if (!File.Exists(game.Executable))
+            // On Linux (CI's Linux runner) the clients are containers too, running the Linux client build.
+            if (!OperatingSystem.IsWindows() ? !File.Exists(Path.Combine(game.LinuxClientBuildFolder, game.ServerExecutableName)) : !File.Exists(game.Executable))
             {
                 AnsiConsole.MarkupLine("[red]" + Markup.Escape("No build at " + game.Executable + " (use --build development).") + "[/]");
                 return 1;

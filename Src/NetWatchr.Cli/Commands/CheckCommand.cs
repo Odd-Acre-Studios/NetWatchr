@@ -79,7 +79,8 @@ internal sealed class CheckCommand : Command<CheckCommand.Settings>
                     return 1;
                 }
             }
-            if (!File.Exists(game.Executable))
+            // On Linux (CI's Linux runner) the clients are containers too, running the Linux client build.
+            if (!OperatingSystem.IsWindows() ? !File.Exists(Path.Combine(game.LinuxClientBuildFolder, game.ServerExecutableName)) : !File.Exists(game.Executable))
             {
                 AnsiConsole.MarkupLine("[red]" + Markup.Escape("No build at " + game.Executable + " (use --build development).") + "[/]");
                 return 1;
@@ -88,7 +89,7 @@ internal sealed class CheckCommand : Command<CheckCommand.Settings>
             string session;
             try
             {
-                session = await launcher.StartAsync(game, new LaunchPlan { Clients = settings.Clients, Headless = true, Bots = true }, null, cancellationToken);
+                session = await launcher.StartAsync(game, new LaunchPlan { Clients = settings.Clients, Headless = true, Bots = true, ContainerClients = !OperatingSystem.IsWindows() }, null, cancellationToken);
             }
             catch (LaunchRefusedException refused)
             {

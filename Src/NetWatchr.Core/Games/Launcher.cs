@@ -110,6 +110,9 @@ public sealed class Launcher(IProcessHost host, IWindowArranger windows, Session
         string server = Path.Combine(game.ServerBuildFolder, game.ServerExecutableName);
         if (!host.FileExists(server))
             throw new LaunchRefusedException("There's no Linux server build (" + server + "): build first.");
+        string linuxClient = Path.Combine(game.LinuxClientBuildFolder, game.ServerExecutableName);
+        if (plan.ContainerClients && !host.FileExists(linuxClient))
+            throw new LaunchRefusedException("There's no Linux client build (" + linuxClient + "): build first.");
         string session = LaunchRules.SessionFolder(game, time.GetUtcNow());
         host.WriteText(LaunchRules.SimulatorProfilePath(game), LaunchRules.SimulatorProfile);
         int port = host.FreeUdpPort();
@@ -117,7 +120,9 @@ public sealed class Launcher(IProcessHost host, IWindowArranger windows, Session
 
         host.EnsureFolder(session);
         host.EnsureFolder(registrationsFolder);
-        Start(game, LaunchRules.Server(game, port, host.FreeTcpPort(), session, registrationsFolder), null);
+        // Containerized clients share the server container's network: their telemetry ports are published from it.
+        List<int> clientTelemetry = plan.ContainerClients ? Enumerable.Range(0, plan.Clients).Select(_ => host.FreeTcpPort()).ToList() : [];
+        Start(game, LaunchRules.Server(game, port, host.FreeTcpPort(), session, registrationsFolder, clientTelemetry), null);
         await Task.Delay(ServerHeadStart, time, cancellationToken).ConfigureAwait(true);
 
         IReadOnlyList<WindowRect> tiles = tileArea is { } area && !plan.Headless
@@ -128,7 +133,9 @@ public sealed class Launcher(IProcessHost host, IWindowArranger windows, Session
         {
             WindowRect? tile = tiles.Count >= n ? tiles[n - 1] : null;
             WindowRect? client = tile is null ? null : windows.ClientArea(tile);
-            LaunchedProcess started = Start(game, LaunchRules.Client(game, n, port, plan, session, client), tile);
+            LaunchedProcess started = Start(game, plan.ContainerClients
+                ? LaunchRules.ContainerClient(game, n, port, clientTelemetry[n - 1], plan, session, registrationsFolder)
+                : LaunchRules.Client(game, n, port, plan, session, client), tile);
             if (tile is not null)
                 placing.Add(windows.PlaceAsync(started.ProcessId, tile, cancellationToken));
         }

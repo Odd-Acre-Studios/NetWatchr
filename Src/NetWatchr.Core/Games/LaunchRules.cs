@@ -21,6 +21,12 @@ public sealed record LaunchPlan
 
     public int LossPercent { get; init; }
 
+    /// <summary>
+    /// Clients in containers too, running the Linux client build (a check on Linux, CI's Linux runner): headless, on the
+    /// server container's network, so they reach it at 127.0.0.1 as a Windows client does.
+    /// </summary>
+    public bool ContainerClients { get; init; }
+
     /// <summary>The plan with every number in range.</summary>
     public LaunchPlan Valid() => this with
     {
@@ -78,14 +84,22 @@ public static class LaunchRules
     /// registration land where they would for a Windows process. The game's UDP port and a fixed telemetry port are
     /// published; it registers under the container's name, which NetWatchr matches to this process.
     /// </summary>
-    public static ProcessSpec Server(GameProject game, int port, int telemetryPort, string sessionFolder, string sessionsFolder)
+    /// <remarks>
+    /// <paramref name="clientTelemetryPorts"/>: containerized clients' telemetry ports, published from here too, since
+    /// they share this container's network.
+    /// </remarks>
+    public static ProcessSpec Server(GameProject game, int port, int telemetryPort, string sessionFolder, string sessionsFolder,
+        IReadOnlyList<int>? clientTelemetryPorts = null)
     {
         string log = Path.Combine(sessionFolder, "server.log");
         string container = ServerContainer(game, port);
+        var published = new List<string>();
+        foreach (int clientPort in clientTelemetryPorts ?? [])
+            published.AddRange(["-p", Text(clientPort) + ":" + Text(clientPort) + "/tcp"]);
         return new ProcessSpec("server", "docker", game.Folder,
             [
                 "run", "--rm", "--name", container,
-                "-p", Text(port) + ":" + Text(port) + "/udp", "-p", Text(telemetryPort) + ":" + Text(telemetryPort) + "/tcp",
+                "-p", Text(port) + ":" + Text(port) + "/udp", "-p", Text(telemetryPort) + ":" + Text(telemetryPort) + "/tcp", .. published,
                 "--mount", "type=bind,source=" + game.ServerBuildFolder + ",target=/server,readonly",
                 "--mount", "type=bind,source=" + sessionFolder + ",target=/session",
                 "--mount", "type=bind,source=" + sessionsFolder + ",target=/registrations",
@@ -95,6 +109,39 @@ public static class LaunchRules
                 "-telemetryContainer", container, "-telemetryPort", Text(telemetryPort),
             ],
             log, Windowed: false) { Container = container };
+    }
+
+    /// <summary>
+    /// A client in a container (a check on Linux): the game's Linux client build, headless, on the server container's
+    /// network (so 127.0.0.1 is the server, as on Windows), its telemetry on a fixed port the server container publishes,
+    /// registering under its own container's name.
+    /// </summary>
+    public static ProcessSpec ContainerClient(GameProject game, int number, int port, int telemetryPort, LaunchPlan plan, string sessionFolder,
+        string sessionsFolder)
+    {
+        string label = "client" + Text(number);
+        string log = Path.Combine(sessionFolder, label + ".log");
+        string container = ServerContainer(game, port).Replace("-server-", "-" + label + "-", StringComparison.Ordinal);
+        var arguments = new List<string>
+        {
+            "run", "--rm", "--name", container, "--network", "container:" + ServerContainer(game, port),
+            "--mount", "type=bind,source=" + game.LinuxClientBuildFolder + ",target=/client,readonly",
+            "--mount", "type=bind,source=" + sessionFolder + ",target=/session",
+            "--mount", "type=bind,source=" + sessionsFolder + ",target=/registrations",
+            "--mount", "type=bind,source=" + SimulatorProfilePath(game) + ",target=/netsim.json,readonly",
+            ServerImage,
+            "/client/" + game.ServerExecutableName, "-client", "127.0.0.1:" + Text(port), "-logFile", "/session/" + label + ".log", "-label", label,
+            "-batchmode", "-nographics",
+        };
+        if (plan.Bots)
+            arguments.Add("-bot");
+        if (plan.LatencyMs > 0)
+            arguments.AddRange(["-latency", Text(plan.LatencyMs)]);
+        if (plan.LossPercent > 0)
+            arguments.AddRange(["-loss", Text(plan.LossPercent)]);
+        arguments.AddRange(["--loadNetworkSimulatorJsonFile", "/netsim.json", "-telemetryLogs", "/session/" + label, "-telemetrySessions", "/registrations",
+            "-telemetryContainer", container, "-telemetryPort", Text(telemetryPort)]);
+        return new ProcessSpec(label, "docker", game.Folder, arguments, log, Windowed: false) { Container = container };
     }
 
     public static ProcessSpec Client(GameProject game, int number, int port, LaunchPlan plan, string sessionFolder, WindowRect? window)
