@@ -211,7 +211,11 @@ public static class NetworkCheck
                         + match.Field("fingerprint"));
             }
             GameEvent last = sent.Last();
-            if (serverEnd - last.Seconds >= 1 && !taken.Any(e => e.Field("version") == last.Field("version")))
+            // A snapshot that went out as the player left can't be taken: the answer to their last request, sent the same
+            // moment the server saw them go (Linux runner, 2026-12-15: client1 quit, its unequip's snapshot crossed it).
+            bool leaving = (server?.Events ?? []).Any(e => e.Name == "net.playerLeft" && e.Field("owner") == owner
+                && e.Seconds >= last.Seconds && e.Seconds - last.Seconds < 1);
+            if (serverEnd - last.Seconds >= 1 && !leaving && !taken.Any(e => e.Field("version") == last.Field("version")))
                 failures.Add("own belongings: the server sent player " + owner + " snapshot " + last.Field("version") + ", and " + label + " never took it");
         }
 

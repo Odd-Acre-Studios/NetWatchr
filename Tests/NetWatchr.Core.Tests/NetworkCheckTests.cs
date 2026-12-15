@@ -147,6 +147,13 @@ public sealed class NetworkCheckTests
         GameEvent[] late = [sent[0], Event("belongings.sent", 8.5, ("player", "1"), ("version", "2"), ("fingerprint", "bb")), sent[2]];
         NetworkCheck.Failures(Clean() with { Processes = [Server(late), behind, Client("client2", "2")] })
             .Should().BeEmpty("a snapshot sent in the session's last second may still be on its way");
+
+        GameEvent[] left = [sent[0], sent[1], Event("net.playerLeft", 5.1, ("owner", "1")), sent[2]];
+        NetworkCheck.Failures(Clean() with { Processes = [Server(left), behind, Client("client2", "2")] })
+            .Should().BeEmpty("a snapshot sent as its player left (the answer to their last request) can't be taken");
+        GameEvent[] leftLater = [sent[0], sent[1], Event("net.playerLeft", 7, ("owner", "1")), sent[2]];
+        NetworkCheck.Failures(Clean() with { Processes = [Server(leftLater), behind, Client("client2", "2")] })
+            .Should().Equal(["own belongings: the server sent player 1 snapshot 2, and client1 never took it"], "two seconds was time to take it");
     }
 
     [Fact]

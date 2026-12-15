@@ -41,6 +41,10 @@ After M5, NetWatchr grows with the prototypes that use it:
   (`Build/LinuxClient`) in `ubuntu:24.04`, headless, on the server container's network (so 127.0.0.1 is the server, as
   on Windows), each client's telemetry port published from the server container. Proved in the WSL runner, as a job
   would run it: OK, 1425 events, 23 actions confirmed.
+- **0.11.1 (2026-12-15):** rule 9 (own belongings) excuses a last snapshot sent as its player left: the answer to the
+  player's last request, sent the moment the server saw them go, can't be taken (the Linux runner's first CI-style run:
+  client1 quit as its unequip's snapshot went out, both at 31.4 s on the server). An earlier snapshot, or one the player
+  had a second to take, still fails. Re-checked on that session: OK; three fresh checks on the Linux runner: OK.
 
 ## Tests to convert
 
