@@ -45,6 +45,15 @@ After M5, NetWatchr grows with the prototypes that use it:
   player's last request, sent the moment the server saw them go, can't be taken (the Linux runner's first CI-style run:
   client1 quit as its unequip's snapshot went out, both at 31.4 s on the server). An earlier snapshot, or one the player
   had a second to take, still fails. Re-checked on that session: OK; three fresh checks on the Linux runner: OK.
+- **0.11.2 (2026-12-15):** sessions stopped being found (Matt: a new game's launch never showed in Sessions, and its
+  server container was left running). The app's log had no "Sessions" line after 14:10; a dump of the running app
+  showed the monitor's next scan due at 14:21:29 UTC and the UI thread's list of running timers empty: the
+  `DispatcherTimer` that pumps the monitor had stopped firing, with no exception logged and nothing in Windows' system
+  log. Why it stopped is still unknown. The pump now posts to the UI thread from a thread-pool timer (`UiPump`): it
+  can't be dropped from the dispatcher's list, a pump that throws doesn't stop the next, and a gap over 5 s is logged
+  ("the pump didn't run for N s") so a repeat shows. A crash's log line now holds the whole exception with its inner
+  ones (a background task's "Access is denied" at 16:25 had no stack). The games list can be put in order by dragging
+  (Matt), kept between runs.
 
 ## Tests to convert
 

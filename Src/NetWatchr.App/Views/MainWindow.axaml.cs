@@ -1,6 +1,9 @@
 using System.Collections.Specialized;
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Input;
+using Avalonia.Interactivity;
+using Avalonia.VisualTree;
 using Avalonia.Platform.Storage;
 using Avalonia.Threading;
 using NetWatchr.App.Services;
@@ -31,7 +34,57 @@ public sealed partial class MainWindow : Window
         PositionChanged += (_, _) => Moved();
         SizeChanged += (_, _) => Moved();
         Closing += (_, _) => SavePlacement();
+        GameList.AddHandler(PointerPressedEvent, GamePressed, RoutingStrategies.Tunnel);
+        GameList.AddHandler(PointerMovedEvent, GameDragged, RoutingStrategies.Tunnel);
+        GameList.AddHandler(PointerReleasedEvent, GameReleased, RoutingStrategies.Tunnel);
     }
+
+    /// <summary>How far the pointer moves with the button down before a press becomes a drag (a click stays a click).</summary>
+    public const double DragAfter = 4;
+
+    private GameRowViewModel? _pressedGame;
+    private Point _pressedAt;
+    private bool _draggingGame;
+
+    private void GamePressed(object? sender, PointerPressedEventArgs e)
+    {
+        _pressedGame = e.GetCurrentPoint(GameList).Properties.IsLeftButtonPressed ? GameUnder(e.Source) : null;
+        _pressedAt = e.GetPosition(GameList);
+        _draggingGame = false;
+    }
+
+    // Dragging a game over another moves it there, live, so the list shows where it'll land.
+    private void GameDragged(object? sender, PointerEventArgs e)
+    {
+        if (_pressedGame is not { } dragged || DataContext is not MainWindowViewModel { Games: { } games })
+            return;
+        Point at = e.GetPosition(GameList);
+        if (!_draggingGame)
+        {
+            if (Math.Abs(at.X - _pressedAt.X) < DragAfter && Math.Abs(at.Y - _pressedAt.Y) < DragAfter)
+                return;
+            _draggingGame = true;
+            e.Pointer.Capture(GameList);
+        }
+        if (GameUnder(GameList.InputHitTest(at) as Visual) is { } over && over != dragged)
+            games.MoveGame(dragged, games.Games.IndexOf(over));
+    }
+
+    private void GameReleased(object? sender, PointerReleasedEventArgs e)
+    {
+        if (_draggingGame && _pressedGame is { } dragged && DataContext is MainWindowViewModel { Games: { } games })
+        {
+            e.Pointer.Capture(null);
+            games.FinishMove(dragged);
+        }
+        _pressedGame = null;
+        _draggingGame = false;
+    }
+
+    private static GameRowViewModel? GameUnder(object? source) =>
+        source is Visual visual
+            ? visual.GetSelfAndVisualAncestors().OfType<Control>().Select(c => c.DataContext).OfType<GameRowViewModel>().FirstOrDefault()
+            : null;
 
     /// <summary>Where the placement is read and saved; null means it isn't remembered.</summary>
     public AppHost? Host { get; set; }

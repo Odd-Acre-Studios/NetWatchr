@@ -110,6 +110,30 @@ internal sealed class UiHarness : IDisposable
         Settle();
     }
 
+    /// <summary>
+    /// A real drag with the left button, as the mouse does it: pressed at one control's center, moved in steps to
+    /// another's, released there; then settles.
+    /// </summary>
+    public void Drag(Control from, Control to)
+    {
+        Point start = Center(from);
+        Point end = Center(to);
+        Window.MouseMove(start, Avalonia.Input.RawInputModifiers.None);
+        Window.MouseDown(start, Avalonia.Input.MouseButton.Left, Avalonia.Input.RawInputModifiers.None);
+        for (int step = 1; step <= 10; step++)
+        {
+            Point at = start + (end - start) * (step / 10.0);
+            Window.MouseMove(at, Avalonia.Input.RawInputModifiers.LeftMouseButton);
+            Dispatcher.UIThread.RunJobs();
+        }
+        Window.MouseUp(end, Avalonia.Input.MouseButton.Left, Avalonia.Input.RawInputModifiers.None);
+        Settle();
+    }
+
+    private Point Center(Control control) =>
+        control.TranslatePoint(new Point(control.Bounds.Width / 2, control.Bounds.Height / 2), Window)
+        ?? throw new InvalidOperationException("Not in the window");
+
     public T Named<T>(string name) where T : Control =>
         Window.GetVisualDescendants().OfType<T>().FirstOrDefault(c => c.Name == name)
         ?? throw new InvalidOperationException("Not found: " + name);

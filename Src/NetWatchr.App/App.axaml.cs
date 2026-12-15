@@ -34,8 +34,10 @@ public sealed partial class App : Application
             var window = new MainWindow { DataContext = viewModel, Host = host };
             desktop.MainWindow = window;
 
-            // Reads the game processes about ten times a second, on the UI thread (the monitor's one thread).
-            var pump = new DispatcherTimer(TimeSpan.FromMilliseconds(100), DispatcherPriority.Background, (_, _) => viewModel.Tick());
+            // Reads the game processes about ten times a second, on the UI thread (the monitor's one thread), posted
+            // from a thread-pool timer (UiPump says why not a DispatcherTimer).
+            var pump = new UiPump(TimeProvider.System, run => Dispatcher.UIThread.Post(run, DispatcherPriority.Background), viewModel.Tick,
+                host.Log.PumpStalled, TimeSpan.FromMilliseconds(100), TimeSpan.FromSeconds(5));
 
             // A second launch asks this one to show its window.
             var activation = new CancellationTokenSource();
@@ -43,7 +45,7 @@ public sealed partial class App : Application
 
             desktop.Exit += (_, _) =>
             {
-                pump.Stop();
+                pump.Dispose();
                 activation.Cancel();
                 host.Dispose();
             };

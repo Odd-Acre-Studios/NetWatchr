@@ -13,17 +13,48 @@ public sealed class GamesUiTests : IDisposable
 {
     private readonly string _folder = Path.Combine(Path.GetTempPath(), "NetWatchr.Tests", Guid.NewGuid().ToString("N"), "proto-test");
 
-    public GamesUiTests()
+    public GamesUiTests() => MakeGame(_folder, "Proto - Test");
+
+    private static void MakeGame(string folder, string product)
     {
-        Directory.CreateDirectory(Path.Combine(_folder, "ProjectSettings"));
-        Directory.CreateDirectory(Path.Combine(_folder, "Packages"));
-        Directory.CreateDirectory(Path.Combine(_folder, "Build", "Win64"));
-        File.WriteAllText(Path.Combine(_folder, "ProjectSettings", "ProjectVersion.txt"), "m_EditorVersion: 6000.7.0f1\n");
-        File.WriteAllText(Path.Combine(_folder, "ProjectSettings", "ProjectSettings.asset"),
-            "PlayerSettings:\n  companyName: Odd Acre Studios\n  productName: Proto - Test\n  bundleVersion: 0.3.0\n");
-        File.WriteAllText(Path.Combine(_folder, "Packages", "manifest.json"), """{"dependencies":{"com.unity.netcode":"7.2.0"}}""");
-        File.WriteAllText(Path.Combine(_folder, "Build", "Win64", "Proto - Test.exe"), "");
+        Directory.CreateDirectory(Path.Combine(folder, "ProjectSettings"));
+        Directory.CreateDirectory(Path.Combine(folder, "Packages"));
+        Directory.CreateDirectory(Path.Combine(folder, "Build", "Win64"));
+        File.WriteAllText(Path.Combine(folder, "ProjectSettings", "ProjectVersion.txt"), "m_EditorVersion: 6000.7.0f1\n");
+        File.WriteAllText(Path.Combine(folder, "ProjectSettings", "ProjectSettings.asset"),
+            "PlayerSettings:\n  companyName: Odd Acre Studios\n  productName: " + product + "\n  bundleVersion: 0.3.0\n");
+        File.WriteAllText(Path.Combine(folder, "Packages", "manifest.json"), """{"dependencies":{"com.unity.netcode":"7.2.0"}}""");
+        File.WriteAllText(Path.Combine(folder, "Build", "Win64", product + ".exe"), "");
     }
+
+    /// <summary>
+    /// <b>What breaks if this fails:</b> the games list can't be put in Matt's order (2026-12-15: "make the games list on
+    /// the left sortable"), or the order is lost when NetWatchr restarts, or a plain click moves a game.
+    /// </summary>
+    [Fact]
+    public Task DraggingAGameMovesItAndTheOrderIsKept() => TestApp.Run(() =>
+    {
+        string root = Path.GetDirectoryName(_folder)!;
+        string second = Path.Combine(root, "proto-second");
+        string third = Path.Combine(root, "proto-third");
+        MakeGame(second, "Proto - Second");
+        MakeGame(third, "Proto - Third");
+        using UiHarness ui = UiHarness.Start(saved: new MemorySettings { Stored = new Core.Settings.AppSettings { GameFolders = [_folder, second, third] } });
+        ShowGames(ui);
+        GamesViewModel games = ui.ViewModel.Games;
+        ListBox list = ui.Named<ListBox>("GameList");
+        Control Item(int index) => list.ContainerFromIndex(index) ?? throw new InvalidOperationException("No item " + index);
+
+        ui.Click(Item(2));
+        games.Games.Select(g => g.Title).Should().Equal(["Proto - Test", "Proto - Second", "Proto - Third"], "a click selects, it doesn't move");
+
+        ui.Drag(Item(2), Item(0));
+
+        games.Games.Select(g => g.Title).Should().Equal("Proto - Third", "Proto - Test", "Proto - Second");
+        games.SelectedGame!.Title.Should().Be("Proto - Third", "the dragged game stays selected");
+        ui.Settings.Stored.GameFolders.Should().Equal([third, _folder, second], "the order is saved for the next run");
+        ui.LogText.Should().Contain("moved game Proto - Third to place 1");
+    });
 
     private static UiHarness Start(string folder)
     {

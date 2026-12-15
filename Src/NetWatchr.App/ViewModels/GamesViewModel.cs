@@ -183,6 +183,26 @@ public sealed partial class GamesViewModel : ObservableObject
         SelectedGame = existing;
     }
 
+    /// <summary>
+    /// Moves a game to another place in the list while it's being dragged (Matt, 2026-12-15: "make the games list on
+    /// the left sortable", by dragging). It stays selected; <see cref="FinishMove"/> saves the order.
+    /// </summary>
+    public void MoveGame(GameRowViewModel row, int index)
+    {
+        int from = Games.IndexOf(row);
+        if (from < 0 || index < 0 || index >= Games.Count || from == index)
+            return;
+        Games.Move(from, index);
+        SelectedGame = row;
+    }
+
+    /// <summary>A drag ended: the order is saved, and kept between runs.</summary>
+    public void FinishMove(GameRowViewModel row)
+    {
+        _host.Log.UserAction("moved game " + row.Title + " to place " + (Games.IndexOf(row) + 1));
+        SaveFolders();
+    }
+
     private bool CanRemoveGame() => SelectedGame is not null;
 
     [RelayCommand(CanExecute = nameof(CanRemoveGame))]

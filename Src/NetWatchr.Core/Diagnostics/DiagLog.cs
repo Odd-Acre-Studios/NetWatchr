@@ -88,8 +88,14 @@ public sealed class DiagLog(IDiagSink sink, LogRedactor redactor)
     /// An error nothing caught, with its stack (redacted), written before the app closes: the M4 playtest's crash was
     /// only in Windows' event log.
     /// </summary>
-    public void Crashed(string where, Exception error) =>
-        Emit(DiagLevel.Error, "Crash", where + ": " + error.GetType().FullName + ": " + error.Message + Environment.NewLine + error.StackTrace);
+    /// <summary>
+    /// The whole exception, inner ones included with their stacks: an unobserved task's arrives wrapped and rethrown by
+    /// the finalizer, with no stack of its own (2026-12-15's "Access is denied" said nothing about where).
+    /// </summary>
+    public void Crashed(string where, Exception error) => Emit(DiagLevel.Error, "Crash", where + ": " + error);
+
+    public void PumpStalled(TimeSpan gap) =>
+        Emit(DiagLevel.Warn, "Sessions", F($"the pump didn't run for {gap.TotalSeconds:0.0} s (sessions weren't read meanwhile)"));
 
     public void UserAction(string what) => Emit(DiagLevel.Info, "User", what);
 
