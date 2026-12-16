@@ -249,56 +249,60 @@
                             <Button x:Name="BuildReleaseButton" Content="Build (release)" Command="{Binding BuildReleaseCommand}" />
                             <Button Content="Cancel" Command="{Binding CancelCommand}" />
                         </StackPanel>
+                        <!-- One way to start (Matt, 2026-12-16): choose single player or multiplayer, then that choice's options. -->
                         <Border Padding="10" CornerRadius="4" Background="{DynamicResource SystemControlBackgroundChromeMediumLowBrush}">
                             <StackPanel Spacing="8">
-                                <TextBlock Text="Play single player" FontWeight="SemiBold" />
-                                <TextBlock Opacity="0.7" TextWrapping="Wrap" FontSize="12"
-                                           Text="Starts the game in a window (built as Build first says, below); its gameplay lines show in Output, and the session is saved in the game's Logs/playtests when you close it." />
-                                <StackPanel Orientation="Horizontal" Spacing="8">
-                                    <Button x:Name="PlayButton" Content="Play" Command="{Binding PlayCommand}" Classes="accent" />
-                                    <TextBlock Text="Seed (0: a new one)" VerticalAlignment="Center" />
-                                    <NumericUpDown Value="{Binding Seed}" Minimum="0" Maximum="2147483647" Increment="1" FormatString="0" Width="150" />
+                                <StackPanel Orientation="Horizontal" Spacing="16">
+                                    <RadioButton x:Name="SinglePlayerChoice" GroupName="Mode" Content="Single player" IsChecked="{Binding SinglePlayer}" />
+                                    <RadioButton x:Name="MultiplayerChoice" GroupName="Mode" Content="Multiplayer (a server and clients)" IsChecked="{Binding Multiplayer}" />
                                 </StackPanel>
-                            </StackPanel>
-                        </Border>
-                        <Border Padding="10" CornerRadius="4" Background="{DynamicResource SystemControlBackgroundChromeMediumLowBrush}">
-                            <StackPanel Spacing="8">
-                                <TextBlock Text="Launch a server and clients" FontWeight="SemiBold" />
-                                <TextBlock Opacity="0.7" TextWrapping="Wrap" FontSize="12"
-                                           Text="These apply when processes start; Relaunch applies them to a running session. Latency and loss also change live: Sessions, Commands, net.emulate." />
-                                <WrapPanel ItemSpacing="16" LineSpacing="8">
+                                <StackPanel Orientation="Horizontal" Spacing="6">
+                                    <TextBlock Text="Build first" VerticalAlignment="Center" />
+                                    <ComboBox x:Name="BuildFirstChoice" ItemsSource="{Binding BuildChoices}" SelectedItem="{Binding BuildFirst}" Width="150"
+                                              ToolTip.Tip="Kept for each game. With No, a build older than the project is warned about before it starts." />
+                                </StackPanel>
+
+                                <StackPanel Spacing="8" IsVisible="{Binding SinglePlayer}">
+                                    <TextBlock Opacity="0.7" TextWrapping="Wrap" FontSize="12"
+                                               Text="Starts the game in a window; its gameplay lines show in Output, and the session is saved in the game's Logs/playtests when you close it." />
                                     <StackPanel Orientation="Horizontal" Spacing="6">
-                                        <TextBlock Text="Clients" VerticalAlignment="Center" />
-                                        <NumericUpDown x:Name="ClientCount" Value="{Binding Clients}" Minimum="1" Maximum="8" Increment="1" FormatString="0" Width="110" />
+                                        <TextBlock Text="Seed (0: a new one)" VerticalAlignment="Center" />
+                                        <NumericUpDown Value="{Binding Seed}" Minimum="0" Maximum="2147483647" Increment="1" FormatString="0" Width="150" />
                                     </StackPanel>
-                                    <StackPanel Orientation="Horizontal" Spacing="6">
-                                        <TextBlock Text="Latency (ms)" VerticalAlignment="Center" />
-                                        <NumericUpDown Value="{Binding LatencyMs}" Minimum="0" Maximum="1000" Increment="25" FormatString="0" Width="120" />
-                                    </StackPanel>
-                                    <StackPanel Orientation="Horizontal" Spacing="6">
-                                        <TextBlock Text="Loss (%)" VerticalAlignment="Center" />
-                                        <NumericUpDown Value="{Binding LossPercent}" Minimum="0" Maximum="100" Increment="1" FormatString="0" Width="110" />
-                                    </StackPanel>
-                                    <CheckBox Content="Bots (clients play themselves)" IsChecked="{Binding Bots}" />
-                                    <CheckBox Content="Headless clients (no windows)" IsChecked="{Binding Headless}" />
-                                </WrapPanel>
-                                <WrapPanel ItemSpacing="16" LineSpacing="8">
-                                    <StackPanel Orientation="Horizontal" Spacing="6">
-                                        <TextBlock Text="Build first" VerticalAlignment="Center" />
-                                        <ComboBox x:Name="BuildFirstChoice" ItemsSource="{Binding BuildChoices}" SelectedItem="{Binding BuildFirst}" Width="150" />
-                                    </StackPanel>
-                                    <StackPanel Orientation="Horizontal" Spacing="6">
-                                        <TextBlock Text="Tile windows on" VerticalAlignment="Center" />
-                                        <ComboBox x:Name="TileMonitorChoice" ItemsSource="{Binding Monitors}" SelectedIndex="{Binding TileMonitor}" Width="240" />
-                                    </StackPanel>
-                                </WrapPanel>
+                                </StackPanel>
+
+                                <StackPanel Spacing="8" IsVisible="{Binding Multiplayer}">
+                                    <TextBlock Opacity="0.7" TextWrapping="Wrap" FontSize="12"
+                                               Text="These apply when processes start; Relaunch applies them to a running session. Latency and loss also change live: Sessions, Commands, net.emulate." />
+                                    <WrapPanel ItemSpacing="16" LineSpacing="8">
+                                        <StackPanel Orientation="Horizontal" Spacing="6">
+                                            <TextBlock Text="Clients" VerticalAlignment="Center" />
+                                            <NumericUpDown x:Name="ClientCount" Value="{Binding Clients}" Minimum="1" Maximum="8" Increment="1" FormatString="0" Width="110" />
+                                        </StackPanel>
+                                        <StackPanel Orientation="Horizontal" Spacing="6">
+                                            <TextBlock Text="Latency (ms)" VerticalAlignment="Center" />
+                                            <NumericUpDown Value="{Binding LatencyMs}" Minimum="0" Maximum="1000" Increment="25" FormatString="0" Width="120" />
+                                        </StackPanel>
+                                        <StackPanel Orientation="Horizontal" Spacing="6">
+                                            <TextBlock Text="Loss (%)" VerticalAlignment="Center" />
+                                            <NumericUpDown Value="{Binding LossPercent}" Minimum="0" Maximum="100" Increment="1" FormatString="0" Width="110" />
+                                        </StackPanel>
+                                        <CheckBox Content="Bots (clients play themselves)" IsChecked="{Binding Bots}" />
+                                        <CheckBox Content="Headless clients (no windows)" IsChecked="{Binding Headless}" />
+                                        <StackPanel Orientation="Horizontal" Spacing="6">
+                                            <TextBlock Text="Tile windows on" VerticalAlignment="Center" />
+                                            <ComboBox x:Name="TileMonitorChoice" ItemsSource="{Binding Monitors}" SelectedIndex="{Binding TileMonitor}" Width="240" />
+                                        </StackPanel>
+                                    </WrapPanel>
+                                </StackPanel>
+
                                 <StackPanel Orientation="Horizontal" Spacing="8">
-                                    <Button x:Name="LaunchButton" Content="Launch" Command="{Binding LaunchCommand}" Classes="accent" />
-                                    <Button x:Name="RelaunchButton" Content="Relaunch" Command="{Binding RelaunchCommand}"
+                                    <Button x:Name="StartButton" Content="Start" Command="{Binding StartCommand}" Classes="accent" />
+                                    <Button x:Name="RelaunchButton" Content="Relaunch" Command="{Binding RelaunchCommand}" IsVisible="{Binding Multiplayer}"
                                             ToolTip.Tip="Stops everything launched, then launches again with these settings." />
                                     <Button x:Name="StopAllButton" Content="Stop all" Command="{Binding StopAllCommand}"
                                             ToolTip.Tip="Stops everything NetWatchr launched: clients first, each asked to quit cleanly." />
-                                    <Button x:Name="TileButton" Content="Tile windows" Command="{Binding TileCommand}" />
+                                    <Button x:Name="TileButton" Content="Tile windows" Command="{Binding TileCommand}" IsVisible="{Binding Multiplayer}" />
                                 </StackPanel>
                             </StackPanel>
                         </Border>

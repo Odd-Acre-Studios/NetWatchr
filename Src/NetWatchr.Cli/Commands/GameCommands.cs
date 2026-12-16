@@ -90,7 +90,8 @@ internal sealed class RunCommand : Command<RunCommand.Settings>
         public string? Record { get; init; }
 
         public override ValidationResult Validate() =>
-            Seconds is < 5 or > 3600 ? ValidationResult.Error("--seconds must be from 5 to 3600.")
+            // No upper limit: a soak runs for hours (Matt, 2026-12-16: "I don't see a reason for the cap").
+            Seconds < 5 ? ValidationResult.Error("--seconds must be 5 or more.")
             : Build is not (null or "development" or "release") ? ValidationResult.Error("--build is development or release.")
             : ValidationResult.Success();
     }

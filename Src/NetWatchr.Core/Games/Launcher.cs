@@ -13,6 +13,12 @@ public interface IGameProcess : IDisposable
     /// <summary>Its exit code once it has exited; null before, or if it can't be read.</summary>
     int? ExitCode { get; }
 
+    /// <summary>
+    /// The first lines it printed to its console (<see cref="ProcessNote.OutputKept"/> at most): where <c>docker run</c>
+    /// says why a container didn't start, which no Unity log will.
+    /// </summary>
+    IReadOnlyList<string> FirstOutput => [];
+
     void Kill();
 }
 

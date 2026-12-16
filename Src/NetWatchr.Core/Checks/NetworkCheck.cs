@@ -21,8 +21,11 @@ public sealed record ProbeFinding(string Label, string Role, int Protocol, int C
 /// <param name="Probe">The probe's findings, or null for a saved session (rules 7 and 8's command part are skipped then).</param>
 /// <param name="Stops">How each process stopped (quit, exited, killed), when this check stopped them.</param>
 /// <param name="LeftRegistered">Processes still registered after the session.</param>
+/// <param name="Notes">What's known of each process as the session ended (<see cref="ProcessNote"/>), by label; added to a
+/// client's "never got its own player". Null for a saved session.</param>
 public sealed record CheckInput(int Clients, IReadOnlyList<CheckedProcess> Processes, IReadOnlyList<ProbeFinding>? Probe,
-    IReadOnlyList<(string Label, string Outcome)>? Stops, IReadOnlyList<int> LeftRegistered);
+    IReadOnlyList<(string Label, string Outcome)>? Stops, IReadOnlyList<int> LeftRegistered,
+    IReadOnlyDictionary<string, string>? Notes = null);
 
 /// <summary>
 /// The network check: a server and bot clients, their logs and live telemetry checked against each other. The same
@@ -75,7 +78,8 @@ public static class NetworkCheck
             CheckedProcess? client = Process(label);
             if (client?.Events.FirstOrDefault(e => e.Name == "net.localPlayer") is not { } local)
             {
-                failures.Add("joined: " + label + " never got its own player");
+                failures.Add("joined: " + label + " never got its own player"
+                    + (input.Notes is not null && input.Notes.TryGetValue(label, out string? note) ? " (" + note + ")" : ""));
                 continue;
             }
             owners[label] = local.Field("owner") ?? "";

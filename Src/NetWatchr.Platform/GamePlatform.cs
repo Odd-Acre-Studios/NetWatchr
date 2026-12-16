@@ -1,3 +1,4 @@
+using NetWatchr.Core.Checks;
 using System.Diagnostics;
 using System.Net;
 using System.Net.Sockets;
@@ -141,11 +142,23 @@ public sealed class ProcessHost : IProcessHost
         foreach (string argument in spec.Arguments)
             start.ArgumentList.Add(argument);
         Process process = Process.Start(start) ?? throw new InvalidOperationException("The game didn't start: " + spec.Executable);
-        process.OutputDataReceived += (_, _) => { };
-        process.ErrorDataReceived += (_, _) => { };
+        // Its first lines are kept (a container that never started says why here); the rest is read and dropped.
+        var first = new List<string>();
+        void Keep(string? line)
+        {
+            if (string.IsNullOrWhiteSpace(line))
+                return;
+            lock (first)
+            {
+                if (first.Count < ProcessNote.OutputKept)
+                    first.Add(line);
+            }
+        }
+        process.OutputDataReceived += (_, e) => Keep(e.Data);
+        process.ErrorDataReceived += (_, e) => Keep(e.Data);
         process.BeginOutputReadLine();
         process.BeginErrorReadLine();
-        return new GameProcess(process);
+        return new GameProcess(process, first);
     }
 
     public void WriteText(string path, string text)
@@ -209,9 +222,20 @@ public sealed class ProcessHost : IProcessHost
         }
     }
 
-    private sealed class GameProcess(Process process) : IGameProcess
+    private sealed class GameProcess(Process process, List<string>? first = null) : IGameProcess
     {
         public int Id { get; } = process.Id;
+
+        public IReadOnlyList<string> FirstOutput
+        {
+            get
+            {
+                if (first is null)
+                    return [];
+                lock (first)
+                    return first.ToList();
+            }
+        }
 
         public bool HasExited
         {

@@ -58,6 +58,21 @@ public sealed class NetworkCheckTests
             .Should().Contain("joined: client2 never got its own player");
     }
 
+    /// <summary>
+    /// <b>What breaks if this fails:</b> a client that never joined says nothing of why (proto-character's CI, 2026-12-16:
+    /// client1 left no log at all).
+    /// </summary>
+    [Fact]
+    public void AClientThatNeverJoinedSaysHowItEndedAndWhatItPrinted()
+    {
+        string note = ProcessNote.Describe(true, 125, false, ["docker: Error response from daemon: port is already allocated.", "", "second"]);
+        note.Should().Be("it exited early, exit code 125; it wrote no Unity log; it printed: docker: Error response from daemon: port is already allocated. | second");
+        CheckedProcess lonely = Client("client2", "2") with { Events = [] };
+        NetworkCheck.Failures(Clean() with { Processes = [Server(), Client("client1", "1"), lonely], Notes = new Dictionary<string, string> { ["client2"] = note } })
+            .Should().Contain("joined: client2 never got its own player (" + note + ")");
+        ProcessNote.Describe(false, null, true, []).Should().Be("it was still running; it wrote its Unity log; it printed nothing");
+    }
+
     [Fact]
     public void ANodeElsewhereOrMissingFails()
     {

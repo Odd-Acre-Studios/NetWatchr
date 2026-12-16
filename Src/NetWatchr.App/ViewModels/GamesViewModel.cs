@@ -67,7 +67,18 @@ public sealed partial class GamesViewModel : ObservableObject
         Bots = plan.Bots;
         LatencyMs = plan.LatencyMs;
         LossPercent = plan.LossPercent;
+        Multiplayer = host.Settings.Multiplayer;
+        ShowBuildFirst();
     }
+
+    /// <summary>Why the selected game's build is stale, or null (<see cref="BuildFreshness"/>; tests set their own).</summary>
+    public Func<GameProject, string?> StaleBuild { get; set; } = BuildFreshness.Problem;
+
+    /// <summary>The stale build already warned about (its file and time): starting again uses it anyway.</summary>
+    private string? _staleWarned;
+
+    /// <summary>Set while the selected game's saved choice is shown, so showing it doesn't save it again.</summary>
+    private bool _showingBuildFirst;
 
     public ObservableCollection<GameRowViewModel> Games { get; } = [];
 
@@ -110,12 +121,38 @@ public sealed partial class GamesViewModel : ObservableObject
     private WindowRect? TileArea() => TileMonitor >= 0 ? MonitorArea?.Invoke(TileMonitor) : null;
 
     [ObservableProperty]
-    [NotifyCanExecuteChangedFor(nameof(RemoveGameCommand), nameof(BuildDevelopmentCommand), nameof(BuildReleaseCommand), nameof(LaunchCommand), nameof(RelaunchCommand), nameof(PlayCommand))]
+    [NotifyCanExecuteChangedFor(nameof(RemoveGameCommand), nameof(BuildDevelopmentCommand), nameof(BuildReleaseCommand), nameof(LaunchCommand), nameof(RelaunchCommand), nameof(PlayCommand), nameof(StartCommand))]
     public partial GameRowViewModel? SelectedGame { get; set; }
 
+    partial void OnSelectedGameChanged(GameRowViewModel? value) => ShowBuildFirst();
+
     [ObservableProperty]
-    [NotifyCanExecuteChangedFor(nameof(BuildDevelopmentCommand), nameof(BuildReleaseCommand), nameof(LaunchCommand), nameof(RelaunchCommand), nameof(PlayCommand), nameof(CancelCommand))]
+    [NotifyCanExecuteChangedFor(nameof(BuildDevelopmentCommand), nameof(BuildReleaseCommand), nameof(LaunchCommand), nameof(RelaunchCommand), nameof(PlayCommand), nameof(CancelCommand), nameof(StartCommand))]
     public partial bool Busy { get; private set; }
+
+    /// <summary>
+    /// What Start starts (Matt, 2026-12-16: "Just choose if you want SP or MP and then choose your options based on your
+    /// choice"): a multiplayer session (a server and clients), or single player. Remembered.
+    /// </summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(SinglePlayer))]
+    [NotifyCanExecuteChangedFor(nameof(StartCommand))]
+    public partial bool Multiplayer { get; set; }
+
+    partial void OnMultiplayerChanged(bool value) => _host.UpdateSettings(s => s with { Multiplayer = value });
+
+    /// <summary>The other choice of <see cref="Multiplayer"/>, for the page's two options.</summary>
+    public bool SinglePlayer
+    {
+        get => !Multiplayer;
+        set => Multiplayer = !value;
+    }
+
+    private bool CanStart() => Multiplayer ? CanLaunch() : CanPlay();
+
+    /// <summary>Starts what the page's choice says: <see cref="Launch"/> for multiplayer, <see cref="Play"/> for single player.</summary>
+    [RelayCommand(CanExecute = nameof(CanStart))]
+    private Task Start() => Multiplayer ? Launch() : Play();
 
     [ObservableProperty]
     public partial int Clients { get; set; }
@@ -134,6 +171,49 @@ public sealed partial class GamesViewModel : ObservableObject
 
     [ObservableProperty]
     public partial BuildFirst BuildFirst { get; set; } = BuildFirst.No;
+
+    /// <summary>A game's Build first is its own, and kept between runs.</summary>
+    partial void OnBuildFirstChanged(BuildFirst value)
+    {
+        if (_showingBuildFirst || SelectedGame is not { } row)
+            return;
+        string choice = value.ToString().ToLowerInvariant();
+        _host.UpdateSettings(s => s with
+        {
+            BuildFirst = new Dictionary<string, string>(s.BuildFirst, StringComparer.OrdinalIgnoreCase) { [row.Folder] = choice },
+        });
+    }
+
+    private void ShowBuildFirst()
+    {
+        _showingBuildFirst = true;
+        try
+        {
+            BuildFirst = SelectedGame is { } row && _host.Settings.BuildFirst.TryGetValue(row.Folder, out string? saved)
+                && Enum.TryParse(saved, ignoreCase: true, out BuildFirst choice) ? choice : BuildFirst.No;
+        }
+        finally
+        {
+            _showingBuildFirst = false;
+        }
+    }
+
+    /// <summary>
+    /// False, with a warning, the first time a stale build would be used as it is; true once warned about that same
+    /// build, or when it's current or about to be built.
+    /// </summary>
+    private bool BuildIsFreshOrWarned(GameProject game)
+    {
+        if (BuildFirst != BuildFirst.No || StaleBuild(game) is not { } problem)
+            return true;
+        string build = game.Executable + "@" + File.GetLastWriteTimeUtc(game.Executable).Ticks.ToString(CultureInfo.InvariantCulture);
+        if (_staleWarned == build)
+            return true;
+        _staleWarned = build;
+        _host.Log.UserAction("warned of a stale build: " + problem);
+        Say(problem + " Choose Build first: Development to build it, or Start again to use it as it is.");
+        return false;
+    }
 
     [ObservableProperty]
     public partial string Status { get; private set; } = "";
@@ -159,6 +239,8 @@ public sealed partial class GamesViewModel : ObservableObject
             Say("No build yet: choose Build first, or build it.");
             return;
         }
+        if (!BuildIsFreshOrWarned(game))
+            return;
         Say("Playing " + game.Product + ": its gameplay lines follow; the session is saved when you close the game.");
         PlayResult result = await _host.Play.RunAsync(game, new PlayPlan { Seed = Seed != 0 ? Seed : null }, wait: true,
             new Progress<PlayLine>(line => Say((line.Problem ? "! " : "") + line.Text)), cancel);
@@ -257,6 +339,8 @@ public sealed partial class GamesViewModel : ObservableObject
             Say("No build yet: choose Build first, or build it.");
             return;
         }
+        if (!BuildIsFreshOrWarned(game))
+            return;
         LaunchPlan plan = Plan;
         Say(F($"Starting a server and {plan.Clients} {(plan.Headless ? "headless " : "")}client(s) of {game.Product}..."));
         // Where the processes are watched: show it as they start.

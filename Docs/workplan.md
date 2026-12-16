@@ -66,6 +66,14 @@ After M5, NetWatchr grows with the prototypes that use it:
   not inspect as not ours (a test registers Windows' process 4 and fails without the fix), and a failing pump is
   logged (at most once every 10 s) and never stops the next or the app. A timed-out telemetry connection's aborted
   attempt is now read, so it no longer shows as dozens of "Crash: background task" lines.
+- **0.13.0 (2026-12-16):** one way to start a game (Matt: "Just choose if you want SP or MP and then choose your
+  options based on your choice"): the Games page's single player or multiplayer choice, that choice's options, and one
+  Start; the choice is kept. Build first is kept for each game, and with No a build older than its project (its last
+  commit to Assets, Packages or ProjectSettings, or a file git sees changed since) is warned about once; Start again
+  plays it anyway (Matt played a build from before the feature he was testing, with nothing to say so). `run --seconds`
+  has no upper limit (the overnight soak's 3-hour run was refused at 3600; Matt: "I don't see a reason for the cap").
+  The network check says how a client that never joined ended: still running or its exit code, whether it wrote its
+  Unity log, and the first lines it printed (where `docker run` says why a container didn't start).
 
 ## Tests to convert
 

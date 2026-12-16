@@ -32,12 +32,23 @@ public sealed record AppSettings
     /// <summary>Which monitor client windows are tiled on (its index in Windows' list); null for the primary.</summary>
     public int? TileMonitor { get; init; }
 
+    /// <summary>Whether the Games page starts a multiplayer session (a server and clients) rather than single player.</summary>
+    public bool Multiplayer { get; init; }
+
+    /// <summary>
+    /// Each game's Build first choice (no, development, release), by its folder: kept, so it isn't silently back to
+    /// "no" the next time (Matt played a stale build that way, 2026-12-16).
+    /// </summary>
+    public IReadOnlyDictionary<string, string> BuildFirst { get; init; } = new Dictionary<string, string>();
+
     /// <inheritdoc />
     public bool Equals(AppSettings? other) =>
         other is not null && Window == other.Window && ProcessListWidth.Equals(other.ProcessListWidth)
-        && GameFolders.SequenceEqual(other.GameFolders, StringComparer.OrdinalIgnoreCase) && Launch == other.Launch && TileMonitor == other.TileMonitor;
+        && GameFolders.SequenceEqual(other.GameFolders, StringComparer.OrdinalIgnoreCase) && Launch == other.Launch && TileMonitor == other.TileMonitor
+        && Multiplayer == other.Multiplayer && BuildFirst.Count == other.BuildFirst.Count
+        && BuildFirst.All(pair => other.BuildFirst.TryGetValue(pair.Key, out string? value) && value == pair.Value);
 
-    public override int GetHashCode() => HashCode.Combine(Window, ProcessListWidth, GameFolders.Count, Launch, TileMonitor);
+    public override int GetHashCode() => HashCode.Combine(Window, ProcessListWidth, GameFolders.Count, Launch, TileMonitor, Multiplayer, BuildFirst.Count);
 
     private static readonly JsonSerializerOptions Options = new()
     {
@@ -72,6 +83,9 @@ public sealed record AppSettings
             GameFolders = (read.GameFolders ?? []).Where(f => !string.IsNullOrWhiteSpace(f)).Distinct(StringComparer.OrdinalIgnoreCase).ToList(),
             Launch = (read.Launch ?? new LaunchPlan()).Valid(),
             TileMonitor = read.TileMonitor is >= 0 and < 16 ? read.TileMonitor : null,
+            BuildFirst = (read.BuildFirst ?? new Dictionary<string, string>())
+                .Where(pair => !string.IsNullOrWhiteSpace(pair.Key) && pair.Value is "no" or "development" or "release")
+                .GroupBy(pair => pair.Key, StringComparer.OrdinalIgnoreCase).ToDictionary(group => group.Key, group => group.Last().Value, StringComparer.OrdinalIgnoreCase),
         };
     }
 }

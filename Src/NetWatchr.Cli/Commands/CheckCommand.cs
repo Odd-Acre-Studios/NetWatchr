@@ -105,6 +105,10 @@ internal sealed class CheckCommand : Command<CheckCommand.Settings>
                 answers[label] = await LiveProbe.AskAsync(monitor, pid, TimeProvider.System, cancellationToken);
             await wait;
 
+            // How each process stands before they're stopped: one that already exited, and what it printed.
+            Dictionary<string, string> notes = launcher.Launched.ToDictionary(p => p.Spec.Label, p => ProcessNote.Describe(
+                p.Process.HasExited, p.Process.ExitCode, File.Exists(p.Spec.LogPath), p.Process.FirstOutput));
+
             IReadOnlyList<(string Label, StopOutcome Outcome)> stops = await launcher.StopAllAsync(cancellationToken);
             await Task.Delay(SessionMonitor.UnregisterGrace + TimeSpan.FromSeconds(1), cancellationToken);
             List<ProbeFinding> findings = started.Select(s =>
@@ -117,7 +121,7 @@ internal sealed class CheckCommand : Command<CheckCommand.Settings>
             List<int> left = started.Where(s => directory.IsRegistered(s.Pid)).Select(s => s.Pid).ToList();
 
             var input = new CheckInput(settings.Clients, SessionReader.Read(session), findings,
-                stops.Select(s => (s.Label, s.Outcome.ToString().ToLowerInvariant())).ToList(), left);
+                stops.Select(s => (s.Label, s.Outcome.ToString().ToLowerInvariant())).ToList(), left, notes);
             return Report(input, session);
         }, monitor.Pump, TimeSpan.FromMilliseconds(100));
     }

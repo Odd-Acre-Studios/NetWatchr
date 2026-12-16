@@ -94,7 +94,7 @@ public sealed class GamesUiTests : IDisposable
         using UiHarness ui = Start(empty);
         GameRowViewModel row = ui.ViewModel.Games.Games.Single();
         row.Detail.Should().StartWith("Not usable: not a Unity project");
-        ui.Named<Button>("LaunchButton").IsEffectivelyEnabled.Should().BeFalse("a command that can't run disables its button");
+        ui.Named<Button>("StartButton").IsEffectivelyEnabled.Should().BeFalse("a command that can't run disables its button");
     });
 
     [Fact]
@@ -204,13 +204,86 @@ public sealed class GamesUiTests : IDisposable
         ui.Games.Launched.Values.Last().Spec.Arguments.Should().Contain("-bot");
     });
 
+    /// <summary>
+    /// <b>What breaks if this fails:</b> single player and multiplayer are two ways to start again (Matt, 2026-12-16: "Just
+    /// choose if you want SP or MP and then choose your options based on your choice"), or the choice isn't kept.
+    /// </summary>
+    [Fact]
+    public Task ChoosingMultiplayerShowsItsOptionsAndStartLaunchesAServerAndClients() => TestApp.Run(() =>
+    {
+        using UiHarness ui = Start(_folder);
+        GamesViewModel games = ui.ViewModel.Games;
+        ui.Named<NumericUpDown>("ClientCount").IsEffectivelyVisible.Should().BeFalse("single player is the first choice; it has no clients");
+
+        ui.Click(ui.Named<RadioButton>("MultiplayerChoice"));
+        ui.Named<NumericUpDown>("ClientCount").IsEffectivelyVisible.Should().BeTrue();
+        ui.Named<Button>("RelaunchButton").IsEffectivelyVisible.Should().BeTrue();
+        games.Clients = 2;
+        ui.Click(ui.Named<Button>("StartButton"));
+        ui.Run(TimeSpan.FromSeconds(4));
+
+        ui.Games.Launched.Values.Select(l => l.Spec.Label).Should().Equal("server", "client1", "client2");
+        ui.Settings.Stored.Multiplayer.Should().BeTrue("the choice is kept for the next run");
+        games.StopAllCommand.Execute(null);
+        ui.Run(TimeSpan.FromSeconds(4));
+    });
+
+    /// <summary>
+    /// <b>What breaks if this fails:</b> a build older than the project starts with nothing said (Matt played one,
+    /// 2026-12-16), or the warning can't be passed to play it anyway.
+    /// </summary>
+    [Fact]
+    public Task AStaleBuildIsWarnedAboutOnceThenStartsIfStartedAgain() => TestApp.Run(() =>
+    {
+        using UiHarness ui = Start(_folder);
+        GamesViewModel games = ui.ViewModel.Games;
+        games.StaleBuild = _ => "The build (2026-12-16 02:18 UTC) is older than the last commit (2026-12-16 04:40 UTC).";
+        ui.Click(ui.Named<Button>("StartButton"));
+        ui.Run(TimeSpan.FromSeconds(1));
+
+        ui.Games.Launched.Should().BeEmpty("the first Start only warns");
+        games.Output.Last().Should().EndWith("Choose Build first: Development to build it, or Start again to use it as it is.");
+
+        ui.Click(ui.Named<Button>("StartButton"));
+        ui.Run(TimeSpan.FromSeconds(1));
+        ui.Games.Launched.Should().ContainSingle("started again, it plays the build it warned about");
+        ui.Games.Stop(ui.Games.Launched.Keys.Single(), unregister: true);
+        ui.Run(TimeSpan.FromSeconds(2));
+    });
+
+    /// <summary>
+    /// <b>What breaks if this fails:</b> Build first goes back to No each time NetWatchr starts, and the next Start plays
+    /// an old build (Matt, 2026-12-16).
+    /// </summary>
+    [Fact]
+    public Task BuildFirstIsKeptForEachGame() => TestApp.Run(() =>
+    {
+        string second = Path.Combine(Path.GetDirectoryName(_folder)!, "proto-second");
+        MakeGame(second, "Proto - Second");
+        var saved = new MemorySettings { Stored = new Core.Settings.AppSettings { GameFolders = [_folder, second] } };
+        using (UiHarness ui = UiHarness.Start(saved: saved))
+        {
+            ShowGames(ui);
+            ui.ViewModel.Games.BuildFirst = BuildFirst.Development;
+            ui.ViewModel.Games.SelectedGame = ui.ViewModel.Games.Games[1];
+            ui.Settle();
+            ui.ViewModel.Games.BuildFirst.Should().Be(BuildFirst.No, "the other game has its own choice");
+        }
+        using UiHarness again = UiHarness.Start(saved: saved);
+        ShowGames(again);
+        again.ViewModel.Games.SelectedGame!.Folder.Should().Be(_folder);
+        again.ViewModel.Games.BuildFirst.Should().Be(BuildFirst.Development, "kept between runs");
+        again.Named<ComboBox>("BuildFirstChoice").SelectedItem.Should().Be(BuildFirst.Development);
+    });
+
     [Fact]
     public Task PlayStartsTheGameShowsItsLinesAndSavesTheSessionWhenItCloses() => TestApp.Run(() =>
     {
         using UiHarness ui = Start(_folder);
         GamesViewModel games = ui.ViewModel.Games;
         games.Seed = 482913;
-        ui.Click(ui.Named<Button>("PlayButton"));
+        ui.Click(ui.Named<RadioButton>("SinglePlayerChoice"));
+        ui.Click(ui.Named<Button>("StartButton"));
         ui.Run(TimeSpan.FromSeconds(1));
 
         (ProcessSpec spec, _) = ui.Games.Launched.Values.Single();
