@@ -69,6 +69,9 @@ public sealed class DiagLog(IDiagSink sink, LogRedactor redactor)
         Emit(succeeded ? DiagLevel.Info : DiagLevel.Warn, "Games",
             F($"{product} build {(succeeded ? "succeeded" : "failed")} after {runs} run(s); {burstCrashes} Burst crash(es)"));
 
+    public void BuildStopped(string product, string kind, TimeSpan grace) =>
+        Emit(DiagLevel.Warn, "Games", F($"{product} ({kind}) built, but Unity didn't exit within {grace.TotalSeconds:0} s; stopped it"));
+
     public void LaunchStarted(string product, int clients, bool headless, int port) =>
         Emit(DiagLevel.Info, "Games", F($"launching {product}: a server and {clients} {(headless ? "headless " : "")}client(s) on port {port}"));
 

@@ -289,11 +289,18 @@ public sealed class GamesUiTests : IDisposable
         (ProcessSpec spec, _) = ui.Games.Launched.Values.Single();
         spec.Arguments.Should().ContainInConsecutiveOrder("-seed", "482913");
         games.Output.Should().Contain(line => line.EndsWith("1.2 session.started seed=7", StringComparison.Ordinal));
-        games.Busy.Should().BeTrue("the session is watched until the game closes");
+        // Up and running: the Sessions page shows it, and the page is free (Matt, 2026-12-16: it stayed with Cancel lit).
+        ui.Named<TabControl>("Tabs").SelectedIndex.Should().Be(0, "a game that's up shows on the Sessions page");
+        games.Busy.Should().BeFalse("starting is done; nothing to cancel");
+        ShowGames(ui);
+        ui.Named<Button>("CancelButton").IsEffectivelyEnabled.Should().BeFalse();
+        games.Watching.Should().BeTrue("its lines are still followed until it closes");
+        ui.Named<Button>("StartButton").IsEffectivelyEnabled.Should().BeFalse("one game at a time");
 
         ui.Games.Stop(ui.Games.Launched.Keys.Single(), unregister: true);
         ui.Run(TimeSpan.FromSeconds(2));
         games.Output.Last().Should().MatchRegex(@"The game closed\. Session saved: \d{4}-\d\d-\d\d_\d\d-\d\d-\d\d\.log$");
+        games.Watching.Should().BeFalse();
         ui.Plays.Saved.Should().StartWith("1.2 session.started seed=7").And.Contain(line => line.StartsWith("# The game closed (exit 0)", StringComparison.Ordinal));
         ui.LogText.Should().Contain("User: play Proto - Test (seed 482913)");
     });

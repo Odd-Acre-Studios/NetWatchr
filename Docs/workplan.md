@@ -74,6 +74,11 @@ After M5, NetWatchr grows with the prototypes that use it:
   has no upper limit (the overnight soak's 3-hour run was refused at 3600; Matt: "I don't see a reason for the cap").
   The network check says how a client that never joined ended: still running or its exit code, whether it wrote its
   Unity log, and the first lines it printed (where `docker run` says why a container didn't start).
+- **0.13.1 (2026-12-16):** an editor that builds and then never exits no longer holds Start: once its log says "Build
+  succeeded" it gets 60 s, then it's stopped, the build stands, and the output and log say so (proto-numbers: the
+  Linux server built in 19 s and Start waited 10 minutes until Matt canceled). Single player's Start shows the Sessions
+  page once the game is up and frees the page (Matt: it stayed with Cancel lit); its lines still follow in Output until
+  it closes, and Start waits for that one to close.
 
 ## Tests to convert
 

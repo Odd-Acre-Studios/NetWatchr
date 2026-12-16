@@ -222,7 +222,7 @@ public sealed partial class GamesViewModel : ObservableObject
     [ObservableProperty]
     public partial int Seed { get; set; }
 
-    private bool CanPlay() => !Busy && SelectedGame?.Game is not null;
+    private bool CanPlay() => !Busy && !Watching && SelectedGame?.Game is not null;
 
     /// <summary>
     /// A single-player playtest (the template's play.ps1, as NetWatchr runs it): built as the page's Build first says,
@@ -242,10 +242,39 @@ public sealed partial class GamesViewModel : ObservableObject
         if (!BuildIsFreshOrWarned(game))
             return;
         Say("Playing " + game.Product + ": its gameplay lines follow; the session is saved when you close the game.");
-        PlayResult result = await _host.Play.RunAsync(game, new PlayPlan { Seed = Seed != 0 ? Seed : null }, wait: true,
-            new Progress<PlayLine>(line => Say((line.Problem ? "! " : "") + line.Text)), cancel);
-        Say("The game closed. Session saved: " + (result.SessionPath ?? "(none)"));
+        // Once the game is up, the page is free and the Sessions page shows it (Matt, 2026-12-16: it stayed here with
+        // Cancel lit); the lines keep coming here until it closes.
+        var up = new TaskCompletionSource();
+        Task<PlayResult> watching = _host.Play.RunAsync(game, new PlayPlan { Seed = Seed != 0 ? Seed : null }, wait: true,
+            new Progress<PlayLine>(line => Say((line.Problem ? "! " : "") + line.Text)), CancellationToken.None, () => up.TrySetResult());
+        await Task.WhenAny(up.Task, watching);
+        Watching = true;
+        Launching?.Invoke();
+        _ = FinishWatching(watching);
     });
+
+    /// <summary>A single-player game started from here is running, its lines still shown here (it doesn't hold the page).</summary>
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(PlayCommand), nameof(StartCommand))]
+    public partial bool Watching { get; private set; }
+
+    private async Task FinishWatching(Task<PlayResult> watching)
+    {
+        try
+        {
+            PlayResult result = await watching;
+            Say("The game closed. Session saved: " + (result.SessionPath ?? "(none)"));
+        }
+        catch (Exception exception) when (exception is IOException or InvalidOperationException or System.ComponentModel.Win32Exception or UnauthorizedAccessException)
+        {
+            Say("Watching the game failed: " + _host.Log.Redactor.Redact(exception.Message));
+            _host.Log.UiError("games", exception);
+        }
+        finally
+        {
+            Watching = false;
+        }
+    }
 
     private LaunchPlan Plan => new LaunchPlan { Clients = Clients, Headless = Headless, Bots = Bots, LatencyMs = LatencyMs, LossPercent = LossPercent }.Valid();
 

@@ -103,6 +103,49 @@ public sealed partial class GameBuilder(IBuildWorkspace workspace, TimeProvider 
     /// <summary>The build script's own last line, <c>Build succeeded: ...</c>, if there is one.</summary>
     public static string? Succeeded(string log) => SucceededLine().Matches(log) is { Count: > 0 } lines ? lines[^1].Value.TrimEnd('\r') : null;
 
+    /// <summary>How often the log is read while the editor runs, for its "Build succeeded" line.</summary>
+    public static readonly TimeSpan LogCheckEvery = TimeSpan.FromSeconds(2);
+
+    /// <summary>
+    /// How long the editor gets to exit once its log says the build succeeded. Past it, it's stopped and the build counts
+    /// (proto-numbers, 2026-12-16: the Linux server built in 19 s, then the editor never exited and Start waited 10 minutes).
+    /// </summary>
+    public static readonly TimeSpan ExitGrace = TimeSpan.FromSeconds(60);
+
+    /// <summary>
+    /// Runs the editor, watching its log: once the build succeeded, it gets <see cref="ExitGrace"/> to exit, then it's
+    /// stopped. Returns its exit code (0 when stopped after a success) and whether it had to be stopped.
+    /// </summary>
+    private async Task<(int ExitCode, bool Stopped)> RunWatchedAsync(string editor, IReadOnlyList<string> arguments, string logPath, CancellationToken cancellationToken)
+    {
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        Task<int> editorRun = workspace.RunEditorAsync(editor, arguments, stop.Token);
+        DateTimeOffset? succeededAt = null;
+        while (!editorRun.IsCompleted)
+        {
+            await Task.WhenAny(editorRun, Task.Delay(LogCheckEvery, time, cancellationToken)).ConfigureAwait(true);
+            cancellationToken.ThrowIfCancellationRequested();
+            if (editorRun.IsCompleted)
+                break;
+            if (succeededAt is null && Succeeded(workspace.ReadText(logPath) ?? "") is not null)
+                succeededAt = time.GetUtcNow();
+            if (succeededAt is { } at && time.GetUtcNow() - at >= ExitGrace)
+            {
+                stop.Cancel();
+                try
+                {
+                    await editorRun.ConfigureAwait(true);
+                }
+                catch (OperationCanceledException)
+                {
+                    // Stopped, as asked.
+                }
+                return (0, true);
+            }
+        }
+        return (await editorRun.ConfigureAwait(true), false);
+    }
+
     public async Task<BuildResult> BuildAsync(GameProject game, BuildKind kind, IProgress<string>? progress, CancellationToken cancellationToken)
     {
         string? editor = workspace.EditorPath(game.UnityVersion);
@@ -126,8 +169,17 @@ public sealed partial class GameBuilder(IBuildWorkspace workspace, TimeProvider 
             run++;
             progress?.Report(F($"Building {game.Product} ({kind.ToString().ToLowerInvariant()}) with Unity {game.UnityVersion}, run {run}..."));
             log.BuildStarted(game.Product, kind.ToString(), run);
-            exitCode = await workspace.RunEditorAsync(editor, Arguments(game, kind, logPath), cancellationToken).ConfigureAwait(true);
+            (exitCode, bool stopped) = await RunWatchedAsync(editor, Arguments(game, kind, logPath), logPath, cancellationToken).ConfigureAwait(true);
             text = workspace.ReadText(logPath) ?? "";
+            if (stopped)
+            {
+                log.BuildStopped(game.Product, kind.ToString(), ExitGrace);
+                progress?.Report(F($"Unity built it but didn't exit within {ExitGrace.TotalSeconds:0} s; stopped it. The build stands."));
+                // Stopped mid-shutdown: put back the project settings a build changes and restores on its way out.
+                byte[]? settingsNow = workspace.ReadBytes(settingsPath);
+                if (settingsBefore is not null && (settingsNow is null || !settingsNow.AsSpan().SequenceEqual(settingsBefore)))
+                    workspace.WriteBytes(settingsPath, settingsBefore);
+            }
             bool crashed = BurstCrashed(text);
             if (crashed)
             {

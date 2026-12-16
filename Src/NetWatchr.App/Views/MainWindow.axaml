@@ -247,7 +247,7 @@
                         <StackPanel Orientation="Horizontal" Spacing="8">
                             <Button x:Name="BuildDevelopmentButton" Content="Build (development)" Command="{Binding BuildDevelopmentCommand}" />
                             <Button x:Name="BuildReleaseButton" Content="Build (release)" Command="{Binding BuildReleaseCommand}" />
-                            <Button Content="Cancel" Command="{Binding CancelCommand}" />
+                            <Button x:Name="CancelButton" Content="Cancel" Command="{Binding CancelCommand}" />
                         </StackPanel>
                         <!-- One way to start (Matt, 2026-12-16): choose single player or multiplayer, then that choice's options. -->
                         <Border Padding="10" CornerRadius="4" Background="{DynamicResource SystemControlBackgroundChromeMediumLowBrush}">

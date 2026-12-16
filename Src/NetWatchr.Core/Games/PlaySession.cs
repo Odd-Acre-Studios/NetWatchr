@@ -53,7 +53,9 @@ public sealed record PlayResult(int ProcessId, string PlayerLog, string? Session
 /// </summary>
 public sealed class PlaySession(IProcessHost host, IPlayRecords records, TimeProvider time)
 {
-    public async Task<PlayResult> RunAsync(GameProject game, PlayPlan plan, bool wait, IProgress<PlayLine>? shown, CancellationToken cancellationToken)
+    /// <param name="processStarted">Called once the game's process has started (the app shows the Sessions page then).</param>
+    public async Task<PlayResult> RunAsync(GameProject game, PlayPlan plan, bool wait, IProgress<PlayLine>? shown, CancellationToken cancellationToken,
+        Action? processStarted = null)
     {
         string playerLog = plan.Headless ? PlayRules.HeadlessLog(game) : records.PlayerLog(game);
         if (game.Networked)
@@ -62,6 +64,7 @@ public sealed class PlaySession(IProcessHost host, IPlayRecords records, TimePro
         var spec = new ProcessSpec("player", PlayRules.Executable(game, plan.Backend), PlayRules.BuildFolder(game, plan.Backend),
             PlayRules.Arguments(game, plan, playerLog), playerLog, Windowed: !plan.Headless);
         using IGameProcess process = host.Start(spec);
+        processStarted?.Invoke();
         if (plan.Headless || !wait)
             return new PlayResult(process.Id, playerLog, null, null);
 

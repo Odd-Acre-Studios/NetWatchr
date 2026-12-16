@@ -52,6 +52,39 @@ public sealed class GameBuilderTests
         _workspace.Editors.Single().Should().Be("6000.7.0f1");
     }
 
+    /// <summary>
+    /// <b>What breaks if this fails:</b> an editor that builds and then never exits holds Start for as long as it hangs
+    /// (proto-numbers, 2026-12-16: ten minutes, until Matt canceled), instead of a minute and a word about it.
+    /// </summary>
+    [Fact]
+    public async Task AnEditorThatBuiltButWontExitIsStoppedAfterTheGraceAndTheBuildStands()
+    {
+        string settings = Path.Combine("G", "ProjectSettings", "ProjectSettings.asset");
+        _workspace.Bytes[settings] = [1, 2, 3];
+        _workspace.Runs.Enqueue((0, "Successfully resolved entitlement details\nBuild succeeded: Build/LinuxServer (196 MB)\n"));
+        _workspace.Hangs = true;
+        _workspace.OnRun = () => _workspace.Bytes[settings] = [9];
+        _workspace.Files.Add(Telemetry);
+        var time = new FakeTimeProvider(new DateTimeOffset(2026, 12, 13, 5, 0, 0, TimeSpan.Zero));
+        var said = new List<string>();
+        var builder = new GameBuilder(_workspace, time, new DiagLog(new ListSink(_log), new LogRedactor()));
+
+        Task<BuildResult> building = builder.BuildAsync(Game, BuildKind.Development, new SyncProgress(said), CancellationToken.None);
+        for (int step = 0; step < 40 && !building.IsCompleted; step++)
+        {
+            time.Advance(GameBuilder.LogCheckEvery);
+            await Task.Yield();
+        }
+
+        building.IsCompleted.Should().BeTrue("past the grace the editor is stopped");
+        BuildResult result = await building;
+        result.Succeeded.Should().BeTrue("it had built");
+        _workspace.Stopped.Should().BeTrue("the editor was stopped, not left running");
+        said.Should().Contain(line => line.Contains("didn't exit within 60 s", StringComparison.Ordinal));
+        _workspace.Bytes[settings].Should().Equal(1, 2, 3);
+        _log.Should().Contain(line => line.Contains("didn't exit within 60 s", StringComparison.Ordinal));
+    }
+
     [Fact]
     public async Task AReleaseBuildWithTelemetryInItFails()
     {
@@ -109,6 +142,12 @@ public sealed class GameBuilderTests
         public void Report(string value) => lines.Add(value);
     }
 
+    /// <summary>Progress said at once, in order (Progress posts it later).</summary>
+    private sealed class SyncProgress(List<string> lines) : IProgress<string>
+    {
+        public void Report(string value) => lines.Add(value);
+    }
+
     private sealed class ListSink(List<string> lines) : IDiagSink
     {
         public void Write(DiagLevel level, string scope, string message) => lines.Add(message);
@@ -133,13 +172,26 @@ public sealed class GameBuilderTests
             return Installed ? "unity.exe" : null;
         }
 
+        /// <summary>The editor builds, then never exits until it's stopped.</summary>
+        public bool Hangs { get; set; }
+
+        public bool Stopped { get; private set; }
+
         public Task<int> RunEditorAsync(string editor, IReadOnlyList<string> arguments, CancellationToken cancellationToken)
         {
             Arguments.Add(arguments);
             OnRun?.Invoke();
             (int exit, string log) = Runs.Dequeue();
             _log = log;
-            return Task.FromResult(exit);
+            if (!Hangs)
+                return Task.FromResult(exit);
+            var hung = new TaskCompletionSource<int>();
+            cancellationToken.Register(() =>
+            {
+                Stopped = true;
+                hung.TrySetCanceled(cancellationToken);
+            });
+            return hung.Task;
         }
 
         public string? ReadText(string path) => _log;
