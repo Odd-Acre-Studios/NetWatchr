@@ -37,13 +37,28 @@ public sealed class SessionDirectoryTests : IDisposable
     [Fact]
     public void ARegistrationWhoseProcessIsProtectedIsSkipped()
     {
-        if (!OperatingSystem.IsWindows())
-            return; // process 4 is Windows' own System process; elsewhere there's nothing to deny
+        if (!OperatingSystem.IsWindows() || CanInspect(4))
+            return; // process 4 is Windows' own System process; elsewhere, or run as an administrator (GitHub's
+                    // runners), it can be inspected and there's nothing to deny
         Register(4);
         var directory = new SessionDirectory(_folder);
         FluentActions.Invoking(() => directory.Scan()).Should().NotThrow();
         directory.Scan().Should().BeEmpty("a protected process isn't a game NetWatchr watches");
         directory.IsAlive(4).Should().BeFalse();
+    }
+
+    private static bool CanInspect(int processId)
+    {
+        try
+        {
+            using var process = System.Diagnostics.Process.GetProcessById(processId);
+            _ = process.HasExited;
+            return true;
+        }
+        catch (System.ComponentModel.Win32Exception)
+        {
+            return false;
+        }
     }
 
     [Fact]
