@@ -67,5 +67,12 @@ public sealed class SessionDirectory(string folder, ContainerRegistry? container
         {
             return false;
         }
+        catch (System.ComponentModel.Win32Exception)
+        {
+            // Not ours to inspect: Windows gave a stale registration's process id (a game killed before it
+            // unregistered) to a protected process. A game NetWatchr watches runs as the user, so it isn't one
+            // (2026-12-16: this threw out of the scan and took the app down).
+            return false;
+        }
     }
 }

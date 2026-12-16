@@ -37,7 +37,8 @@ public sealed partial class App : Application
             // Reads the game processes about ten times a second, on the UI thread (the monitor's one thread), posted
             // from a thread-pool timer (UiPump says why not a DispatcherTimer).
             var pump = new UiPump(TimeProvider.System, run => Dispatcher.UIThread.Post(run, DispatcherPriority.Background), viewModel.Tick,
-                host.Log.PumpStalled, TimeSpan.FromMilliseconds(100), TimeSpan.FromSeconds(5));
+                host.Log.PumpStalled, error => host.Log.Crashed("session pump (the next one runs)", error), TimeSpan.FromMilliseconds(100),
+                TimeSpan.FromSeconds(5));
 
             // A second launch asks this one to show its window.
             var activation = new CancellationTokenSource();

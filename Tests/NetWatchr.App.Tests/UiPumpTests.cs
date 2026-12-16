@@ -12,9 +12,10 @@ public sealed class UiPumpTests
     private readonly FakeTimeProvider _time = new();
     private readonly List<Action> _posted = [];
     private readonly List<TimeSpan> _stalls = [];
+    private readonly List<Exception> _failures = [];
 
     private UiPump Pump(Action pump) =>
-        new(_time, _posted.Add, pump, _stalls.Add, TimeSpan.FromMilliseconds(100), TimeSpan.FromSeconds(5));
+        new(_time, _posted.Add, pump, _stalls.Add, _failures.Add, TimeSpan.FromMilliseconds(100), TimeSpan.FromSeconds(5));
 
     private void RunPosted()
     {
@@ -40,22 +41,28 @@ public sealed class UiPumpTests
         _stalls.Should().BeEmpty();
     }
 
+    /// <summary>
+    /// <b>What breaks if this fails:</b> one failing scan takes NetWatchr down (2026-12-16: "Access is denied" from a
+    /// stale registration), or a scan that keeps failing floods the log ten times a second.
+    /// </summary>
     [Fact]
-    public void APumpThatThrowsDoesntStopTheNextOne()
+    public void APumpThatThrowsIsReportedAndTheNextOneRuns()
     {
         int pumps = 0;
         using UiPump pump = Pump(() =>
         {
             pumps++;
-            if (pumps == 1)
-                throw new InvalidOperationException("one bad read");
+            if (pumps <= 3)
+                throw new InvalidOperationException("bad read " + pumps);
         });
         pump.Start();
-        _time.Advance(TimeSpan.FromMilliseconds(100));
-        FluentActions.Invoking(RunPosted).Should().Throw<InvalidOperationException>();
-        _time.Advance(TimeSpan.FromMilliseconds(100));
-        RunPosted();
-        pumps.Should().Be(2);
+        for (int tick = 0; tick < 4; tick++)
+        {
+            _time.Advance(TimeSpan.FromMilliseconds(100));
+            FluentActions.Invoking(RunPosted).Should().NotThrow("a failing pump mustn't reach the UI thread's crash handler");
+        }
+        pumps.Should().Be(4, "every pump ran");
+        _failures.Should().ContainSingle("three failures within ten seconds are one report").Which.Message.Should().Be("bad read 1");
     }
 
     [Fact]

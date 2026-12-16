@@ -30,6 +30,22 @@ public sealed class SessionDirectoryTests : IDisposable
         File.Exists(Path.Combine(_folder, (int.MaxValue - 7) + ".json")).Should().BeTrue("a game's file is never deleted by NetWatchr");
     }
 
+    /// <summary>
+    /// <b>What breaks if this fails:</b> NetWatchr crashes when Windows gives a stale registration's process id to a
+    /// protected process (2026-12-16: "Access is denied" from the scan took the app down).
+    /// </summary>
+    [Fact]
+    public void ARegistrationWhoseProcessIsProtectedIsSkipped()
+    {
+        if (!OperatingSystem.IsWindows())
+            return; // process 4 is Windows' own System process; elsewhere there's nothing to deny
+        Register(4);
+        var directory = new SessionDirectory(_folder);
+        FluentActions.Invoking(() => directory.Scan()).Should().NotThrow();
+        directory.Scan().Should().BeEmpty("a protected process isn't a game NetWatchr watches");
+        directory.IsAlive(4).Should().BeFalse();
+    }
+
     [Fact]
     public void NoFolderYetMeansNoSessions() => new SessionDirectory(Path.Combine(_folder, "none")).Scan().Should().BeEmpty();
 

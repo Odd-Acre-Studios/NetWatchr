@@ -58,6 +58,14 @@ After M5, NetWatchr grows with the prototypes that use it:
   start (`swing.shown`), every other client saw (`swing.seen`, the same player and count), unless it came before that
   client knew the player (`swings.known`) or in the session's last second. Checked on a real proto-character session
   (two bots, 11 swings, each seen by the other client): OK.
+- **0.12.1 (2026-12-16):** NetWatchr closed itself (Matt: "does NetWatchr keep crashing randomly?"). Its log, now with
+  whole exceptions (0.11.2), said where: "Access is denied" from `Process.HasExited` in `SessionDirectory.IsAlive`, from
+  the session scan. A stale registration (a game killed before it unregistered) held a process id Windows had given
+  to a protected process. 0.11.1's timer had died of the same exception silently (that stall's cause, now known);
+  0.11.2's pump let it reach the UI thread's crash handler, which closed the app. `IsAlive` now counts a process it may
+  not inspect as not ours (a test registers Windows' process 4 and fails without the fix), and a failing pump is
+  logged (at most once every 10 s) and never stops the next or the app. A timed-out telemetry connection's aborted
+  attempt is now read, so it no longer shows as dozens of "Crash: background task" lines.
 
 ## Tests to convert
 

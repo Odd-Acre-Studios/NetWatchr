@@ -17,8 +17,12 @@ public sealed class TcpTelemetryConnector : ITelemetryConnector
         var client = new TcpClient();
         try
         {
-            if (!client.ConnectAsync(IPAddress.Loopback, port).Wait(ConnectTimeout))
+            Task connect = client.ConnectAsync(IPAddress.Loopback, port);
+            if (!connect.Wait(ConnectTimeout))
             {
+                // Closing the client aborts the attempt, which then fails; its failure is read here, so it isn't
+                // reported later as an unobserved task exception (dozens of "Crash: background task" lines in the log).
+                _ = connect.ContinueWith(attempt => attempt.Exception, TaskContinuationOptions.OnlyOnFaulted);
                 client.Dispose();
                 return null;
             }
