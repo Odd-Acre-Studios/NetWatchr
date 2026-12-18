@@ -91,6 +91,9 @@ it's next touched, and take it off this list.
 
 ## Decisions (newest first)
 
+- **0.13.2 (2026-12-18):** a server is flagged "below its tick rate" under 57 fps (5% under its 60 Hz tick), not
+  under 60: a frame rate read over a quarter second wobbles to 59.8 on a server that's keeping up, and proto-netcore's
+  3-hour soak was flagged every 10 seconds for its last 5 minutes while the server held 60 throughout.
 - **2026-12-13:** M5 part 2: `play` is the template's play.ps1 in C# (`PlaySession`, `PlayRules`; `PlayRecords`): build
   (development for a networked game, release otherwise, IL2CPP on request), start in a 1600x900 window, show the
   gameplay lines and errors live, save the session in the game's Logs/playtests/ (header, lines, player and server

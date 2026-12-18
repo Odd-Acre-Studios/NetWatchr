@@ -121,6 +121,15 @@ public sealed class ProcessStateTests
     }
 
     [Fact]
+    public void AServerReadingJustUnderItsTickRateIsNotFlagged()
+    {
+        ProcessState server = Client("server");
+        server.Apply(SampleAt(10, fps: 59.8), Start.AddSeconds(10)).Should().BeEmpty("a quarter second's reading wobbles around 60");
+        server.Apply(SampleAt(11, fps: 57.5), Start.AddSeconds(11)).Should().BeEmpty("within 5% of the tick rate");
+        server.Apply(SampleAt(12, fps: 56), Start.AddSeconds(12)).Single().Text.Should().Be("below its tick rate: 56 fps");
+    }
+
+    [Fact]
     public void ProblemsAndDisconnectsAreFlagged()
     {
         ProcessState process = Client();
