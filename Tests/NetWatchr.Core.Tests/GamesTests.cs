@@ -25,6 +25,29 @@ public sealed class GameProjectReaderTests
         GameProjectReader.Read("f", "m_EditorVersion: 6000.7.0f1", Settings, """{"dependencies":{}}""").Game!.Networked.Should().BeFalse();
 
     [Fact]
+    public void AGamesOwnToolingNamespaceIsReadFromItsAssemblies()
+    {
+        GameProject game = GameProjectReader.Read("f", "m_EditorVersion: 6000.7.0f1", Settings, """{"dependencies":{}}""",
+            ["OddAcre.FireflyRow.Contracts", "OddAcre.FireflyRow.Tooling.Telemetry", "OddAcre.FireflyRow.Tooling.Telemetry.Tests"]).Game!;
+        game.Tooling.Should().Be("OddAcre.FireflyRow.Tooling");
+        game.BuildScript.Should().Be("OddAcre.FireflyRow.Tooling.Editor.BuildScript");
+        game.TelemetryAssembly.Should().Be("OddAcre.FireflyRow.Tooling.Telemetry");
+    }
+
+    [Fact]
+    public void WithoutOneTelemetryAssemblyTheTemplatesNamesAreUsed()
+    {
+        GameProjectReader.ToolingOf([]).Should().Be("OddAcre.Proto");
+        GameProjectReader.ToolingOf(["A.Telemetry", "B.Telemetry"]).Should().Be("OddAcre.Proto");
+        GameProjectReader.ToolingOf(["OddAcre.Proto.Telemetry"]).Should().Be("OddAcre.Proto");
+    }
+
+    [Fact]
+    public void TheBuildRunsTheGamesOwnBuildScript() =>
+        GameBuilder.Arguments(new GameProject("G", "Firefly Row", "Odd Acre Studios", "0.0.1", "6000.7.0f1", true, "OddAcre.FireflyRow.Tooling"),
+            BuildKind.Development, "b.log").Should().Contain("OddAcre.FireflyRow.Tooling.Editor.BuildScript.PerformDevelopmentBuild");
+
+    [Fact]
     public void AFolderThatIsntAUnityProjectSaysSo() =>
         GameProjectReader.Read("f", null, null, null).Problem.Should().StartWith("not a Unity project");
 }

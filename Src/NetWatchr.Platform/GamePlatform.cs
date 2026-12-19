@@ -29,7 +29,23 @@ public static class GameProjectLoader
         if (!Directory.Exists(folder))
             return (null, "the folder doesn't exist");
         return GameProjectReader.Read(Path.GetFullPath(folder), Read("ProjectSettings", "ProjectVersion.txt"),
-            Read("ProjectSettings", "ProjectSettings.asset"), Read("Packages", "manifest.json"));
+            Read("ProjectSettings", "ProjectSettings.asset"), Read("Packages", "manifest.json"), AssemblyNames(folder));
+    }
+
+    /// <summary>The names of the project's assembly definitions, under Assets/ only (never Library/ or Packages/).</summary>
+    private static IEnumerable<string> AssemblyNames(string folder)
+    {
+        string assets = Path.Combine(folder, "Assets");
+        try
+        {
+            return Directory.Exists(assets)
+                ? Directory.EnumerateFiles(assets, "*.asmdef", SearchOption.AllDirectories).Select(Path.GetFileNameWithoutExtension).OfType<string>().ToList()
+                : [];
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            return [];
+        }
     }
 }
 

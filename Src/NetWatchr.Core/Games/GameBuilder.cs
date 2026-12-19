@@ -54,14 +54,13 @@ public interface IBuildWorkspace
 public sealed partial class GameBuilder(IBuildWorkspace workspace, TimeProvider time, DiagLog log)
 {
     public const int Runs = 3;
-    public const string TelemetryAssembly = "OddAcre.Proto.Telemetry";
 
     public static IReadOnlyList<string> Arguments(GameProject game, BuildKind kind, string logPath) =>
     [
         "-projectPath", game.Folder, "-batchmode", "-nographics", "-quit",
         // The editor opens on the build's target, so it doesn't switch to it (and reimport) mid-run.
         .. kind == BuildKind.LinuxServer ? new[] { "-buildTarget", "Linux64", "-standaloneBuildSubtarget", "Server" } : new[] { "-buildTarget", "Win64" },
-        "-executeMethod", "OddAcre.Proto.Editor.BuildScript." + kind switch
+        "-executeMethod", game.BuildScript + "." + kind switch
         {
             BuildKind.Development => "PerformDevelopmentBuild",
             BuildKind.Il2Cpp => "PerformIl2CppBuild",
@@ -206,14 +205,14 @@ public sealed partial class GameBuilder(IBuildWorkspace workspace, TimeProvider 
         else
         {
             bool hasTelemetry = kind == BuildKind.Il2Cpp
-                ? MetadataNames(workspace.ReadBytes(Path.Combine(PlayRules.BuildFolder(game, Backend.Il2Cpp), game.Product + "_Data", "il2cpp_data", "Metadata", "global-metadata.dat")))
+                ? MetadataNames(game.TelemetryAssembly, workspace.ReadBytes(Path.Combine(PlayRules.BuildFolder(game, Backend.Il2Cpp), game.Product + "_Data", "il2cpp_data", "Metadata", "global-metadata.dat")))
                 : workspace.FileExists(Path.Combine(kind == BuildKind.LinuxServer ? game.ServerBuildFolder : game.BuildFolder, game.Product + "_Data", "Managed",
-                    TelemetryAssembly + ".dll"));
+                    game.TelemetryAssembly + ".dll"));
             bool development = kind is BuildKind.Development or BuildKind.LinuxServer;
             result = hasTelemetry != development
                 ? new BuildResult(false, 0, run, logPath, development
-                    ? "The development build is missing NetWatchr's telemetry (" + TelemetryAssembly + ")."
-                    : "The release build contains NetWatchr's telemetry (" + TelemetryAssembly + "); it must not.", crashLogs)
+                    ? "The development build is missing NetWatchr's telemetry (" + game.TelemetryAssembly + ")."
+                    : "The release build contains NetWatchr's telemetry (" + game.TelemetryAssembly + "); it must not.", crashLogs)
                 : new BuildResult(true, 0, run, logPath, Succeeded(text) ?? "Build succeeded.", crashLogs);
         }
         log.BuildFinished(game.Product, result.Succeeded, run, crashLogs.Count);
@@ -222,8 +221,8 @@ public sealed partial class GameBuilder(IBuildWorkspace workspace, TimeProvider 
     }
 
     /// <summary>Whether IL2CPP's metadata names the telemetry assembly (an IL2CPP build has no managed assemblies to look for).</summary>
-    private static bool MetadataNames(byte[]? metadata) =>
-        metadata is not null && System.Text.Encoding.Latin1.GetString(metadata).Contains(TelemetryAssembly, StringComparison.Ordinal);
+    private static bool MetadataNames(string assembly, byte[]? metadata) =>
+        metadata is not null && System.Text.Encoding.Latin1.GetString(metadata).Contains(assembly, StringComparison.Ordinal);
 
     private string KeepCrashLog(GameProject game, string logPath)
     {

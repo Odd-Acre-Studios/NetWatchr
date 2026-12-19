@@ -91,6 +91,9 @@ it's next touched, and take it off this list.
 
 ## Decisions (newest first)
 
+- **0.14.0 (2026-12-19):** a game's tooling namespace is read from its assembly definitions instead of assumed to be
+  the template's `OddAcre.Proto` (Firefly Row names its assemblies `OddAcre.FireflyRow.*`; Matt, 2026-12-19). The build
+  method and the telemetry assembly follow it; a project without exactly one `*.Telemetry` assembly builds as before.
 - **0.13.2 (2026-12-18):** a server is flagged "below its tick rate" under 57 fps (5% under its 60 Hz tick), not
   under 60: a frame rate read over a quarter second wobbles to 59.8 on a server that's keeping up, and proto-netcore's
   3-hour soak was flagged every 10 seconds for its last 5 minutes while the server held 60 throughout.

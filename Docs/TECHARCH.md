@@ -49,6 +49,11 @@ GitHub release `v<version>`.
 only into the editor and development builds (its define constraint; the template's `build.ps1` fails a release build
 that contains it). The composition root starts one `TelemetryHub` per process (server, each client, a host).
 
+A game may name its tooling its own way (Firefly Row: `OddAcre.FireflyRow.Tooling.Telemetry`, its build script in
+`OddAcre.FireflyRow.Tooling.Editor`). NetWatchr reads the tooling namespace from the game's assembly definitions: the
+one named `<tooling>.Telemetry` under `Assets/` (`GameProjectReader.ToolingOf`), else the template's `OddAcre.Proto`.
+Builds run `<tooling>.Editor.BuildScript`, and the telemetry check looks for `<tooling>.Telemetry.dll`.
+
 - **Finding a process:** it writes `%LOCALAPPDATA%\OddAcre\Telemetry\Sessions\<pid>.json` (protocol, pid, port,
   product, version, role, label, start time, its log folder) and deletes it when it stops. NetWatchr watches that
   folder; a file whose process has gone is a session that ended without cleaning up.

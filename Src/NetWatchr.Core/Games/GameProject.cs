@@ -11,8 +11,23 @@ namespace NetWatchr.Core.Games;
 /// <param name="Version">The game's version (<c>bundleVersion</c>).</param>
 /// <param name="UnityVersion">The editor it's built with (<c>ProjectVersion.txt</c>).</param>
 /// <param name="Networked">Whether it uses Unity Netcode: only then is there a server and clients to launch.</param>
-public sealed record GameProject(string Folder, string Product, string Company, string Version, string UnityVersion, bool Networked)
+/// <param name="Tooling">
+/// The namespace of the game's shared tooling assemblies (its build script in <c>.Editor</c>, NetWatchr's telemetry in
+/// <c>.Telemetry</c>), read from its assembly definitions: the template's <c>OddAcre.Proto</c>, or a game's own, such as
+/// <c>OddAcre.FireflyRow.Tooling</c>.
+/// </param>
+public sealed record GameProject(string Folder, string Product, string Company, string Version, string UnityVersion, bool Networked,
+    string Tooling = GameProject.TemplateTooling)
 {
+    /// <summary>The tooling namespace of the template and every prototype made from it.</summary>
+    public const string TemplateTooling = "OddAcre.Proto";
+
+    /// <summary>The class whose static methods make each kind of build (<c>-executeMethod</c>).</summary>
+    public string BuildScript => Tooling + ".Editor.BuildScript";
+
+    /// <summary>The assembly that is NetWatchr's telemetry: in a development build and in no other.</summary>
+    public string TelemetryAssembly => Tooling + ".Telemetry";
+
     /// <summary>Where the Odd Acre build script puts the Windows player (BuildScript.OutputFolder).</summary>
     public string BuildFolder => Path.Combine(Folder, "Build", "Win64");
 
@@ -41,7 +56,9 @@ public sealed record GameProject(string Folder, string Product, string Company, 
 public static partial class GameProjectReader
 {
     /// <summary>The project, or null with why it isn't one.</summary>
-    public static (GameProject? Game, string? Problem) Read(string folder, string? projectVersion, string? projectSettings, string? manifest)
+    /// <param name="assemblies">The names of the project's assembly definitions (<c>Assets/**/*.asmdef</c>), to find its tooling.</param>
+    public static (GameProject? Game, string? Problem) Read(string folder, string? projectVersion, string? projectSettings, string? manifest,
+        IEnumerable<string>? assemblies = null)
     {
         if (projectVersion is null || projectSettings is null)
             return (null, "not a Unity project (no ProjectSettings/ProjectVersion.txt or ProjectSettings.asset)");
@@ -50,7 +67,19 @@ public static partial class GameProjectReader
         if (unity is null || string.IsNullOrWhiteSpace(product))
             return (null, "its project settings have no editor version or product name");
         return (new GameProject(folder, product, Setting(projectSettings, "companyName") ?? "", Setting(projectSettings, "bundleVersion") ?? "?",
-            unity, manifest is not null && UsesNetcode(manifest)), null);
+            unity, manifest is not null && UsesNetcode(manifest), ToolingOf(assemblies ?? [])), null);
+    }
+
+    /// <summary>
+    /// The tooling namespace: the one assembly named <c>&lt;tooling&gt;.Telemetry</c> (the template's layout), else the
+    /// template's own name, so a project that can't be read that way builds as before.
+    /// </summary>
+    public static string ToolingOf(IEnumerable<string> assemblies)
+    {
+        const string suffix = ".Telemetry";
+        List<string> found = assemblies.Where(name => name.EndsWith(suffix, StringComparison.Ordinal))
+            .Select(name => name[..^suffix.Length]).Distinct(StringComparer.Ordinal).ToList();
+        return found.Count == 1 ? found[0] : GameProject.TemplateTooling;
     }
 
     public static string? EditorVersion(string projectVersion) =>
