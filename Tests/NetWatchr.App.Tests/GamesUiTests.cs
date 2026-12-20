@@ -86,6 +86,43 @@ public sealed class GamesUiTests : IDisposable
         ui.Settings.Stored.GameFolders.Should().Equal(_folder);
     });
 
+    /// <summary>
+    /// <b>What breaks if this fails:</b> a game deleted and cloned again elsewhere shows twice, one of them broken, or
+    /// loses its place (Matt, 2026-12-20: "I should be able to blow away the repo, reclone it somewhere else on the
+    /// machine, and NetWatchr shouldn't even notice").
+    /// </summary>
+    [Fact]
+    public Task AGameClonedAgainElsewhereTakesItsOldPlaceWhenItsNewFolderIsAdded() => TestApp.Run(() =>
+    {
+        string root = Path.GetDirectoryName(_folder)!;
+        string other = Path.Combine(root, "proto-other");
+        string gone = Path.Combine(root, "proto-test-old-clone");
+        string moved = Path.Combine(root, "elsewhere", "proto-test");
+        MakeGame(other, "Proto - Other");
+        MakeGame(moved, "Proto - Test");
+        var saved = new MemorySettings
+        {
+            Stored = new Core.Settings.AppSettings
+            {
+                GameFolders = [gone, other],
+                GameNames = new Dictionary<string, string> { [gone] = "Proto - Test", [other] = "Proto - Other" },
+            },
+        };
+        using UiHarness ui = UiHarness.Start(saved: saved);
+        ShowGames(ui);
+        GamesViewModel games = ui.ViewModel.Games;
+        games.Games.Select(g => g.Title).Should().Equal(["Proto - Test", "Proto - Other"], "a game whose folder is gone keeps its name");
+
+        games.PickFolder = () => Task.FromResult<string?>(moved);
+        ui.Click(ui.Named<Button>("AddGameButton"));
+        ui.Settle();
+
+        games.Games.Select(g => g.Folder).Should().Equal([moved, other], "the new clone takes the old one's place, not a second row");
+        games.Games[0].Game.Should().NotBeNull();
+        ui.Settings.Stored.GameFolders.Should().Equal(moved, other);
+        ui.Settings.Stored.GameNames.Should().ContainKey(moved).WhoseValue.Should().Be("Proto - Test");
+    });
+
     [Fact]
     public Task AFolderThatIsntAGameSaysWhyAndCantBeLaunched() => TestApp.Run(() =>
     {

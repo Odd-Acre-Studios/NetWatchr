@@ -27,9 +27,11 @@ public sealed record PlayPlan
 }
 
 /// <summary>
-/// A single-player session, as the Odd Acre template's <c>play.ps1</c> ran it: the player in a 1600x900 window (or full
-/// screen, or headless), its gameplay lines (<c>[play]</c> events) and errors shown as they happen and saved, with its
-/// full player log, in the game's <c>Logs/playtests/&lt;UTC time&gt;.log</c>; the newest 20 kept.
+/// A single-player session: the player in a 1600x900 window (or full screen, or headless), its gameplay lines
+/// (<c>[play]</c> events) and errors shown as they happen and saved in its own folder among the game's playtests
+/// (<see cref="PlaytestsOf"/>): <c>&lt;UTC time&gt;/session.log</c>, with the full player log (<c>player.log</c>), a
+/// networked game's background server (<c>server.log</c>) and whatever the game saves there itself (its screenshots,
+/// told the folder with <c>-session</c>); the newest 20 kept.
 /// </summary>
 public static class PlayRules
 {
@@ -45,9 +47,12 @@ public static class PlayRules
     public static BuildKind BuildFor(GameProject game, Backend backend) =>
         backend == Backend.Il2Cpp ? BuildKind.Il2Cpp : game.Networked ? BuildKind.Development : BuildKind.Release;
 
-    public static IReadOnlyList<string> Arguments(GameProject game, PlayPlan plan, string? headlessLog)
+    /// <param name="sessionFolder">The session's own folder, passed to the game as <c>-session</c> (not for a headless check).</param>
+    public static IReadOnlyList<string> Arguments(GameProject game, PlayPlan plan, string? headlessLog, string? sessionFolder = null)
     {
         var arguments = new List<string>();
+        if (!plan.Headless && sessionFolder is not null)
+            arguments.AddRange(["-session", sessionFolder]);
         if (plan.Headless)
             arguments.AddRange(["-batchmode", "-nographics", "-logFile", headlessLog ?? HeadlessLog(game)]);
         else if (plan.Fullscreen)
@@ -62,8 +67,18 @@ public static class PlayRules
         return arguments;
     }
 
-    /// <summary>A headless check's own log, never the player log a played session writes.</summary>
-    public static string HeadlessLog(GameProject game) => Path.Combine(game.LogsFolder, "player-headless.log");
+    /// <summary>A headless check's own log, never the player log a played session writes: among the game's playtests.</summary>
+    public static string HeadlessLog(GameProject game) => Path.Combine(PlaytestsOf(game), "player-headless.log");
+
+    /// <summary>
+    /// The folder of the game's playtest sessions (<see cref="GameProject.PlaytestsFolder"/>); a project made without a
+    /// loader (a test) uses a "playtests" folder in the system's temporary folder, never the project's own folder.
+    /// </summary>
+    public static string PlaytestsOf(GameProject game) =>
+        game.PlaytestsFolder.Length > 0 ? game.PlaytestsFolder : Path.Combine(Path.GetTempPath(), "NetWatchr", "playtests", game.Product);
+
+    /// <summary>A single-player session's folder, named for its UTC start.</summary>
+    public static string SessionFolder(GameProject game, string stamp) => Path.Combine(PlaytestsOf(game), stamp);
 
     /// <summary>The game's own events, and anything that looks like a problem.</summary>
     public static bool IsShown(string line) =>

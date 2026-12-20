@@ -64,9 +64,9 @@ public static class LaunchRules
         }
         """;
 
-    /// <summary>A session's folder in the game's own Logs/playtests (where Claude reads playtests), named for its UTC start.</summary>
+    /// <summary>A multiplayer session's folder among the game's playtests (where Claude reads them), named for its UTC start.</summary>
     public static string SessionFolder(GameProject game, DateTimeOffset startedUtc) =>
-        Path.Combine(game.LogsFolder, "playtests", startedUtc.UtcDateTime.ToString("yyyy-MM-dd_HH-mm-ss", CultureInfo.InvariantCulture) + "-net");
+        Path.Combine(PlayRules.PlaytestsOf(game), startedUtc.UtcDateTime.ToString("yyyy-MM-dd_HH-mm-ss", CultureInfo.InvariantCulture) + "-net");
 
     public static string SimulatorProfilePath(GameProject game) => Path.Combine(game.LogsFolder, "network-simulator-off.json");
 
@@ -131,7 +131,7 @@ public static class LaunchRules
             "--mount", "type=bind,source=" + SimulatorProfilePath(game) + ",target=/netsim.json,readonly",
             ServerImage,
             "/client/" + game.ServerExecutableName, "-client", "127.0.0.1:" + Text(port), "-logFile", "/session/" + label + ".log", "-label", label,
-            "-batchmode", "-nographics",
+            "-session", "/session", "-batchmode", "-nographics",
         };
         if (plan.Bots)
             arguments.Add("-bot");
@@ -148,7 +148,7 @@ public static class LaunchRules
     {
         string label = "client" + Text(number);
         string log = Path.Combine(sessionFolder, label + ".log");
-        var arguments = new List<string> { "-client", "127.0.0.1:" + Text(port), "-logFile", log, "-label", label };
+        var arguments = new List<string> { "-client", "127.0.0.1:" + Text(port), "-logFile", log, "-label", label, "-session", sessionFolder };
         if (plan.Headless)
             arguments.AddRange(["-batchmode", "-nographics"]);
         else

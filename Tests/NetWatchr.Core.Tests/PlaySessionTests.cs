@@ -9,7 +9,7 @@ namespace NetWatchr.Core.Tests;
 /// </summary>
 public sealed class PlaySessionTests
 {
-    private static readonly GameProject Game = new("G", "Proto - Woodcutting", "Odd Acre Studios", "0.1.4", "6000.7.0f1", Networked: false);
+    private static readonly GameProject Game = new("G", "Proto - Woodcutting", "Odd Acre Studios", "0.1.4", "6000.7.0f1", Networked: false) { PlaytestsFolder = "P" };
     private static readonly GameProject Networked = Game with { Product = "Proto - Netcore", Networked = true };
 
     [Fact]
@@ -18,6 +18,8 @@ public sealed class PlaySessionTests
         PlayRules.Arguments(Game, new PlayPlan { Seed = 482913 }, null)
             .Should().Equal("-screen-fullscreen", "0", "-screen-width", "1600", "-screen-height", "900", "-seed", "482913");
         PlayRules.Arguments(Game, new PlayPlan { Headless = true }, "h.log").Should().Equal("-batchmode", "-nographics", "-logFile", "h.log");
+        PlayRules.Arguments(Game, new PlayPlan { Headless = true }, "h.log", "F").Should().NotContain("-session", "a check isn't a session");
+        PlayRules.Arguments(Game, new PlayPlan(), null, "F").Should().StartWith(["-session", "F"]);
         PlayRules.Arguments(Networked, new PlayPlan { Fullscreen = true }, null).Should().ContainInOrder("-screen-fullscreen", "1", "--loadNetworkSimulatorJsonFile");
         PlayRules.BuildFor(Game, Backend.Mono).Should().Be(BuildKind.Release);
         PlayRules.BuildFor(Networked, Backend.Mono).Should().Be(BuildKind.Development, "its F1 latency needs a development build");
@@ -60,6 +62,8 @@ public sealed class PlaySessionTests
         records.Kept.Should().Be((records.PlayerLog(Game), (string?)null), "no background server wrote a log");
         result.SessionPath.Should().Be("session.log");
         host.Started!.Arguments.Should().Contain("1600");
+        host.Started.Arguments.Should().ContainInConsecutiveOrder(["-session", Path.Combine("P", "2026-12-13_07-00-00")],
+            "the game is told its session's folder, to save its own files there (screenshots)");
     }
 
     [Fact]
@@ -69,7 +73,7 @@ public sealed class PlaySessionTests
         var host = new OneProcess();
         var records = new FakeRecords();
         PlayResult result = await new PlaySession(host, records, time).RunAsync(Game, new PlayPlan { Headless = true }, wait: true, null, CancellationToken.None);
-        result.Should().Be(new PlayResult(77, Path.Combine("G", "Logs", "player-headless.log"), null, null));
+        result.Should().Be(new PlayResult(77, Path.Combine("P", "player-headless.log"), null, null));
         records.Stamp.Should().BeNull("a check isn't a playtest: nothing is saved");
     }
 

@@ -118,7 +118,7 @@ All in Core, behind interfaces Platform implements; the app's Games page and the
   `build.ps1`, in C#, until M5.
 - **Launching** (`Launcher`, `LaunchRules`; `ProcessHost`, `WindowArranger`): a server (headless), two seconds, then
   the clients, with `play-net.ps1`'s arguments (labels, logs and split telemetry logs in the game's
-  `Logs/playtests/<UTC>-net/`, Netcode's simulator on at zero, bots, latency, loss). Client windows are tiled on the
+  session folder `<playtests>/<UTC>-net/`, each client told it with `-session`, Netcode's simulator on at zero, bots, latency, loss). Client windows are tiled on the
   chosen monitor (side by side up to three, then a grid, 16:9 at most) and moved there with Win32 once they appear;
   Unity can't place its own. Stopping asks with `app.quit` through the monitor's telemetry connection and kills only
   a process still running ten seconds later; restarting starts the same command line in the same place.
@@ -159,7 +159,16 @@ changed it and not yet run it.
 `PlaySession` (Core), with `PlayRecords` (Platform) and the CLI's `play` and the app's Play: what the template's
 `play.ps1` did. The player starts in a 1600x900 window (or full screen; `-seed N` replays a session's rolls); Unity's
 `Player.log` (`%USERPROFILE%\AppData\LocalLow\<company>\<product>`) is followed as it grows (a shorter file is a new
-run), and its `[play]` lines and anything that looks like an error are shown and written to the game's
-`Logs/playtests/<UTC>.log` under a header (repository, commit, version, backend); when the game closes, its player log
-(and a networked game's background `server.log`) are copied beside it, and the newest 20 sessions are kept. Headless
-(`--headless`) only starts it, logging to `Logs/player-headless.log`.
+run), and its `[play]` lines and anything that looks like an error are shown and written to the session's own
+folder, `<playtests>/<UTC>/session.log`, under a header (repository, commit, version, backend); the game is told the
+folder with `-session` (it saves its screenshots there); when the game closes, its player log (`player.log`) and a
+networked game's background server's (`server.log`) are copied in, and the newest 20 sessions are kept. Headless
+(`--headless`) only starts it, logging to `<playtests>/player-headless.log`.
+
+**Where sessions live** (0.15.0; Matt, 2026-12-20: "I should be able to blow away the repo, reclone it somewhere else on
+the machine, and NetWatchr shouldn't even notice"): `<playtests>` is NetWatchr's data folder,
+`%APPDATA%\NetWatchr\App\playtests\<product>\` (`AppPaths.Playtests`; `NETWATCHR_PLAYTESTS` puts it elsewhere, as
+CI does), never the game's project folder. The app, its dev copy and the CLI share it. Loading a game moves any sessions
+an older NetWatchr kept in `<project>/Logs/playtests` there, once (`PlaytestMigration`). The settings remember each
+game folder's product name (`GameNames`), so a game whose folder is gone keeps its name, and adding its new clone takes
+its place in the list.

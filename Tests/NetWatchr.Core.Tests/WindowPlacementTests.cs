@@ -140,8 +140,13 @@ public sealed class WindowPlacementTests
     [Fact]
     public void TheSettingsRoundTrip()
     {
-        AppSettings settings = new() { Window = new WindowPlacement(-1700, 100, 1200, 800, true), ProcessListWidth = 420 };
+        AppSettings settings = new()
+        {
+            Window = new WindowPlacement(-1700, 100, 1200, 800, true), ProcessListWidth = 420, GameFolders = ["E:/code/Game"],
+            GameNames = new Dictionary<string, string> { ["E:/code/Game"] = "A Game" },
+        };
         AppSettings.FromJson(settings.ToJson()).Should().Be(settings);
+        settings.Should().NotBe(settings with { GameNames = new Dictionary<string, string>() }, "a game's remembered name is part of the settings");
     }
 
     [Theory]

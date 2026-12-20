@@ -48,8 +48,15 @@ public sealed record GameProject(string Folder, string Product, string Company, 
     /// </summary>
     public string LinuxClientBuildFolder => Path.Combine(Folder, "Build", "LinuxClient");
 
-    /// <summary>The project's own Logs/ (ignored by git), where its scripts keep build logs and playtests too.</summary>
+    /// <summary>The project's own Logs/ (ignored by git), where its scripts keep build logs.</summary>
     public string LogsFolder => Path.Combine(Folder, "Logs");
+
+    /// <summary>
+    /// Where this game's playtest sessions go: NetWatchr's own data folder, under the game's product name, never the
+    /// project's folder (Matt, 2026-12-20: "I should be able to blow away the repo, reclone it somewhere else on the
+    /// machine, and NetWatchr shouldn't even notice"). Set when the project is loaded (<c>GameProjectLoader</c>).
+    /// </summary>
+    public string PlaytestsFolder { get; init; } = "";
 }
 
 /// <summary>Reads a Unity project's files (their text; Platform does the reading from disk).</summary>

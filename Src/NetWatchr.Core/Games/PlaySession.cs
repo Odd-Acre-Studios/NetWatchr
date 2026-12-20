@@ -34,7 +34,7 @@ public interface IPlayRecords
 
     ILogFollower Follow(string path);
 
-    /// <summary>Deletes the oldest sessions past the limit, then starts this one.</summary>
+    /// <summary>Deletes the oldest sessions past the limit, then starts this one in its own folder (<see cref="PlayRules.SessionFolder"/>).</summary>
     IPlayRecord Begin(GameProject game, string stamp, string header);
 
     /// <summary>The repository's name, its commit, and whether it has uncommitted changes.</summary>
@@ -61,15 +61,18 @@ public sealed class PlaySession(IProcessHost host, IPlayRecords records, TimePro
         if (game.Networked)
             host.WriteText(LaunchRules.SimulatorProfilePath(game), LaunchRules.SimulatorProfile);
         DateTimeOffset started = time.GetUtcNow();
+        string stamp = PlayRules.Stamp(started);
+        // A watched session's folder goes to the game (-session) so it can save its own files there (screenshots).
+        string? sessionFolder = plan.Headless || !wait ? null : PlayRules.SessionFolder(game, stamp);
         var spec = new ProcessSpec("player", PlayRules.Executable(game, plan.Backend), PlayRules.BuildFolder(game, plan.Backend),
-            PlayRules.Arguments(game, plan, playerLog), playerLog, Windowed: !plan.Headless);
+            PlayRules.Arguments(game, plan, playerLog, sessionFolder), playerLog, Windowed: !plan.Headless);
         using IGameProcess process = host.Start(spec);
         processStarted?.Invoke();
         if (plan.Headless || !wait)
             return new PlayResult(process.Id, playerLog, null, null);
 
         (string name, string commit, bool dirty) = records.Repository(game);
-        using IPlayRecord record = records.Begin(game, PlayRules.Stamp(started), PlayRules.Header(game, started, name, commit, dirty, plan.Backend));
+        using IPlayRecord record = records.Begin(game, stamp, PlayRules.Header(game, started, name, commit, dirty, plan.Backend));
         ILogFollower log = records.Follow(playerLog);
         // Unity replaces the old log when the game starts: wait for the new one before reading.
         while (!process.HasExited && !(log.LastWriteUtc is { } written && written >= started.AddSeconds(-1)))

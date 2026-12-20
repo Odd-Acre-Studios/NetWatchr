@@ -54,7 +54,7 @@ public sealed class GameProjectReaderTests
 
 public sealed class GameBuilderTests
 {
-    private static readonly GameProject Game = new("G", "Proto - Netcore", "Odd Acre Studios", "0.1.0", "6000.7.0f1", true);
+    private static readonly GameProject Game = new("G", "Proto - Netcore", "Odd Acre Studios", "0.1.0", "6000.7.0f1", true) { PlaytestsFolder = "P" };
     private readonly FakeWorkspace _workspace = new();
     private readonly List<string> _log = [];
 
@@ -240,7 +240,7 @@ public sealed class GameBuilderTests
 
 public sealed class LaunchRulesTests
 {
-    private static readonly GameProject Game = new("G", "Proto - Netcore", "Odd Acre Studios", "0.1.0", "6000.7.0f1", true);
+    private static readonly GameProject Game = new("G", "Proto - Netcore", "Odd Acre Studios", "0.1.0", "6000.7.0f1", true) { PlaytestsFolder = "P" };
 
     /// <summary>The server is the Linux build in a container (Matt, 2026-12-14), logging into the session through its mount.</summary>
     [Fact]
@@ -280,7 +280,7 @@ public sealed class LaunchRulesTests
     public void AClientGetsItsWindowBotLatencyEmulationAndLogs()
     {
         ProcessSpec client = LaunchRules.Client(Game, 2, 7990, new LaunchPlan { Bots = true, LatencyMs = 150 }, "S", new WindowRect(0, 0, 1264, 711));
-        client.Arguments.Should().Equal("-client", "127.0.0.1:7990", "-logFile", Path.Combine("S", "client2.log"), "-label", "client2",
+        client.Arguments.Should().Equal("-client", "127.0.0.1:7990", "-logFile", Path.Combine("S", "client2.log"), "-label", "client2", "-session", "S",
             "-screen-fullscreen", "0", "-screen-width", "1264", "-screen-height", "711", "-bot", "-latency", "150",
             "--loadNetworkSimulatorJsonFile", Path.Combine("G", "Logs", "network-simulator-off.json"), "-telemetryLogs", Path.Combine("S", "client2"));
         client.Windowed.Should().BeTrue();
@@ -304,7 +304,7 @@ public sealed class LaunchRulesTests
 
 public sealed class LauncherTests
 {
-    private static readonly GameProject Game = new("G", "Proto - Netcore", "Odd Acre Studios", "0.1.0", "6000.7.0f1", true);
+    private static readonly GameProject Game = new("G", "Proto - Netcore", "Odd Acre Studios", "0.1.0", "6000.7.0f1", true) { PlaytestsFolder = "P" };
     private readonly FakeTimeProvider _time = new(new DateTimeOffset(2026, 12, 13, 5, 0, 0, TimeSpan.Zero));
     private readonly FakeHost _host = new();
     private readonly FakeArranger _windows = new();
@@ -337,7 +337,7 @@ public sealed class LauncherTests
         (Launcher launcher, SessionMonitor monitor) = Create();
         string session = Drive(monitor, () => launcher.StartAsync(Game, new LaunchPlan { Clients = 2 }, new WindowRect(0, 0, 2560, 1400), CancellationToken.None));
 
-        session.Should().StartWith(Path.Combine("G", "Logs", "playtests", "2026-12-13_05-00-00"));
+        session.Should().Be(Path.Combine("P", "2026-12-13_05-00-00-net"), "among the game's playtests, never in its project folder");
         _host.Started.Select(s => s.Label).Should().Equal("server", "client1", "client2");
         _host.Written.Should().ContainKey(Path.Combine("G", "Logs", "network-simulator-off.json"));
         _windows.Placed.Should().Equal((101, new WindowRect(0, 340, 1280, 720)), (102, new WindowRect(1280, 340, 1280, 720)));

@@ -26,6 +26,12 @@ public sealed record AppSettings
     /// <summary>The game folders Matt added, in his order.</summary>
     public IReadOnlyList<string> GameFolders { get; init; } = [];
 
+    /// <summary>
+    /// Each game folder's product name when last read, so a game whose folder has gone (deleted, cloned again
+    /// elsewhere) still has its name, and adding its new folder can take its place (Matt, 2026-12-20).
+    /// </summary>
+    public IReadOnlyDictionary<string, string> GameNames { get; init; } = new Dictionary<string, string>();
+
     /// <summary>How games were last launched (clients, headless, bots, latency, loss).</summary>
     public LaunchPlan Launch { get; init; } = new();
 
@@ -45,7 +51,8 @@ public sealed record AppSettings
     public bool Equals(AppSettings? other) =>
         other is not null && Window == other.Window && ProcessListWidth.Equals(other.ProcessListWidth)
         && GameFolders.SequenceEqual(other.GameFolders, StringComparer.OrdinalIgnoreCase) && Launch == other.Launch && TileMonitor == other.TileMonitor
-        && Multiplayer == other.Multiplayer && BuildFirst.Count == other.BuildFirst.Count
+        && Multiplayer == other.Multiplayer && BuildFirst.Count == other.BuildFirst.Count && GameNames.Count == other.GameNames.Count
+        && GameNames.All(pair => other.GameNames.TryGetValue(pair.Key, out string? name) && name == pair.Value)
         && BuildFirst.All(pair => other.BuildFirst.TryGetValue(pair.Key, out string? value) && value == pair.Value);
 
     public override int GetHashCode() => HashCode.Combine(Window, ProcessListWidth, GameFolders.Count, Launch, TileMonitor, Multiplayer, BuildFirst.Count);
@@ -83,6 +90,9 @@ public sealed record AppSettings
             GameFolders = (read.GameFolders ?? []).Where(f => !string.IsNullOrWhiteSpace(f)).Distinct(StringComparer.OrdinalIgnoreCase).ToList(),
             Launch = (read.Launch ?? new LaunchPlan()).Valid(),
             TileMonitor = read.TileMonitor is >= 0 and < 16 ? read.TileMonitor : null,
+            GameNames = (read.GameNames ?? new Dictionary<string, string>())
+                .Where(pair => !string.IsNullOrWhiteSpace(pair.Key) && !string.IsNullOrWhiteSpace(pair.Value))
+                .GroupBy(pair => pair.Key, StringComparer.OrdinalIgnoreCase).ToDictionary(group => group.Key, group => group.Last().Value, StringComparer.OrdinalIgnoreCase),
             BuildFirst = (read.BuildFirst ?? new Dictionary<string, string>())
                 .Where(pair => !string.IsNullOrWhiteSpace(pair.Key) && pair.Value is "no" or "development" or "release")
                 .GroupBy(pair => pair.Key, StringComparer.OrdinalIgnoreCase).ToDictionary(group => group.Key, group => group.Last().Value, StringComparer.OrdinalIgnoreCase),

@@ -5,9 +5,10 @@ using NetWatchr.Core.Games;
 namespace NetWatchr.Platform;
 
 /// <summary>
-/// Single-player sessions on disk, where the template's play.ps1 kept them: the game's <c>Logs/playtests/&lt;UTC&gt;.log</c>
-/// (the gameplay lines under a header), <c>.player.log</c> (the full player log, which Unity overwrites every run)
-/// and <c>.server.log</c> (a networked game's background server); the newest 20 kept.
+/// Single-player sessions on disk, each its own folder among the game's playtests (NetWatchr's data folder, never the
+/// game's project folder): <c>&lt;UTC&gt;/session.log</c> (the gameplay lines under a header), <c>player.log</c> (the
+/// full player log, which Unity overwrites every run), <c>server.log</c> (a networked game's background server), and
+/// whatever the game saves there itself (its <c>shots/</c>); the newest 20 kept.
 /// </summary>
 public sealed class PlayRecords : IPlayRecords
 {
@@ -19,26 +20,29 @@ public sealed class PlayRecords : IPlayRecords
 
     public IPlayRecord Begin(GameProject game, string stamp, string header)
     {
-        string folder = Path.Combine(game.LogsFolder, "playtests");
-        Directory.CreateDirectory(folder);
-        IEnumerable<string> sessions = Directory.EnumerateFiles(folder, "*.log").Select(Path.GetFileName).OfType<string>()
-            .Where(name => !name.EndsWith(".player.log", StringComparison.Ordinal) && !name.EndsWith(".server.log", StringComparison.Ordinal));
+        string playtests = PlayRules.PlaytestsOf(game);
+        Directory.CreateDirectory(playtests);
+        // Single-player sessions only: a multiplayer session's folder ends in -net.
+        IEnumerable<string> sessions = Directory.EnumerateDirectories(playtests).Select(Path.GetFileName).OfType<string>()
+            .Where(name => !name.EndsWith("-net", StringComparison.Ordinal));
         foreach (string old in PlayRules.ToDelete(sessions))
         {
-            foreach (string companion in new[] { old, old[..^4] + ".player.log", old[..^4] + ".server.log" })
+            try
             {
-                try
-                {
-                    File.Delete(Path.Combine(folder, companion));
-                }
-                catch (IOException)
-                {
-                    // Open in a viewer: the next session deletes it.
-                }
+                Directory.Delete(Path.Combine(playtests, old), recursive: true);
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+            {
+                // Open in a viewer: the next session deletes it.
             }
         }
-        return new PlayRecord(Path.Combine(folder, stamp + ".log"), header);
+        string folder = PlayRules.SessionFolder(game, stamp);
+        Directory.CreateDirectory(folder);
+        return new PlayRecord(Path.Combine(folder, SessionLog), header);
     }
+
+    /// <summary>A single-player session's gameplay log, in its folder.</summary>
+    public const string SessionLog = "session.log";
 
     public (string Name, string Commit, bool Dirty) Repository(GameProject game)
     {
@@ -86,10 +90,10 @@ public sealed class PlayRecords : IPlayRecords
         public void Close(string closingLine, string playerLog, string? serverLog)
         {
             _writer.WriteLine(closingLine);
-            string stem = Path[..^4];
-            CopyShared(playerLog, stem + ".player.log");
+            string folder = System.IO.Path.GetDirectoryName(Path)!;
+            CopyShared(playerLog, System.IO.Path.Combine(folder, "player.log"));
             if (serverLog is not null)
-                CopyShared(serverLog, stem + ".server.log");
+                CopyShared(serverLog, System.IO.Path.Combine(folder, "server.log"));
         }
 
         public void Dispose() => _writer.Dispose();

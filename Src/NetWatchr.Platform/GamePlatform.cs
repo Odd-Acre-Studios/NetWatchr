@@ -11,7 +11,27 @@ namespace NetWatchr.Platform;
 /// <summary>Reads a game folder's project files into a <see cref="GameProject"/>.</summary>
 public static class GameProjectLoader
 {
-    public static (GameProject? Game, string? Problem) Load(string folder)
+    /// <summary>
+    /// Reads a game's project and gives it its playtests folder (<see cref="PlaytestsFolderFor"/>), moving any it kept
+    /// in its own folder (before 0.15.0) there first (<see cref="PlaytestMigration"/>).
+    /// </summary>
+    public static (GameProject? Game, string? Problem) Load(string folder) => Load(folder, AppPaths.Playtests);
+
+    public static (GameProject? Game, string? Problem) Load(string folder, string playtestsRoot)
+    {
+        (GameProject? game, string? problem) = Read(folder);
+        if (game is null)
+            return (null, problem);
+        game = game with { PlaytestsFolder = PlaytestsFolderFor(playtestsRoot, game.Product) };
+        PlaytestMigration.Move(game.Folder, game.PlaytestsFolder);
+        return (game, null);
+    }
+
+    /// <summary>A game's playtests folder: under the root, named for its product (characters a folder can't hold replaced).</summary>
+    public static string PlaytestsFolderFor(string playtestsRoot, string product) =>
+        Path.Combine(playtestsRoot, string.Concat(product.Select(c => Path.GetInvalidFileNameChars().Contains(c) ? '_' : c)).Trim());
+
+    private static (GameProject? Game, string? Problem) Read(string folder)
     {
         string? Read(params string[] parts)
         {

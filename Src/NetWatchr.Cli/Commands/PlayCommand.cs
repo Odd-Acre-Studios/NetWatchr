@@ -8,8 +8,8 @@ namespace NetWatchr.Cli.Commands;
 
 /// <summary>
 /// <c>netwatchr-cli play &lt;folder&gt;</c>: a single-player playtest (the template's play.ps1, in C#): builds, starts the
-/// game in a window, shows its gameplay lines and errors live, and saves the session in the game's Logs/playtests/ when
-/// it closes. <c>--headless</c> is Claude's check that the game starts (no window; never a playtest).
+/// game in a window, shows its gameplay lines and errors live, and saves the session in its own folder among the game's
+/// playtests (NetWatchr's data folder) when it closes. <c>--headless</c> is Claude's check that the game starts (no window; never a playtest).
 /// </summary>
 internal sealed class PlayCommand : Command<PlayCommand.Settings>
 {
@@ -31,7 +31,7 @@ internal sealed class PlayCommand : Command<PlayCommand.Settings>
         public int? Seed { get; init; }
 
         [CommandOption("--headless")]
-        [Description("No window and no graphics, logging to Logs/player-headless.log: a start check, never a playtest. Prints the process id.")]
+        [Description("No window and no graphics, logging to player-headless.log among the game's playtests: a start check, never a playtest. Prints the process id.")]
         public bool Headless { get; init; }
 
         [CommandOption("--no-wait")]

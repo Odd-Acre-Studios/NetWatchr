@@ -91,6 +91,13 @@ it's next touched, and take it off this list.
 
 ## Decisions (newest first)
 
+- **0.15.0 (2026-12-20):** playtest sessions live in NetWatchr's data folder, keyed by the game's product name
+  (`%APPDATA%\NetWatchr\App\playtests\<product>\`), never in the game's project folder (Matt: "I should be able to blow
+  away the repo, reclone it somewhere else on the machine, and NetWatchr shouldn't even notice"). Every session is a
+  folder (single player: `session.log`, `player.log`, `server.log`); the game is told it with `-session` and saves its
+  screenshots there; headless checks log there too. Old sessions move over once when a game loads. A game whose folder
+  has gone keeps its name (the settings remember it), and its new clone takes its place when added.
+
 - **0.14.0 (2026-12-19):** a game's tooling namespace is read from its assembly definitions instead of assumed to be
   the template's `OddAcre.Proto` (Firefly Row names its assemblies `OddAcre.FireflyRow.*`; Matt, 2026-12-19). The build
   method and the telemetry assembly follow it; a project without exactly one `*.Telemetry` assembly builds as before.

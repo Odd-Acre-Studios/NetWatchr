@@ -29,4 +29,13 @@ public sealed class AppPaths(string root)
 
     /// <summary>Recorded sessions (<see cref="RecordingStore"/>), pruned to the newest 50 or 2 GB.</summary>
     public string Recordings => Path.Combine(Root, "recordings");
+
+    /// <summary>
+    /// Where every game's playtest sessions go, one folder per game under its product name: the installed app's data
+    /// folder (<c>%APPDATA%\NetWatchr\App\playtests</c>), shared by the app, its dev copy and the CLI, so a session is
+    /// found the same way however it was started. <c>NETWATCHR_PLAYTESTS</c> puts them elsewhere (CI, in its run's own
+    /// folder).
+    /// </summary>
+    public static string Playtests =>
+        Environment.GetEnvironmentVariable("NETWATCHR_PLAYTESTS") is { Length: > 0 } chosen ? chosen : Path.Combine(Roaming, "NetWatchr", "App", "playtests");
 }

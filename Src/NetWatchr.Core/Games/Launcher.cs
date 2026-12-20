@@ -106,7 +106,7 @@ public sealed class Launcher(IProcessHost host, IWindowArranger windows, Session
 
     /// <summary>
     /// Starts a server, then (after a moment, so it's listening) the clients, each window placed in
-    /// <paramref name="tileArea"/> when given. Returns the session's folder in the game's Logs/playtests.
+    /// <paramref name="tileArea"/> when given. Returns the session's folder among the game's playtests.
     /// </summary>
     public async Task<string> StartAsync(GameProject game, LaunchPlan plan, WindowRect? tileArea, CancellationToken cancellationToken)
     {

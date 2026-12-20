@@ -5,7 +5,7 @@ using NetWatchr.Core.Telemetry;
 namespace NetWatchr.Platform;
 
 /// <summary>
-/// Reads a session folder (a game's <c>Logs/playtests/&lt;UTC&gt;-net/</c>) for the check: each process's split logs
+/// Reads a session folder (a game's <c>&lt;playtests&gt;/&lt;UTC&gt;-net/</c>) for the check: each process's split logs
 /// (its folder: play, connections, commands, problems) and the error lines of its Unity log (<c>&lt;label&gt;.log</c>).
 /// </summary>
 public static partial class SessionReader

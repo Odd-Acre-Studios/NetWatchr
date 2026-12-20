@@ -9,7 +9,7 @@ using NetWatchr.Platform;
 namespace NetWatchr.App.ViewModels;
 
 /// <summary>A game folder in the list: what its project says, or why it isn't one.</summary>
-public sealed partial class GameRowViewModel(string folder) : ObservableObject
+public sealed partial class GameRowViewModel(string folder, string? rememberedName = null) : ObservableObject
 {
     public string Folder { get; } = folder;
 
@@ -27,7 +27,7 @@ public sealed partial class GameRowViewModel(string folder) : ObservableObject
     {
         (GameProject? game, string? problem) = load(Folder);
         Game = game;
-        Title = game?.Product ?? Path.GetFileName(Folder.TrimEnd('\\', '/'));
+        Title = game?.Product ?? rememberedName ?? Path.GetFileName(Folder.TrimEnd('\\', '/'));
         Detail = game is null
             ? "Not usable: " + problem
             : "v" + game.Version + "  |  Unity " + game.UnityVersion + "  |  " + (game.Networked ? "networked" : "not networked (nothing to launch)");
@@ -60,6 +60,9 @@ public sealed partial class GamesViewModel : ObservableObject
         _load = load ?? GameProjectLoader.Load;
         foreach (string folder in host.Settings.GameFolders)
             Games.Add(Row(folder));
+        // Remember the names of the games that read now, for any whose folder later goes.
+        if (Games.Any(g => g.Game is not null && !(host.Settings.GameNames.TryGetValue(g.Folder, out string? name) && name == g.Game.Product)))
+            SaveFolders();
         SelectedGame = Games.FirstOrDefault();
         LaunchPlan plan = host.Settings.Launch;
         Clients = plan.Clients;
@@ -226,7 +229,7 @@ public sealed partial class GamesViewModel : ObservableObject
 
     /// <summary>
     /// A single-player playtest (the template's play.ps1, as NetWatchr runs it): built as the page's Build first says,
-    /// started in a window, its gameplay lines shown here as they happen, saved in the game's Logs/playtests when it closes.
+    /// started in a window, its gameplay lines shown here as they happen, saved in its own session folder among the game's playtests when it closes.
     /// </summary>
     [RelayCommand(CanExecute = nameof(CanPlay))]
     private Task Play() => Run(async (game, cancel) =>
@@ -288,7 +291,20 @@ public sealed partial class GamesViewModel : ObservableObject
         if (existing is null)
         {
             existing = Row(folder);
-            Games.Add(existing);
+            // A game moved (deleted and cloned again elsewhere): the new folder takes the old one's place in the list.
+            // Its sessions are kept under its product name, so nothing else changes (Matt, 2026-12-20).
+            GameRowViewModel? moved = existing.Game is { } game
+                ? Games.FirstOrDefault(g => !FolderExists(g.Folder) && string.Equals(g.Title, game.Product, StringComparison.Ordinal))
+                : null;
+            if (moved is not null)
+            {
+                _host.Log.UserAction("game " + existing.Title + " moved from " + moved.Folder + " to " + folder);
+                Games[Games.IndexOf(moved)] = existing;
+            }
+            else
+            {
+                Games.Add(existing);
+            }
             SaveFolders();
         }
         SelectedGame = existing;
@@ -475,14 +491,21 @@ public sealed partial class GamesViewModel : ObservableObject
         Status = line;
     }
 
+    /// <summary>Whether a game's folder is still there (tests set their own).</summary>
+    public Func<string, bool> FolderExists { get; set; } = Directory.Exists;
+
     private GameRowViewModel Row(string folder)
     {
-        var row = new GameRowViewModel(folder);
+        var row = new GameRowViewModel(folder, _host.Settings.GameNames.TryGetValue(folder, out string? name) ? name : null);
         row.Reload(_load);
         return row;
     }
 
-    private void SaveFolders() => _host.UpdateSettings(s => s with { GameFolders = Games.Select(g => g.Folder).ToList() });
+    private void SaveFolders() => _host.UpdateSettings(s => s with
+    {
+        GameFolders = Games.Select(g => g.Folder).ToList(),
+        GameNames = Games.Where(g => g.Game is not null).ToDictionary(g => g.Folder, g => g.Game!.Product, StringComparer.OrdinalIgnoreCase),
+    });
 
     private static string F(FormattableString text) => text.ToString(CultureInfo.InvariantCulture);
 }
