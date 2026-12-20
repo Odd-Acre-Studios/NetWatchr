@@ -59,11 +59,14 @@ public sealed class PlaySessionTests
         records.Header.Should().StartWith("# Playtest of Proto - Woodcutting, started 2026-12-13 07:00:00 UTC");
         records.Stamp.Should().Be("2026-12-13_07-00-00");
         records.Closing.Should().StartWith("# The game closed (exit 0) at ");
-        records.Kept.Should().Be((records.PlayerLog(Game), (string?)null), "no background server wrote a log");
+        records.Kept.Should().Be((Path.Combine("P", "2026-12-13_07-00-00", "player.log"), (string?)null),
+            "the player wrote its log in the session's folder; no background server wrote one");
         result.SessionPath.Should().Be("session.log");
         host.Started!.Arguments.Should().Contain("1600");
         host.Started.Arguments.Should().ContainInConsecutiveOrder(["-session", Path.Combine("P", "2026-12-13_07-00-00")],
             "the game is told its session's folder, to save its own files there (screenshots)");
+        host.Started.Arguments.Should().ContainInConsecutiveOrder(["-logFile", Path.Combine("P", "2026-12-13_07-00-00", "player.log")],
+            "and writes its log there, so a session's files are in one place while it runs");
     }
 
     [Fact]
@@ -171,7 +174,9 @@ public sealed class PlaySessionTests
 
         public string PlayerLog(GameProject game) => "Player.log";
 
-        public ILogFollower Follow(string path) => path == "Player.log" ? Player : new FakeLog();
+        /// <summary>The player's log: in the session's folder for a watched session, Unity's own place otherwise.</summary>
+        public ILogFollower Follow(string path) =>
+            path == "Player.log" || path.EndsWith(System.IO.Path.DirectorySeparatorChar + PlayRules.PlayerLogName, StringComparison.Ordinal) ? Player : new FakeLog();
 
         public IPlayRecord Begin(GameProject game, string stamp, string header)
         {

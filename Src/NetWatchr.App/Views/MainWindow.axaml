@@ -60,6 +60,9 @@
                             <Button x:Name="StopSession" DockPanel.Dock="Right" Content="Stop all" Command="{Binding StopCommand}" IsVisible="{Binding CanStop}"
                                     VerticalAlignment="Center" Margin="6,0,0,0" Padding="8,2" FontSize="12"
                                     ToolTip.Tip="Quit every process of this session: the clients, then the server." />
+                            <Button x:Name="OpenSessionFolder" DockPanel.Dock="Right" Content="Folder" Command="{Binding OpenFolderCommand}" IsVisible="{Binding HasFolder}"
+                                    VerticalAlignment="Center" Margin="6,0,0,0" Padding="8,2" FontSize="12"
+                                    ToolTip.Tip="Open this session's folder: its logs, its screenshots, everything it saved." />
                             <Button x:Name="SessionHeading" Command="{Binding ToggleCommand}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
                                     Background="Transparent" BorderThickness="0" Padding="0" ToolTip.Tip="Click to collapse or expand this session.">
                             <DockPanel Margin="0,4,0,2">

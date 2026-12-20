@@ -91,6 +91,11 @@ it's next touched, and take it off this list.
 
 ## Decisions (newest first)
 
+- **0.16.0 (2026-12-20):** a watched single-player session's player writes its log straight into the session's folder
+  (`-logFile <session>\player.log`; its background server's log goes beside it), so a session's logs and screenshots
+  are in one place while it runs, not split between Unity's LocalLow folder and NetWatchr's. Each session's heading has
+  a Folder button that opens its folder (Matt: "a button to NetWatchr that opens the session's folder").
+
 - **0.15.0 (2026-12-20):** playtest sessions live in NetWatchr's data folder, keyed by the game's product name
   (`%APPDATA%\NetWatchr\App\playtests\<product>\`), never in the game's project folder (Matt: "I should be able to blow
   away the repo, reclone it somewhere else on the machine, and NetWatchr shouldn't even notice"). Every session is a

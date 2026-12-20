@@ -29,11 +29,13 @@ internal sealed class FakeGames : ISessionDirectory, ITelemetryConnector, IProce
     /// <summary>Every command line a process was sent.</summary>
     public List<(int ProcessId, string Line)> Received { get; } = [];
 
-    public void Start(int pid, string role, string? label, string product = "Proto - Netcore")
+    /// <param name="logs">The folder the game says it logs to (its hello's "logs").</param>
+    public void Start(int pid, string role, string? label, string product = "Proto - Netcore", string logs = "l")
     {
         _registered[pid] = new SessionRegistration(1, pid, 6000 + pid, product, "0.1.0", role, label, "logs");
         _alive.Add(pid);
-        Send(pid, $$"""{"type":"hello","t":0,"protocol":1,"product":"{{product}}","version":"0.1.0","role":"{{role}}","label":"{{label}}","pid":{{pid}},"startedUtc":"2026-12-13T03:00:00Z","logs":"l","commands":{{Commands}}}""");
+        string logsJson = System.Text.Json.JsonSerializer.Serialize(logs);
+        Send(pid, $$"""{"type":"hello","t":0,"protocol":1,"product":"{{product}}","version":"0.1.0","role":"{{role}}","label":"{{label}}","pid":{{pid}},"startedUtc":"2026-12-13T03:00:00Z","logs":{{logsJson}},"commands":{{Commands}}}""");
     }
 
     /// <summary>A line from a process (queued until NetWatchr connects and reads).</summary>

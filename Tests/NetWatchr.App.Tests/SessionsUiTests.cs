@@ -350,4 +350,37 @@ public sealed class SessionsUiTests
             "every process asked to quit, the client before the server");
         ((SessionHeaderRow)ui.ViewModel.Sessions.Rows.First()).Expanded.Should().BeTrue("Stop all doesn't toggle the heading");
     });
+
+    /// <summary>
+    /// Matt, 2026-12-20: "a button to NetWatchr that opens the session's folder". A real click on the heading's Folder
+    /// opens the folder the session's game logs to (its logs, its screenshots), and a session with none has no button.
+    /// </summary>
+    [Fact]
+    public Task ClickingFolderOpensTheSessionsFolder() => TestApp.Run(() =>
+    {
+        string folder = Path.Combine(Path.GetTempPath(), "NetWatchr.Tests", Guid.NewGuid().ToString("N"), "2026-12-20_21-49-19");
+        Directory.CreateDirectory(folder);
+        try
+        {
+            using UiHarness ui = UiHarness.Start();
+            var opened = new List<string>();
+            ui.ViewModel.Sessions.Open = opened.Add;
+            ui.Games.Start(1, "local", null, logs: folder);
+            ui.Run(TimeSpan.FromSeconds(1));
+            ui.Settle();
+            ListBox list = ui.Named<ListBox>("ProcessList");
+            Button button = list.GetVisualDescendants().OfType<Button>().First(b => b.Name == "OpenSessionFolder");
+            button.IsVisible.Should().BeTrue("the game said where it logs, and the folder is there");
+
+            ui.Click(button);
+            ui.Settle();
+
+            opened.Should().Equal(folder);
+            ((SessionHeaderRow)ui.ViewModel.Sessions.Rows.First()).Expanded.Should().BeTrue("Folder doesn't toggle the heading");
+        }
+        finally
+        {
+            Directory.Delete(Path.GetDirectoryName(folder)!, recursive: true);
+        }
+    });
 }

@@ -51,8 +51,10 @@ public static class PlayRules
     public static IReadOnlyList<string> Arguments(GameProject game, PlayPlan plan, string? headlessLog, string? sessionFolder = null)
     {
         var arguments = new List<string>();
+        // A watched session's player writes its log into the session's folder, beside its screenshots and its background
+        // server's log (which goes beside the player's), so everything of a session is in one place while it runs.
         if (!plan.Headless && sessionFolder is not null)
-            arguments.AddRange(["-session", sessionFolder]);
+            arguments.AddRange(["-session", sessionFolder, "-logFile", Path.Combine(sessionFolder, PlayerLogName)]);
         if (plan.Headless)
             arguments.AddRange(["-batchmode", "-nographics", "-logFile", headlessLog ?? HeadlessLog(game)]);
         else if (plan.Fullscreen)
@@ -76,6 +78,9 @@ public static class PlayRules
     /// </summary>
     public static string PlaytestsOf(GameProject game) =>
         game.PlaytestsFolder.Length > 0 ? game.PlaytestsFolder : Path.Combine(Path.GetTempPath(), "NetWatchr", "playtests", game.Product);
+
+    /// <summary>The player's log in a session's folder.</summary>
+    public const string PlayerLogName = "player.log";
 
     /// <summary>A single-player session's folder, named for its UTC start.</summary>
     public static string SessionFolder(GameProject game, string stamp) => Path.Combine(PlaytestsOf(game), stamp);

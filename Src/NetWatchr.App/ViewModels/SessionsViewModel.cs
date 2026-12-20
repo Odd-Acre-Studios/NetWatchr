@@ -24,9 +24,24 @@ public abstract class SessionListRow : ObservableObject
 /// read its selection at positions that no longer existed ("Index was out of range"; NetWatchr froze and closed, M4
 /// playtest).
 /// </remarks>
-public sealed partial class SessionHeaderRow(string key, Action<SessionHeaderRow> toggle, Func<SessionHeaderRow, Task> stop) : SessionListRow
+public sealed partial class SessionHeaderRow(string key, Action<SessionHeaderRow> toggle, Func<SessionHeaderRow, Task> stop, Action<SessionHeaderRow>? openFolder = null)
+    : SessionListRow
 {
     public string Key { get; } = key;
+
+    /// <summary>
+    /// Opens the session's folder: its logs, its screenshots, everything it saved (Matt, 2026-12-20: "a button to
+    /// NetWatchr that opens the session's folder").
+    /// </summary>
+    [RelayCommand]
+    private void OpenFolder() => openFolder?.Invoke(this);
+
+    /// <summary>The session's folder on disk, if known (its Folder button shows only then).</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasFolder))]
+    public partial string? Folder { get; set; }
+
+    public bool HasFolder => !string.IsNullOrEmpty(Folder);
 
     [RelayCommand]
     private void Toggle() => toggle(this);
@@ -200,6 +215,32 @@ public sealed partial class SessionsViewModel : ObservableObject
         ActionStatus = again is null ? row.Name + " wasn't launched by NetWatchr." : row.Name + " restarted (process " + again.ProcessId + ").";
     }
 
+    /// <summary>
+    /// A session's folder: where a process NetWatchr launched writes its log, or the folder a game says it logs to (its
+    /// telemetry hello; a container's own paths don't count), if that folder is there.
+    /// </summary>
+    private string? FolderOf(SessionGroup session)
+    {
+        foreach (ProcessState process in session.Processes)
+        {
+            string? log = _launcher?.Find(process.ProcessId)?.Spec.LogPath;
+            string? folder = log is not null ? Path.GetDirectoryName(log) : process.Hello?.LogsFolder;
+            if (!string.IsNullOrEmpty(folder) && Path.IsPathRooted(folder) && FolderExists(folder))
+                return folder;
+        }
+        return null;
+    }
+
+    /// <summary>Whether a folder is there (tests set their own).</summary>
+    public Func<string, bool> FolderExists { get; set; } = Directory.Exists;
+
+    private void OpenSessionFolder(SessionHeaderRow header)
+    {
+        _log?.UserAction("open session folder " + header.Heading);
+        if (header.Folder is { Length: > 0 } folder)
+            Open?.Invoke(folder);
+    }
+
     /// <summary>The selected process's Unity log if NetWatchr launched it, else its folder of split telemetry logs.</summary>
     [RelayCommand]
     private void OpenSelectedLog()
@@ -301,7 +342,7 @@ public sealed partial class SessionsViewModel : ObservableObject
         foreach (SessionGroup session in _monitor.Sessions)
         {
             string key = KeyOf(session);
-            SessionHeaderRow header = _headers.TryGetValue(key, out SessionHeaderRow? known) ? known : new SessionHeaderRow(key, Toggle, StopSession);
+            SessionHeaderRow header = _headers.TryGetValue(key, out SessionHeaderRow? known) ? known : new SessionHeaderRow(key, Toggle, StopSession, OpenSessionFolder);
             headers[key] = header;
             // Ended sessions fold away by themselves; a choice Matt made (a click) stands.
             header.Expanded = _chosen.TryGetValue(key, out bool chosen) ? chosen : session.IsLive;
@@ -309,6 +350,7 @@ public sealed partial class SessionsViewModel : ObservableObject
             header.Heading = SessionText.Heading(session);
             header.Summary = lines.Count + (lines.Count == 1 ? " process" : " processes") + (session.IsLive ? "" : ", ended");
             header.Running = session.Processes.Where(IsRunning).Select(p => (p.ProcessId, p.Name)).ToList();
+            header.Folder = FolderOf(session) ?? header.Folder;
             header.CanStop = header.Running.Count > 0 && _launcher is not null;
             header.Tone = lines.Any(l => l.Tone == Tone.Bad) ? Tone.Bad : !session.IsLive ? Tone.Muted
                 : lines.Any(l => l.Tone == Tone.Warn) ? Tone.Warn : lines.Any(l => l.Tone == Tone.Good) ? Tone.Good : Tone.Muted;

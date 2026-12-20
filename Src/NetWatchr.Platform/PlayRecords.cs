@@ -101,7 +101,8 @@ public sealed class PlayRecords : IPlayRecords
         /// <summary>Copies a log the game (or its server, still stopping) may still hold open.</summary>
         private static void CopyShared(string from, string to)
         {
-            if (!File.Exists(from))
+            // Already there (a watched session's player writes its log in the session's folder).
+            if (!File.Exists(from) || string.Equals(System.IO.Path.GetFullPath(from), System.IO.Path.GetFullPath(to), StringComparison.OrdinalIgnoreCase))
                 return;
             using var source = new FileStream(from, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
             using var target = new FileStream(to, FileMode.Create, FileAccess.Write);

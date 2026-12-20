@@ -57,13 +57,15 @@ public sealed class PlaySession(IProcessHost host, IPlayRecords records, TimePro
     public async Task<PlayResult> RunAsync(GameProject game, PlayPlan plan, bool wait, IProgress<PlayLine>? shown, CancellationToken cancellationToken,
         Action? processStarted = null)
     {
-        string playerLog = plan.Headless ? PlayRules.HeadlessLog(game) : records.PlayerLog(game);
         if (game.Networked)
             host.WriteText(LaunchRules.SimulatorProfilePath(game), LaunchRules.SimulatorProfile);
         DateTimeOffset started = time.GetUtcNow();
         string stamp = PlayRules.Stamp(started);
-        // A watched session's folder goes to the game (-session) so it can save its own files there (screenshots).
+        // A watched session's folder goes to the game (-session) so it saves its own files there (screenshots), and
+        // its log is written there (-logFile) rather than in Unity's own place.
         string? sessionFolder = plan.Headless || !wait ? null : PlayRules.SessionFolder(game, stamp);
+        string playerLog = plan.Headless ? PlayRules.HeadlessLog(game)
+            : sessionFolder is not null ? Path.Combine(sessionFolder, PlayRules.PlayerLogName) : records.PlayerLog(game);
         var spec = new ProcessSpec("player", PlayRules.Executable(game, plan.Backend), PlayRules.BuildFolder(game, plan.Backend),
             PlayRules.Arguments(game, plan, playerLog, sessionFolder), playerLog, Windowed: !plan.Headless);
         using IGameProcess process = host.Start(spec);

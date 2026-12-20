@@ -161,8 +161,9 @@ changed it and not yet run it.
 `Player.log` (`%USERPROFILE%\AppData\LocalLow\<company>\<product>`) is followed as it grows (a shorter file is a new
 run), and its `[play]` lines and anything that looks like an error are shown and written to the session's own
 folder, `<playtests>/<UTC>/session.log`, under a header (repository, commit, version, backend); the game is told the
-folder with `-session` (it saves its screenshots there); when the game closes, its player log (`player.log`) and a
-networked game's background server's (`server.log`) are copied in, and the newest 20 sessions are kept. Headless
+folder with `-session` (it saves its screenshots there) and writes its log there (`-logFile <session>/player.log`; a
+networked game's background server writes `server.log` beside it), so everything of a session is in one place while it
+runs, and the newest 20 sessions are kept. Each session's heading has a Folder button that opens it. Headless
 (`--headless`) only starts it, logging to `<playtests>/player-headless.log`.
 
 **Where sessions live** (0.15.0; Matt, 2026-12-20: "I should be able to blow away the repo, reclone it somewhere else on
