@@ -5,166 +5,252 @@
         x:DataType="vm:MainWindowViewModel"
         Title="{Binding Title}"
         Icon="avares://NetWatchr/Assets/icon.ico"
-        Width="1280" Height="800" MinWidth="800" MinHeight="480"
+        Width="1280" Height="800" MinWidth="900" MinHeight="520"
         WindowStartupLocation="CenterScreen">
-    <DockPanel>
-        <!-- The update banner: hidden unless an update is found, downloading, ready or failed. -->
-        <Border x:Name="UpdateBanner" DockPanel.Dock="Top" Padding="12,6"
-                IsVisible="{Binding Banner, Converter={x:Static ObjectConverters.IsNotNull}}"
-                Classes.info="{Binding Banner.Tone, FallbackValue=False, Converter={x:Static vm:ToneIs.Info}}"
-                Classes.ready="{Binding Banner.Tone, FallbackValue=False, Converter={x:Static vm:ToneIs.Ready}}"
-                Classes.warn="{Binding Banner.Tone, FallbackValue=False, Converter={x:Static vm:ToneIs.Warn}}">
-            <DockPanel>
-                <Button x:Name="InstallUpdateButton" DockPanel.Dock="Right" Content="Restart &amp; install"
-                        IsVisible="{Binding Banner.ShowInstall, FallbackValue=False}"
-                        Command="{Binding InstallUpdateCommand}" />
-                <TextBlock x:Name="UpdateBannerText" Text="{Binding Banner.Text, FallbackValue=''}"
-                           VerticalAlignment="Center" />
-            </DockPanel>
-        </Border>
+    <Window.Styles>
+        <Style Selector="Path.icon">
+            <Setter Property="Stroke" Value="{Binding $parent[TabItem].Foreground}" />
+            <Setter Property="StrokeThickness" Value="2" />
+            <Setter Property="StrokeLineCap" Value="Round" />
+            <Setter Property="StrokeJoin" Value="Round" />
+        </Style>
+        <!-- The side rail's pages (Darkroom): a pill each, blue where you are. -->
+        <Style Selector="TabItem.rail">
+            <Setter Property="Foreground" Value="#C9C7C2" />
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="FontSize" Value="14" />
+            <Setter Property="Template">
+                <ControlTemplate>
+                    <!-- Not the theme's part names, so its own colors stay off. -->
+                    <Border Name="Pill" Background="{TemplateBinding Background}" CornerRadius="10" Height="42" Padding="12,0" Margin="0,0,0,4">
+                        <ContentPresenter Name="Label" Content="{TemplateBinding Header}" ContentTemplate="{TemplateBinding HeaderTemplate}"
+                                          VerticalAlignment="Center" Foreground="{TemplateBinding Foreground}" />
+                    </Border>
+                </ControlTemplate>
+            </Setter>
+        </Style>
+        <Style Selector="TabItem.rail:pointerover">
+            <Setter Property="Background" Value="{StaticResource Raised}" />
+        </Style>
+        <Style Selector="TabItem.rail:selected">
+            <Setter Property="Background" Value="{StaticResource Accent}" />
+            <Setter Property="Foreground" Value="White" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+        </Style>
+        <!-- The selected process's own tabs: smaller than a page title. -->
+        <Style Selector="TabControl#DetailTabs > TabItem">
+            <Setter Property="FontSize" Value="16" />
+            <Setter Property="MinHeight" Value="36" />
+            <Setter Property="Padding" Value="0,0,20,0" />
+        </Style>
+    </Window.Styles>
 
-        <!-- The status bar: recording, and updates. -->
-        <Border DockPanel.Dock="Bottom" Padding="12,6" Background="{DynamicResource SystemControlBackgroundChromeMediumLowBrush}">
-            <DockPanel>
-                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="8">
-                    <Button x:Name="OpenRecordingsButton" Content="Open recordings"
-                            IsVisible="{Binding CanOpenRecordings}" Command="{Binding OpenRecordingsCommand}" />
-                    <Button x:Name="CheckForUpdatesButton" Content="Check for updates"
-                            IsEnabled="{Binding UpdateText.CanCheck}" Command="{Binding CheckForUpdatesCommand}" />
-                </StackPanel>
-                <StackPanel Orientation="Horizontal" Spacing="16" VerticalAlignment="Center">
-                    <TextBlock x:Name="RecordingText" Text="{Binding RecordingText}" Opacity="0.8" />
-                    <TextBlock x:Name="UpdateStatusText" Text="{Binding UpdateText.Text}" Opacity="0.8" />
-                </StackPanel>
-            </DockPanel>
-        </Border>
+    <TabControl x:Name="Tabs" SelectedIndex="{Binding SelectedTab}" Padding="0">
+        <TabControl.Template>
+            <ControlTemplate TargetType="TabControl">
+                <DockPanel>
+                    <!-- The rail: where you are, and the app's own state (recording, updates) in short. -->
+                    <Border DockPanel.Dock="Left" Width="220" Background="{StaticResource Rail}" BorderBrush="{StaticResource Raised}" BorderThickness="0,0,1,0">
+                        <DockPanel Margin="14,20,14,14" x:DataType="vm:MainWindowViewModel">
+                            <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Spacing="10" Margin="8,0,0,22">
+                                <Image Source="avares://NetWatchr/Assets/icon.png" Width="26" Height="26" />
+                                <TextBlock Text="NetWatchr" FontFamily="{StaticResource Display}" FontSize="20" FontWeight="Medium" VerticalAlignment="Center" />
+                            </StackPanel>
 
-        <TabControl x:Name="Tabs" Padding="0" SelectedIndex="{Binding SelectedTab}">
-        <TabItem x:Name="SessionsTab" Header="Sessions">
+                            <Border DockPanel.Dock="Bottom" Classes="card" Padding="12" CornerRadius="12">
+                                <StackPanel Spacing="8">
+                                    <TextBlock x:Name="RecordingText" Text="{Binding RecordingText}" Classes="quiet" FontSize="12" />
+                                    <TextBlock x:Name="UpdateStatusText" Text="{Binding UpdateText.Text}" Classes="quiet" FontSize="12" />
+                                    <Button x:Name="OpenRecordingsButton" Content="Open recordings" Classes="small" HorizontalAlignment="Stretch"
+                                            IsVisible="{Binding CanOpenRecordings}" Command="{Binding OpenRecordingsCommand}" />
+                                    <Button x:Name="CheckForUpdatesButton" Content="Check for updates" Classes="small" HorizontalAlignment="Stretch"
+                                            IsEnabled="{Binding UpdateText.CanCheck}" Command="{Binding CheckForUpdatesCommand}" />
+                                </StackPanel>
+                            </Border>
+
+                            <ItemsPresenter Name="PART_ItemsPresenter" ItemsPanel="{TemplateBinding ItemsPanel}" />
+                        </DockPanel>
+                    </Border>
+
+                    <!-- The update banner, above whichever page is open: hidden unless an update is found, downloading, ready or failed. -->
+                    <Border x:Name="UpdateBanner" DockPanel.Dock="Top" Padding="20,10" x:DataType="vm:MainWindowViewModel"
+                            IsVisible="{Binding Banner, Converter={x:Static ObjectConverters.IsNotNull}}"
+                            Classes.info="{Binding Banner.Tone, FallbackValue=False, Converter={x:Static vm:ToneIs.Info}}"
+                            Classes.ready="{Binding Banner.Tone, FallbackValue=False, Converter={x:Static vm:ToneIs.Ready}}"
+                            Classes.warn="{Binding Banner.Tone, FallbackValue=False, Converter={x:Static vm:ToneIs.Warn}}">
+                        <DockPanel>
+                            <Button x:Name="InstallUpdateButton" DockPanel.Dock="Right" Content="Restart and install" Classes="accent" MinHeight="34"
+                                    IsVisible="{Binding Banner.ShowInstall, FallbackValue=False}"
+                                    Command="{Binding InstallUpdateCommand}" />
+                            <TextBlock x:Name="UpdateBannerText" Text="{Binding Banner.Text, FallbackValue=''}" VerticalAlignment="Center" TextWrapping="Wrap" />
+                        </DockPanel>
+                    </Border>
+
+                    <ContentPresenter Name="PART_SelectedContentHost" Content="{TemplateBinding SelectedContent}"
+                                      ContentTemplate="{TemplateBinding SelectedContentTemplate}" />
+                </DockPanel>
+            </ControlTemplate>
+        </TabControl.Template>
+        <TabControl.ItemsPanel>
+            <ItemsPanelTemplate>
+                <StackPanel />
+            </ItemsPanelTemplate>
+        </TabControl.ItemsPanel>
+
+        <TabItem x:Name="SessionsTab" Classes="rail">
+            <TabItem.Header>
+                <DockPanel>
+                    <Viewbox Width="18" Height="18"><Canvas Width="24" Height="24"><Path Classes="icon" Data="M3 12h4l3-7 4 14 3-7h4" /></Canvas></Viewbox>
+                    <TextBlock Text="Sessions" Margin="12,0,0,0" VerticalAlignment="Center" />
+                </DockPanel>
+            </TabItem.Header>
         <Panel DataContext="{Binding Sessions}" x:DataType="vm:SessionsViewModel">
             <!-- No sessions: say what this window will show. -->
-            <StackPanel x:Name="EmptyState" VerticalAlignment="Center" HorizontalAlignment="Center" Spacing="8"
+            <StackPanel x:Name="EmptyState" VerticalAlignment="Center" HorizontalAlignment="Center" Spacing="10" MaxWidth="520"
                         IsVisible="{Binding !HasSessions}">
-                <TextBlock x:Name="EmptyTitle" Text="No game sessions yet" FontSize="22" HorizontalAlignment="Center" />
+                <TextBlock x:Name="EmptyTitle" Text="No game sessions yet" Classes="title" HorizontalAlignment="Center" />
                 <TextBlock Text="Servers and clients of Odd Acre games, started in development builds, show up here as they start. Launch one from Games."
-                           Opacity="0.7" HorizontalAlignment="Center" />
+                           Classes="quiet" TextAlignment="Center" />
             </StackPanel>
 
-            <Grid x:Name="SessionsGrid" ColumnDefinitions="360,4,*" IsVisible="{Binding HasSessions}">
+            <Grid x:Name="SessionsGrid" ColumnDefinitions="340,1,*" IsVisible="{Binding HasSessions}">
                 <!-- Every session's heading (click to collapse or expand), and the processes of the expanded ones. -->
-                <ListBox x:Name="ProcessList" Grid.Column="0" ItemsSource="{Binding Rows}" SelectedItem="{Binding SelectedRow}">
-                    <ListBox.DataTemplates>
-                        <DataTemplate x:DataType="vm:SessionHeaderRow">
-                            <!-- Its own button: toggling never goes through the list's selection (the M4 playtest's crash). -->
-                            <DockPanel>
-                            <Button x:Name="StopSession" DockPanel.Dock="Right" Content="Stop all" Command="{Binding StopCommand}" IsVisible="{Binding CanStop}"
-                                    VerticalAlignment="Center" Margin="6,0,0,0" Padding="8,2" FontSize="12"
-                                    ToolTip.Tip="Quit every process of this session: the clients, then the server." />
-                            <Button x:Name="OpenSessionFolder" DockPanel.Dock="Right" Content="Folder" Command="{Binding OpenFolderCommand}" IsVisible="{Binding HasFolder}"
-                                    VerticalAlignment="Center" Margin="6,0,0,0" Padding="8,2" FontSize="12"
-                                    ToolTip.Tip="Open this session's folder: its logs, its screenshots, everything it saved." />
-                            <Button x:Name="SessionHeading" Command="{Binding ToggleCommand}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
-                                    Background="Transparent" BorderThickness="0" Padding="0" ToolTip.Tip="Click to collapse or expand this session.">
-                            <DockPanel Margin="0,4,0,2">
-                                <Panel DockPanel.Dock="Left" Width="12" Margin="0,0,6,0" VerticalAlignment="Center">
-                                    <Path Data="M 2,0 L 8,5 L 2,10 Z" Fill="{DynamicResource SystemControlForegroundBaseMediumBrush}" IsVisible="{Binding !Expanded}" />
-                                    <Path Data="M 0,2 L 10,2 L 5,8 Z" Fill="{DynamicResource SystemControlForegroundBaseMediumBrush}" IsVisible="{Binding Expanded}" />
-                                </Panel>
-                                <Ellipse DockPanel.Dock="Left" Width="8" Height="8" Margin="0,0,8,0" VerticalAlignment="Center"
-                                         Fill="{Binding Tone, Converter={x:Static vm:ToneBrush.Instance}}" />
-                                <StackPanel>
-                                    <TextBlock Text="{Binding Heading}" FontWeight="SemiBold" Opacity="0.85" />
-                                    <TextBlock Text="{Binding Summary}" FontSize="12" Opacity="0.6" />
-                                </StackPanel>
-                            </DockPanel>
-                            </Button>
-                            </DockPanel>
-                        </DataTemplate>
-                        <DataTemplate x:DataType="vm:ProcessRowViewModel">
-                            <StackPanel Spacing="2" Margin="18,0,0,0">
+                <DockPanel Grid.Column="0" Margin="12,20,12,12">
+                    <TextBlock DockPanel.Dock="Top" Text="SESSIONS" Classes="label" Margin="12,0,0,8" />
+                    <ListBox x:Name="ProcessList" ItemsSource="{Binding Rows}" SelectedItem="{Binding SelectedRow}" Classes="picks">
+                        <ListBox.DataTemplates>
+                            <DataTemplate x:DataType="vm:SessionHeaderRow">
+                                <!-- Its own button: toggling never goes through the list's selection (the M4 playtest's crash). -->
                                 <DockPanel>
-                                    <Ellipse DockPanel.Dock="Left" Width="10" Height="10" Margin="0,0,8,0" VerticalAlignment="Center"
+                                <Button x:Name="StopSession" DockPanel.Dock="Right" Content="Stop all" Command="{Binding StopCommand}" IsVisible="{Binding CanStop}"
+                                        VerticalAlignment="Center" Margin="6,0,0,0" Classes="small"
+                                        ToolTip.Tip="Quit every process of this session: the clients, then the server." />
+                                <Button x:Name="OpenSessionFolder" DockPanel.Dock="Right" Content="Folder" Command="{Binding OpenFolderCommand}" IsVisible="{Binding HasFolder}"
+                                        VerticalAlignment="Center" Margin="6,0,0,0" Classes="small"
+                                        ToolTip.Tip="Open this session's folder: its logs, its screenshots, everything it saved." />
+                                <Button x:Name="SessionHeading" Command="{Binding ToggleCommand}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
+                                        Background="Transparent" BorderThickness="0" Padding="0" MinHeight="0" ToolTip.Tip="Click to collapse or expand this session.">
+                                <DockPanel Margin="0,2">
+                                    <Panel DockPanel.Dock="Left" Width="12" Margin="0,0,6,0" VerticalAlignment="Center">
+                                        <Path Data="M 2,0 L 8,5 L 2,10 Z" Fill="{StaticResource Muted}" IsVisible="{Binding !Expanded}" />
+                                        <Path Data="M 0,2 L 10,2 L 5,8 Z" Fill="{StaticResource Muted}" IsVisible="{Binding Expanded}" />
+                                    </Panel>
+                                    <Ellipse DockPanel.Dock="Left" Width="8" Height="8" Margin="0,0,8,0" VerticalAlignment="Center"
                                              Fill="{Binding Tone, Converter={x:Static vm:ToneBrush.Instance}}" />
-                                    <TextBlock DockPanel.Dock="Right" Text="{Binding FrameRate}" Opacity="0.7" Margin="8,0,0,0" />
-                                    <TextBlock DockPanel.Dock="Right" Text="{Binding RoundTrip}" Opacity="0.7" Margin="8,0,0,0" />
-                                    <TextBlock Text="{Binding Name}" FontWeight="SemiBold" />
+                                    <StackPanel>
+                                        <TextBlock Text="{Binding Heading}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                                        <TextBlock Text="{Binding Summary}" FontSize="12" Classes="quiet" />
+                                    </StackPanel>
                                 </DockPanel>
-                                <TextBlock Margin="18,0,0,0" Opacity="0.6" FontSize="12">
-                                    <Run Text="{Binding Role}" /><Run Text="  " /><Run Text="{Binding Status}" />
-                                </TextBlock>
-                            </StackPanel>
-                        </DataTemplate>
-                    </ListBox.DataTemplates>
-                </ListBox>
+                                </Button>
+                                </DockPanel>
+                            </DataTemplate>
+                            <DataTemplate x:DataType="vm:ProcessRowViewModel">
+                                <StackPanel Spacing="2" Margin="18,0,0,0">
+                                    <DockPanel>
+                                        <Ellipse DockPanel.Dock="Left" Width="10" Height="10" Margin="0,0,8,0" VerticalAlignment="Center"
+                                                 Fill="{Binding Tone, Converter={x:Static vm:ToneBrush.Instance}}" />
+                                        <TextBlock DockPanel.Dock="Right" Text="{Binding FrameRate}" Classes="quiet" Margin="10,0,0,0" />
+                                        <TextBlock DockPanel.Dock="Right" Text="{Binding RoundTrip}" Classes="quiet" Margin="10,0,0,0" />
+                                        <TextBlock Text="{Binding Name}" FontWeight="SemiBold" />
+                                    </DockPanel>
+                                    <TextBlock Margin="18,0,0,0" Classes="quiet" FontSize="12">
+                                        <Run Text="{Binding Role}" /><Run Text="  " /><Run Text="{Binding Status}" />
+                                    </TextBlock>
+                                </StackPanel>
+                            </DataTemplate>
+                        </ListBox.DataTemplates>
+                    </ListBox>
+                </DockPanel>
 
-                <GridSplitter Grid.Column="1" ResizeDirection="Columns" Background="{DynamicResource SystemControlBackgroundChromeMediumLowBrush}" />
+                <GridSplitter Grid.Column="1" ResizeDirection="Columns" Background="{StaticResource Line}" Width="1" MinWidth="1" />
 
                 <!-- The selected process. -->
-                <Grid Grid.Column="2" Margin="12" RowDefinitions="Auto,Auto,200,Auto,*">
-                    <TextBlock x:Name="DetailTitle" Grid.Row="0" Text="{Binding DetailTitle}" FontSize="20" />
-                    <StackPanel Grid.Row="1" Margin="0,2,0,10" Spacing="6">
-                        <TextBlock x:Name="DetailLine" Text="{Binding DetailLine}" Opacity="0.75" />
-                        <StackPanel Orientation="Horizontal" Spacing="8">
-                            <Button x:Name="StopButton" Content="Stop (quit cleanly)" Command="{Binding StopSelectedCommand}"
-                                    ToolTip.Tip="Asks the process to quit, as its F1 Quit button does; one NetWatchr launched is killed if it won't." />
-                            <Button x:Name="RestartButton" Content="Restart" Command="{Binding RestartSelectedCommand}"
-                                    ToolTip.Tip="Stops it and starts it again with the same command line (processes NetWatchr launched)." />
-                            <Button x:Name="OpenLogButton" Content="Open log" Command="{Binding OpenSelectedLogCommand}" />
-                            <TextBlock x:Name="ActionStatus" Text="{Binding ActionStatus}" VerticalAlignment="Center" Opacity="0.75" />
-                        </StackPanel>
+                <Grid Grid.Column="2" Margin="24,20,24,16" RowDefinitions="Auto,Auto,Auto,*">
+                    <StackPanel Grid.Row="0" Spacing="4">
+                        <TextBlock x:Name="DetailTitle" Text="{Binding DetailTitle}" Classes="title" TextTrimming="CharacterEllipsis" />
+                        <TextBlock x:Name="DetailLine" Text="{Binding DetailLine}" Classes="quiet" />
+                    </StackPanel>
+                    <StackPanel Grid.Row="1" Orientation="Horizontal" Spacing="8" Margin="0,12,0,16">
+                        <Button x:Name="StopButton" Content="Quit cleanly" Command="{Binding StopSelectedCommand}"
+                                ToolTip.Tip="Asks the process to quit, as its F1 Quit button does; one NetWatchr launched is killed if it won't." />
+                        <Button x:Name="RestartButton" Content="Restart" Command="{Binding RestartSelectedCommand}"
+                                ToolTip.Tip="Stops it and starts it again with the same command line (processes NetWatchr launched)." />
+                        <Button x:Name="OpenLogButton" Content="Open log" Command="{Binding OpenSelectedLogCommand}" />
+                        <TextBlock x:Name="ActionStatus" Text="{Binding ActionStatus}" VerticalAlignment="Center" Classes="quiet" />
                     </StackPanel>
 
-                    <Grid Grid.Row="2" ColumnDefinitions="220,12,*">
-                        <DockPanel Grid.Column="0">
-                            <TextBlock DockPanel.Dock="Top" Text="Gauges" FontWeight="SemiBold" Margin="0,0,0,4" />
-                            <ItemsControl x:Name="GaugeList" ItemsSource="{Binding Gauges}" FontFamily="Cascadia Mono, Consolas, monospace" FontSize="12" />
-                        </DockPanel>
-                        <DockPanel Grid.Column="2">
-                            <TextBlock DockPanel.Dock="Top" Text="Flags (this session)" FontWeight="SemiBold" Margin="0,0,0,4" />
-                            <ListBox x:Name="FlagList" ItemsSource="{Binding Flags}" FontFamily="Cascadia Mono, Consolas, monospace" FontSize="12">
-                                <ListBox.ItemTemplate>
-                                    <DataTemplate x:DataType="vm:ToneLine">
-                                        <TextBlock Text="{Binding Text}" Foreground="{Binding Tone, Converter={x:Static vm:ToneBrush.Instance}}" TextWrapping="Wrap" />
-                                    </DataTemplate>
-                                </ListBox.ItemTemplate>
-                            </ListBox>
-                        </DockPanel>
+                    <Grid Grid.Row="2" ColumnDefinitions="240,12,*" Margin="0,0,0,12">
+                        <Border Grid.Column="0" Classes="card" Padding="14,12">
+                            <StackPanel Spacing="6">
+                                <TextBlock Text="GAUGES" Classes="label" />
+                                <ItemsControl x:Name="GaugeList" ItemsSource="{Binding Gauges}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate x:DataType="x:String">
+                                            <TextBlock Text="{Binding}" Classes="mono" Margin="0,1" />
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </StackPanel>
+                        </Border>
+                        <Border Grid.Column="2" Classes="card" Padding="14,12">
+                            <DockPanel>
+                                <TextBlock DockPanel.Dock="Top" Text="FLAGS (THIS SESSION)" Classes="label" Margin="0,0,0,6" />
+                                <TextBlock DockPanel.Dock="Top" Text="Nothing flagged: frame rates, round trips and connections look healthy." Classes="quiet" FontSize="12"
+                                           IsVisible="{Binding !Flags.Count}" />
+                                <ListBox x:Name="FlagList" ItemsSource="{Binding Flags}" Classes="log" MaxHeight="150">
+                                    <ListBox.ItemTemplate>
+                                        <DataTemplate x:DataType="vm:ToneLine">
+                                            <TextBlock Text="{Binding Text}" Classes="mono" Foreground="{Binding Tone, Converter={x:Static vm:ToneBrush.Instance}}" TextWrapping="Wrap" />
+                                        </DataTemplate>
+                                    </ListBox.ItemTemplate>
+                                </ListBox>
+                            </DockPanel>
+                        </Border>
                     </Grid>
 
-                    <TabControl x:Name="DetailTabs" Grid.Row="3" Grid.RowSpan="2" Margin="0,8,0,0" Padding="0,6,0,0">
+                    <TabControl x:Name="DetailTabs" Grid.Row="3" Padding="0,8,0,0">
                         <TabItem x:Name="EventsTab" Header="Events">
                             <DockPanel>
-                                <TextBox x:Name="EventFilter" DockPanel.Dock="Top" HorizontalAlignment="Right" Width="260" Margin="0,0,0,6"
+                                <TextBox x:Name="EventFilter" DockPanel.Dock="Top" HorizontalAlignment="Right" Width="280" Margin="0,0,0,8"
                                          PlaceholderText="Filter (node.fell, player=2...)" Text="{Binding EventFilter}" />
-                                <ListBox x:Name="EventList" ItemsSource="{Binding Events}" FontFamily="Cascadia Mono, Consolas, monospace" FontSize="12" />
+                                <Border Classes="well" Padding="4">
+                                    <ListBox x:Name="EventList" ItemsSource="{Binding Events}" Classes="log">
+                                        <ListBox.ItemTemplate>
+                                            <DataTemplate x:DataType="x:String">
+                                                <TextBlock Text="{Binding}" Classes="mono" />
+                                            </DataTemplate>
+                                        </ListBox.ItemTemplate>
+                                    </ListBox>
+                                </Border>
                             </DockPanel>
                         </TabItem>
                         <TabItem x:Name="CommandsTab" Header="Commands">
                             <DockPanel>
-                                <TextBlock DockPanel.Dock="Top" Opacity="0.7" TextWrapping="Wrap" Margin="0,0,0,8"
+                                <TextBlock DockPanel.Dock="Top" Classes="quiet" FontSize="12" Margin="0,0,0,10"
                                            Text="This process's command table: what its F1 panel can do, and nothing more. Changes apply now, without a restart; the controls show the game's current values, changes made in F1 included." />
                                 <ScrollViewer>
                                     <ItemsControl x:Name="CommandList" ItemsSource="{Binding Commands}">
                                         <ItemsControl.ItemTemplate>
                                             <DataTemplate x:DataType="vm:CommandControl">
-                                                <Border Padding="8" Margin="0,0,0,6" CornerRadius="4" Background="{DynamicResource SystemControlBackgroundChromeMediumLowBrush}">
+                                                <Border Classes="card" Padding="14,12" Margin="0,0,0,8">
                                                     <DockPanel>
                                                         <Button DockPanel.Dock="Right" Content="Run" Command="{Binding RunCommand}" VerticalAlignment="Top" IsVisible="{Binding ShowRun}" />
-                                                        <StackPanel Spacing="4">
+                                                        <StackPanel Spacing="6">
                                                             <TextBlock>
-                                                                <Run Text="{Binding Name}" FontWeight="SemiBold" /><Run Text="   " /><Run Text="{Binding Place}" Foreground="Gray" />
+                                                                <Run Text="{Binding Name}" FontWeight="SemiBold" FontFamily="{StaticResource Mono}" /><Run Text="   " /><Run Text="{Binding Place}" Foreground="{StaticResource Muted}" FontSize="12" />
                                                             </TextBlock>
-                                                            <TextBlock Text="{Binding Description}" Opacity="0.75" TextWrapping="Wrap" />
+                                                            <TextBlock Text="{Binding Description}" Classes="quiet" />
                                                             <ItemsControl ItemsSource="{Binding Arguments}">
                                                                 <ItemsControl.ItemsPanel>
                                                                     <ItemsPanelTemplate>
-                                                                        <WrapPanel ItemSpacing="16" LineSpacing="6" />
+                                                                        <WrapPanel ItemSpacing="24" LineSpacing="8" />
                                                                     </ItemsPanelTemplate>
                                                                 </ItemsControl.ItemsPanel>
                                                                 <ItemsControl.ItemTemplate>
                                                                     <DataTemplate x:DataType="vm:ArgumentControl">
-                                                                        <StackPanel Spacing="4" MinWidth="320">
-                                                                            <TextBlock Text="{Binding Label}" />
+                                                                        <StackPanel Spacing="6" MinWidth="320">
+                                                                            <TextBlock Text="{Binding Label}" FontSize="12" Foreground="{StaticResource Muted}" />
                                                                             <!-- A choice: a button per named value; the current one highlighted. -->
                                                                             <ItemsControl ItemsSource="{Binding Options}" IsVisible="{Binding IsChoice}">
                                                                                 <ItemsControl.ItemsPanel>
@@ -174,7 +260,7 @@
                                                                                 </ItemsControl.ItemsPanel>
                                                                                 <ItemsControl.ItemTemplate>
                                                                                     <DataTemplate x:DataType="vm:OptionButton">
-                                                                                        <Button Content="{Binding Label}" Command="{Binding ChooseCommand}" Classes.current="{Binding IsCurrent}" />
+                                                                                        <Button Content="{Binding Label}" Command="{Binding ChooseCommand}" Classes="small" Classes.current="{Binding IsCurrent}" />
                                                                                     </DataTemplate>
                                                                                 </ItemsControl.ItemTemplate>
                                                                             </ItemsControl>
@@ -182,8 +268,8 @@
                                                                             <StackPanel Spacing="4" IsVisible="{Binding IsSlider}">
                                                                                 <DockPanel>
                                                                                     <NumericUpDown DockPanel.Dock="Right" Value="{Binding Value}" Minimum="{Binding Min}" Maximum="{Binding Max}"
-                                                                                                   Increment="1" FormatString="0" Width="110" Margin="8,0,0,0" />
-                                                                                    <Slider Minimum="{Binding SliderMin}" Maximum="{Binding SliderMax}" Value="{Binding SliderValue}"
+                                                                                                   Increment="1" FormatString="0" Width="120" Margin="12,0,0,0" ButtonSpinnerLocation="Right" />
+                                                                                    <Slider Minimum="{Binding SliderMin}" Maximum="{Binding SliderMax}" Value="{Binding SliderValue}" VerticalAlignment="Center"
                                                                                             TickFrequency="{Binding Step}" IsSnapToTickEnabled="True" TickPlacement="None" />
                                                                                 </DockPanel>
                                                                                 <ItemsControl ItemsSource="{Binding Presets}">
@@ -194,7 +280,7 @@
                                                                                     </ItemsControl.ItemsPanel>
                                                                                     <ItemsControl.ItemTemplate>
                                                                                         <DataTemplate x:DataType="vm:PresetButton">
-                                                                                            <Button Content="{Binding Label}" Command="{Binding ChooseCommand}" Padding="8,2" />
+                                                                                            <Button Content="{Binding Label}" Command="{Binding ChooseCommand}" Classes="small" />
                                                                                         </DataTemplate>
                                                                                     </ItemsControl.ItemTemplate>
                                                                                 </ItemsControl>
@@ -221,100 +307,130 @@
         </Panel>
         </TabItem>
 
-        <TabItem x:Name="GamesTab" Header="Games">
-            <Grid DataContext="{Binding Games}" x:DataType="vm:GamesViewModel" ColumnDefinitions="360,12,*" Margin="0,8,0,0">
+        <TabItem x:Name="GamesTab" Classes="rail">
+            <TabItem.Header>
+                <DockPanel>
+                    <Viewbox Width="18" Height="18"><Canvas Width="24" Height="24"><Path Classes="icon" Data="M6 8h12a3 3 0 0 1 3 3v4a3 3 0 0 1-5 2l-1-1H9l-1 1a3 3 0 0 1-5-2v-4a3 3 0 0 1 3-3zM8 11v3M6.5 12.5h3M15 12h.01M17 14h.01" /></Canvas></Viewbox>
+                    <TextBlock Text="Games" Margin="12,0,0,0" VerticalAlignment="Center" />
+                </DockPanel>
+            </TabItem.Header>
+            <Grid DataContext="{Binding Games}" x:DataType="vm:GamesViewModel" ColumnDefinitions="340,1,*">
                 <!-- Matt's game folders. -->
-                <DockPanel Grid.Column="0">
-                    <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" Spacing="8" Margin="0,8,0,0">
+                <DockPanel Grid.Column="0" Margin="12,20,12,12">
+                    <TextBlock DockPanel.Dock="Top" Text="GAMES" Classes="label" Margin="12,0,0,8" />
+                    <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" Spacing="8" Margin="4,8,0,0">
                         <Button x:Name="AddGameButton" Content="Add folder..." Command="{Binding AddGameCommand}" />
                         <Button x:Name="RemoveGameButton" Content="Remove" Command="{Binding RemoveGameCommand}" />
                         <Button Content="Reload" Command="{Binding ReloadGamesCommand}" ToolTip.Tip="Read every project again (after a version bump or a Unity upgrade)." />
                     </StackPanel>
-                    <ListBox x:Name="GameList" ItemsSource="{Binding Games}" SelectedItem="{Binding SelectedGame}">
+                    <ListBox x:Name="GameList" ItemsSource="{Binding Games}" SelectedItem="{Binding SelectedGame}" Classes="picks">
                         <ListBox.ItemTemplate>
                             <DataTemplate x:DataType="vm:GameRowViewModel">
                                 <StackPanel Spacing="2">
                                     <TextBlock Text="{Binding Title}" FontWeight="SemiBold" />
-                                    <TextBlock Text="{Binding Detail}" Opacity="0.7" FontSize="12" TextWrapping="Wrap" />
-                                    <TextBlock Text="{Binding Folder}" Opacity="0.5" FontSize="11" TextTrimming="CharacterEllipsis" />
+                                    <TextBlock Text="{Binding Detail}" Classes="quiet" FontSize="12" />
+                                    <TextBlock Text="{Binding Folder}" Foreground="{StaticResource Muted}" Opacity="0.75" FontSize="11"
+                                               TextTrimming="{x:Static TextTrimming.PrefixCharacterEllipsis}" ToolTip.Tip="{Binding Folder}" />
                                 </StackPanel>
                             </DataTemplate>
                         </ListBox.ItemTemplate>
                     </ListBox>
                 </DockPanel>
 
+                <GridSplitter Grid.Column="1" ResizeDirection="Columns" Background="{StaticResource Line}" Width="1" MinWidth="1" />
+
                 <!-- Building and launching the selected game. -->
-                <DockPanel Grid.Column="2" Margin="0,0,12,12">
-                    <StackPanel DockPanel.Dock="Top" Spacing="10">
-                        <TextBlock Text="{Binding SelectedGame.Title, FallbackValue='Add a game folder to build and launch it.'}" FontSize="20" />
-                        <StackPanel Orientation="Horizontal" Spacing="8">
-                            <Button x:Name="BuildDevelopmentButton" Content="Build (development)" Command="{Binding BuildDevelopmentCommand}" />
-                            <Button x:Name="BuildReleaseButton" Content="Build (release)" Command="{Binding BuildReleaseCommand}" />
-                            <Button x:Name="CancelButton" Content="Cancel" Command="{Binding CancelCommand}" />
-                        </StackPanel>
+                <DockPanel Grid.Column="2" Margin="24,20,24,16">
+                    <StackPanel DockPanel.Dock="Top" Spacing="12">
+                        <TextBlock Text="{Binding SelectedGame.Title, FallbackValue='Add a game folder to build and launch it.'}" Classes="title" />
+
                         <!-- One way to start (Matt, 2026-12-16): choose single player or multiplayer, then that choice's options. -->
-                        <Border Padding="10" CornerRadius="4" Background="{DynamicResource SystemControlBackgroundChromeMediumLowBrush}">
-                            <StackPanel Spacing="8">
-                                <StackPanel Orientation="Horizontal" Spacing="16">
+                        <Border Classes="card">
+                            <StackPanel Spacing="12">
+                                <TextBlock Text="PLAY" Classes="label" />
+                                <StackPanel Orientation="Horizontal" Spacing="20">
                                     <RadioButton x:Name="SinglePlayerChoice" GroupName="Mode" Content="Single player" IsChecked="{Binding SinglePlayer}" />
                                     <RadioButton x:Name="MultiplayerChoice" GroupName="Mode" Content="Multiplayer (a server and clients)" IsChecked="{Binding Multiplayer}" />
                                 </StackPanel>
-                                <StackPanel Orientation="Horizontal" Spacing="6">
-                                    <TextBlock Text="Build first" VerticalAlignment="Center" />
-                                    <ComboBox x:Name="BuildFirstChoice" ItemsSource="{Binding BuildChoices}" SelectedItem="{Binding BuildFirst}" Width="150"
-                                              ToolTip.Tip="Kept for each game. With No, a build older than the project is warned about before it starts." />
-                                </StackPanel>
 
-                                <StackPanel Spacing="8" IsVisible="{Binding SinglePlayer}">
-                                    <TextBlock Opacity="0.7" TextWrapping="Wrap" FontSize="12"
-                                               Text="Starts the game in a window; its gameplay lines show in Output, and the session is saved in the game's Logs/playtests when you close it." />
-                                    <StackPanel Orientation="Horizontal" Spacing="6">
+                                <StackPanel Spacing="10" IsVisible="{Binding SinglePlayer}">
+                                    <TextBlock Classes="quiet" FontSize="12"
+                                               Text="Starts the game in a window. Its gameplay lines show in Output; its logs and screenshots go in the session's own folder (Sessions, Folder)." />
+                                    <StackPanel Orientation="Horizontal" Spacing="8">
                                         <TextBlock Text="Seed (0: a new one)" VerticalAlignment="Center" />
-                                        <NumericUpDown Value="{Binding Seed}" Minimum="0" Maximum="2147483647" Increment="1" FormatString="0" Width="150" />
+                                        <NumericUpDown Value="{Binding Seed}" Minimum="0" Maximum="2147483647" Increment="1" FormatString="0" Width="160" />
                                     </StackPanel>
                                 </StackPanel>
 
-                                <StackPanel Spacing="8" IsVisible="{Binding Multiplayer}">
-                                    <TextBlock Opacity="0.7" TextWrapping="Wrap" FontSize="12"
+                                <StackPanel Spacing="10" IsVisible="{Binding Multiplayer}">
+                                    <TextBlock Classes="quiet" FontSize="12"
                                                Text="These apply when processes start; Relaunch applies them to a running session. Latency and loss also change live: Sessions, Commands, net.emulate." />
-                                    <WrapPanel ItemSpacing="16" LineSpacing="8">
-                                        <StackPanel Orientation="Horizontal" Spacing="6">
+                                    <WrapPanel ItemSpacing="20" LineSpacing="10">
+                                        <StackPanel Orientation="Horizontal" Spacing="8">
                                             <TextBlock Text="Clients" VerticalAlignment="Center" />
                                             <NumericUpDown x:Name="ClientCount" Value="{Binding Clients}" Minimum="1" Maximum="8" Increment="1" FormatString="0" Width="110" />
                                         </StackPanel>
-                                        <StackPanel Orientation="Horizontal" Spacing="6">
+                                        <StackPanel Orientation="Horizontal" Spacing="8">
                                             <TextBlock Text="Latency (ms)" VerticalAlignment="Center" />
                                             <NumericUpDown Value="{Binding LatencyMs}" Minimum="0" Maximum="1000" Increment="25" FormatString="0" Width="120" />
                                         </StackPanel>
-                                        <StackPanel Orientation="Horizontal" Spacing="6">
+                                        <StackPanel Orientation="Horizontal" Spacing="8">
                                             <TextBlock Text="Loss (%)" VerticalAlignment="Center" />
                                             <NumericUpDown Value="{Binding LossPercent}" Minimum="0" Maximum="100" Increment="1" FormatString="0" Width="110" />
                                         </StackPanel>
                                         <CheckBox Content="Bots (clients play themselves)" IsChecked="{Binding Bots}" />
                                         <CheckBox Content="Headless clients (no windows)" IsChecked="{Binding Headless}" />
-                                        <StackPanel Orientation="Horizontal" Spacing="6">
+                                        <StackPanel Orientation="Horizontal" Spacing="8">
                                             <TextBlock Text="Tile windows on" VerticalAlignment="Center" />
                                             <ComboBox x:Name="TileMonitorChoice" ItemsSource="{Binding Monitors}" SelectedIndex="{Binding TileMonitor}" Width="240" />
                                         </StackPanel>
                                     </WrapPanel>
                                 </StackPanel>
 
-                                <StackPanel Orientation="Horizontal" Spacing="8">
-                                    <Button x:Name="StartButton" Content="Start" Command="{Binding StartCommand}" Classes="accent" />
-                                    <Button x:Name="RelaunchButton" Content="Relaunch" Command="{Binding RelaunchCommand}" IsVisible="{Binding Multiplayer}"
-                                            ToolTip.Tip="Stops everything launched, then launches again with these settings." />
-                                    <Button x:Name="StopAllButton" Content="Stop all" Command="{Binding StopAllCommand}"
-                                            ToolTip.Tip="Stops everything NetWatchr launched: clients first, each asked to quit cleanly." />
-                                    <Button x:Name="TileButton" Content="Tile windows" Command="{Binding TileCommand}" IsVisible="{Binding Multiplayer}" />
-                                </StackPanel>
+                                <DockPanel>
+                                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                                        <TextBlock Text="Build first" VerticalAlignment="Center" Classes="quiet" />
+                                        <ComboBox x:Name="BuildFirstChoice" ItemsSource="{Binding BuildChoices}" SelectedItem="{Binding BuildFirst}" Width="150"
+                                                  ToolTip.Tip="Kept for each game. With No, a build older than the project is warned about before it starts." />
+                                    </StackPanel>
+                                    <StackPanel Orientation="Horizontal" Spacing="8">
+                                        <Button x:Name="StartButton" Content="Start" Command="{Binding StartCommand}" Classes="accent" />
+                                        <Button x:Name="RelaunchButton" Content="Relaunch" Command="{Binding RelaunchCommand}" IsVisible="{Binding Multiplayer}" VerticalAlignment="Center"
+                                                ToolTip.Tip="Stops everything launched, then launches again with these settings." />
+                                        <Button x:Name="StopAllButton" Content="Stop all" Command="{Binding StopAllCommand}" VerticalAlignment="Center"
+                                                ToolTip.Tip="Stops everything NetWatchr launched: clients first, each asked to quit cleanly." />
+                                        <Button x:Name="TileButton" Content="Tile windows" Command="{Binding TileCommand}" IsVisible="{Binding Multiplayer}" VerticalAlignment="Center" />
+                                    </StackPanel>
+                                </DockPanel>
                             </StackPanel>
                         </Border>
-                        <TextBlock Text="Output" FontWeight="SemiBold" />
+
+                        <Border Classes="card" Padding="16,12">
+                            <DockPanel>
+                                <TextBlock DockPanel.Dock="Left" Text="BUILD" Classes="label" VerticalAlignment="Center" Margin="0,0,16,0" />
+                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                    <Button x:Name="BuildDevelopmentButton" Content="Development" Command="{Binding BuildDevelopmentCommand}"
+                                            ToolTip.Tip="A development build: what Start runs, with NetWatchr's telemetry in it." />
+                                    <Button x:Name="BuildReleaseButton" Content="Release" Command="{Binding BuildReleaseCommand}"
+                                            ToolTip.Tip="A release build: what players get; NetWatchr can't see it run." />
+                                    <Button x:Name="CancelButton" Content="Cancel" Command="{Binding CancelCommand}" />
+                                </StackPanel>
+                            </DockPanel>
+                        </Border>
+
+                        <TextBlock Text="OUTPUT" Classes="label" Margin="4,4,0,0" />
                     </StackPanel>
-                    <ListBox x:Name="GameOutput" ItemsSource="{Binding Output}" FontFamily="Cascadia Mono, Consolas, monospace" FontSize="12" />
+                    <Border Classes="well" Padding="4" Margin="0,8,0,0">
+                        <ListBox x:Name="GameOutput" ItemsSource="{Binding Output}" Classes="log">
+                            <ListBox.ItemTemplate>
+                                <DataTemplate x:DataType="x:String">
+                                    <TextBlock Text="{Binding}" Classes="mono" TextWrapping="Wrap" />
+                                </DataTemplate>
+                            </ListBox.ItemTemplate>
+                        </ListBox>
+                    </Border>
                 </DockPanel>
             </Grid>
         </TabItem>
-        </TabControl>
-    </DockPanel>
+    </TabControl>
 </Window>

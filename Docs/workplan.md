@@ -91,6 +91,15 @@ it's next touched, and take it off this list.
 
 ## Decisions (newest first)
 
+- **0.17.0 (2026-12-21):** a design pass (Matt: "do a UI/UX design pass on NetWatchr", by his stack's house look).
+  NetWatchr wears Darkroom, as Modelr and Klakr do: always dark, one blue (`#2563EB`) for actions and where you are,
+  Inter for text and Space Grotesk (bundled, OFL) for titles, a side rail with Sessions and Games instead of tabs, and
+  the app's own state (recording, updates) in a card at the rail's foot instead of a status bar. Gauges and flags are
+  cards with small-caps labels (flags say when nothing is flagged), events and output are dense one-line logs in a
+  well, commands are cards, and the Games page puts Play first and Build below it. Its single-player help no longer
+  says sessions go in the game's `Logs/playtests` (wrong since 0.15.0). `ScreenshotTests` renders the main screens to
+  PNGs when `NETWATCHR_SHOTS` names a folder, for the next review. Avalonia 12.2.2.
+
 - **0.16.0 (2026-12-20):** a watched single-player session's player writes its log straight into the session's folder
   (`-logFile <session>\player.log`; its background server's log goes beside it), so a session's logs and screenshots
   are in one place while it runs, not split between Unity's LocalLow folder and NetWatchr's. Each session's heading has

@@ -34,6 +34,7 @@ keywords = ["http", "ws"]
     '''(?i)^(.+\.)?unity3d\.com$''',
     '''(?i)^(.+\.)?unity\.com$''',
     '''(?i)^(.+\.)?w3\.org$''',
+    '''(?i)^scripts\.sil\.org$''',
   ]
 
 [[rules]]

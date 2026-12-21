@@ -18,7 +18,7 @@ It is **.NET 10 + Avalonia 12**, set up like Matt's StreamWall (Klakr's layout, 
 RingView), released with Velopack from this **public** repo. Unlike those apps it belongs to Odd Acre Studios:
 the Odd Acre rules apply (UTC dates, US English from the shared word list, Matt makes every commit).
 
-Status: **v0.16.0.** M0 to M5 done (repository and updates; the game side; the live view; the launcher; live controls; the CLI). Since then it grows with proto-netcore: check rules 9 and 10, Stop all, the dedicated server on Linux in a container (0.10.0), the CLI on Linux (0.11.0), a pump that can't stop silently plus a games list ordered by dragging (0.11.2), check rule 11, others see swings (0.12.0), a scan that can't take the app down (0.12.1), one Start for single player or multiplayer with a stale-build warning (0.13.0), a stop for an editor that hangs after building (0.13.1), no false "below its tick rate" for a server reading 59.8 (0.13.2), a game's own tooling namespace read from its assemblies (0.14.0), and playtest sessions kept in NetWatchr's data folder by game name, never in the game's project, with moved games found again (0.15.0), and a session's logs written in its own folder, with a Folder button to open it (0.16.0). See `Docs/workplan.md` for each release.
+Status: **v0.17.0.** M0 to M5 done (repository and updates; the game side; the live view; the launcher; live controls; the CLI). Since then it grows with proto-netcore: check rules 9 and 10, Stop all, the dedicated server on Linux in a container (0.10.0), the CLI on Linux (0.11.0), a pump that can't stop silently plus a games list ordered by dragging (0.11.2), check rule 11, others see swings (0.12.0), a scan that can't take the app down (0.12.1), one Start for single player or multiplayer with a stale-build warning (0.13.0), a stop for an editor that hangs after building (0.13.1), no false "below its tick rate" for a server reading 59.8 (0.13.2), a game's own tooling namespace read from its assemblies (0.14.0), and playtest sessions kept in NetWatchr's data folder by game name, never in the game's project, with moved games found again (0.15.0), a session's logs written in its own folder, with a Folder button to open it (0.16.0), and Matt's house look, Darkroom, with a side rail (0.17.0). See `Docs/workplan.md` for each release.
 
 ## Privacy (non-negotiable)
 
@@ -56,6 +56,8 @@ dotnet run --project Src/NetWatchr.Cli -- build <game folder> [--release]
 dotnet run --project Src/NetWatchr.Cli -- run <game folder> [--build development|release] [--clients 2] [--headless] [--bot]
     [--latency MS] [--loss PERCENT] [--seconds 45] [--record <folder>]   # what Claude uses: headless, never a window
 pwsh scripts/check-us-english.ps1               # the shared Odd Acre US-English check (CI runs it)
+NETWATCHR_SHOTS=<folder> dotnet test --solution NetWatchr.slnx --filter-class NetWatchr.App.Tests.ScreenshotTests
+                                                # the main screens as PNGs (headless), for a design review
 ./scripts/run.sh [Debug|Release] [app args]     # clean, build, run
 ./scripts/bump-version.sh [Major|Minor|Patch]   # edits Directory.Build.props only
 ./scripts/gen-icons.sh <art.png>                # regenerate Assets/icon.ico + icon.png (ImageMagick)
