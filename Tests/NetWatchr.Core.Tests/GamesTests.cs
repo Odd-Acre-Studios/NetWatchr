@@ -8,7 +8,7 @@ namespace NetWatchr.Core.Tests;
 
 public sealed class GameProjectReaderTests
 {
-    private const string Settings = "PlayerSettings:\n  companyName: Odd Acre Studios\r\n  productName: Proto - Netcore\n  bundleVersion: 0.1.0\n";
+    private const string Settings = "PlayerSettings:\n  companyName: Odd Acre Studios\r\n  productName: Example Game\n  bundleVersion: 0.1.0\n";
 
     [Fact]
     public void AProjectIsReadFromItsOwnFiles()
@@ -16,8 +16,8 @@ public sealed class GameProjectReaderTests
         (GameProject? game, string? problem) = GameProjectReader.Read("E:/games/netcore", "m_EditorVersion: 6000.7.0f1\nm_EditorVersionWithRevision: x",
             Settings, """{"dependencies":{"com.unity.netcode":"7.2.0"}}""");
         problem.Should().BeNull();
-        game.Should().Be(new GameProject("E:/games/netcore", "Proto - Netcore", "Odd Acre Studios", "0.1.0", "6000.7.0f1", Networked: true));
-        game!.Executable.Should().Be(Path.Combine("E:/games/netcore", "Build", "Win64", "Proto - Netcore.exe"));
+        game.Should().Be(new GameProject("E:/games/netcore", "Example Game", "Odd Acre Studios", "0.1.0", "6000.7.0f1", Networked: true));
+        game!.Executable.Should().Be(Path.Combine("E:/games/netcore", "Build", "Win64", "Example Game.exe"));
     }
 
     [Fact]
@@ -37,9 +37,9 @@ public sealed class GameProjectReaderTests
     [Fact]
     public void WithoutOneTelemetryAssemblyTheTemplatesNamesAreUsed()
     {
-        GameProjectReader.ToolingOf([]).Should().Be("OddAcre.Proto");
-        GameProjectReader.ToolingOf(["A.Telemetry", "B.Telemetry"]).Should().Be("OddAcre.Proto");
-        GameProjectReader.ToolingOf(["OddAcre.Proto.Telemetry"]).Should().Be("OddAcre.Proto");
+        GameProjectReader.ToolingOf([]).Should().Be("OddAcre.Template.Tooling");
+        GameProjectReader.ToolingOf(["A.Telemetry", "B.Telemetry"]).Should().Be("OddAcre.Template.Tooling");
+        GameProjectReader.ToolingOf(["OddAcre.Template.Tooling.Telemetry"]).Should().Be("OddAcre.Template.Tooling");
     }
 
     [Fact]
@@ -54,30 +54,30 @@ public sealed class GameProjectReaderTests
 
 public sealed class GameBuilderTests
 {
-    private static readonly GameProject Game = new("G", "Proto - Netcore", "Odd Acre Studios", "0.1.0", "6000.7.0f1", true) { PlaytestsFolder = "P" };
+    private static readonly GameProject Game = new("G", "Example Game", "Odd Acre Studios", "0.1.0", "6000.7.0f1", true) { PlaytestsFolder = "P" };
     private readonly FakeWorkspace _workspace = new();
     private readonly List<string> _log = [];
 
     private GameBuilder Builder() => new(_workspace, new FakeTimeProvider(new DateTimeOffset(2026, 12, 13, 5, 0, 0, TimeSpan.Zero)),
         new DiagLog(new ListSink(_log), new LogRedactor()));
 
-    private string Telemetry => Path.Combine(Game.BuildFolder, "Proto - Netcore_Data", "Managed", "OddAcre.Proto.Telemetry.dll");
+    private string Telemetry => Path.Combine(Game.BuildFolder, "Example Game_Data", "Managed", "OddAcre.Template.Tooling.Telemetry.dll");
 
     [Fact]
     public async Task ADevelopmentBuildRunsTheBuildScriptAndChecksTelemetryIsIn()
     {
-        _workspace.Runs.Enqueue((0, "Successfully resolved entitlement details\nBuild succeeded: Build/Win64\\Proto - Netcore.exe (176 MB)\n"));
+        _workspace.Runs.Enqueue((0, "Successfully resolved entitlement details\nBuild succeeded: Build/Win64\\Example Game.exe (176 MB)\n"));
         _workspace.Files.Add(Telemetry);
         BuildResult result = await Builder().BuildAsync(Game, BuildKind.Development, null, CancellationToken.None);
 
-        result.Should().BeEquivalentTo(new { Succeeded = true, Runs = 1, Message = "Build succeeded: Build/Win64\\Proto - Netcore.exe (176 MB)" });
-        _workspace.Arguments.Single().Should().ContainInOrder("-projectPath", "G", "-executeMethod", "OddAcre.Proto.Editor.BuildScript.PerformDevelopmentBuild");
+        result.Should().BeEquivalentTo(new { Succeeded = true, Runs = 1, Message = "Build succeeded: Build/Win64\\Example Game.exe (176 MB)" });
+        _workspace.Arguments.Single().Should().ContainInOrder("-projectPath", "G", "-executeMethod", "OddAcre.Template.Tooling.Editor.BuildScript.PerformDevelopmentBuild");
         _workspace.Editors.Single().Should().Be("6000.7.0f1");
     }
 
     /// <summary>
     /// <b>What breaks if this fails:</b> an editor that builds and then never exits holds Start for as long as it hangs
-    /// (proto-numbers, 2026-12-16: ten minutes, until Matt canceled), instead of a minute and a word about it.
+    /// (2026-12-16: ten minutes, until Matt canceled), instead of a minute and a word about it.
     /// </summary>
     [Fact]
     public async Task AnEditorThatBuiltButWontExitIsStoppedAfterTheGraceAndTheBuildStands()
@@ -240,7 +240,7 @@ public sealed class GameBuilderTests
 
 public sealed class LaunchRulesTests
 {
-    private static readonly GameProject Game = new("G", "Proto - Netcore", "Odd Acre Studios", "0.1.0", "6000.7.0f1", true) { PlaytestsFolder = "P" };
+    private static readonly GameProject Game = new("G", "Example Game", "Odd Acre Studios", "0.1.0", "6000.7.0f1", true) { PlaytestsFolder = "P" };
 
     /// <summary>The server is the Linux build in a container (Matt, 2026-12-14), logging into the session through its mount.</summary>
     [Fact]
@@ -251,7 +251,7 @@ public sealed class LaunchRulesTests
         server.Arguments.Should().Equal("run", "--rm", "--name", container, "-p", "7990:7990/udp", "-p", "47000:47000/tcp",
             "--mount", "type=bind,source=" + Path.Combine("G", "Build", "LinuxServer") + ",target=/server,readonly",
             "--mount", "type=bind,source=S,target=/session", "--mount", "type=bind,source=R,target=/registrations",
-            "ubuntu:24.04", "/server/Proto - Netcore.x86_64", "-server", "7990", "-logFile", "/session/server.log", "-label", "server",
+            "ubuntu:24.04", "/server/Example Game.x86_64", "-server", "7990", "-logFile", "/session/server.log", "-label", "server",
             "-telemetryLogs", "/session/server", "-telemetrySessions", "/registrations", "-telemetryContainer", container, "-telemetryPort", "47000");
         (server.Label, server.Windowed, server.Executable, server.LogPath).Should().Be(("server", false, "docker", Path.Combine("S", "server.log")));
     }
@@ -266,12 +266,12 @@ public sealed class LaunchRulesTests
         var plan = new LaunchPlan { Bots = true, ContainerClients = true };
         ProcessSpec client = LaunchRules.ContainerClient(Game, 2, 7990, 47002, plan, "S", "R");
         string server = LaunchRules.ServerContainer(Game, 7990);
-        (client.Executable, client.Container, client.Windowed).Should().Be(("docker", "netwatchr-proto---netcore-client2-7990", false));
+        (client.Executable, client.Container, client.Windowed).Should().Be(("docker", "netwatchr-example-game-client2-7990", false));
         client.Arguments.Should().ContainInConsecutiveOrder("--network", "container:" + server);
         client.Arguments.Should().Contain("type=bind,source=" + Path.Combine("G", "Build", "LinuxClient") + ",target=/client,readonly");
-        client.Arguments.Should().ContainInConsecutiveOrder("ubuntu:24.04", "/client/Proto - Netcore.x86_64", "-client", "127.0.0.1:7990");
+        client.Arguments.Should().ContainInConsecutiveOrder("ubuntu:24.04", "/client/Example Game.x86_64", "-client", "127.0.0.1:7990");
         client.Arguments.Should().ContainInConsecutiveOrder("-batchmode", "-nographics", "-bot");
-        client.Arguments.Should().ContainInConsecutiveOrder("-telemetryContainer", "netwatchr-proto---netcore-client2-7990", "-telemetryPort", "47002");
+        client.Arguments.Should().ContainInConsecutiveOrder("-telemetryContainer", "netwatchr-example-game-client2-7990", "-telemetryPort", "47002");
         LaunchRules.Server(Game, 7990, 47000, "S", "R", [47001, 47002]).Arguments
             .Should().ContainInConsecutiveOrder("-p", "47001:47001/tcp", "-p", "47002:47002/tcp");
     }
@@ -304,7 +304,7 @@ public sealed class LaunchRulesTests
 
 public sealed class LauncherTests
 {
-    private static readonly GameProject Game = new("G", "Proto - Netcore", "Odd Acre Studios", "0.1.0", "6000.7.0f1", true) { PlaytestsFolder = "P" };
+    private static readonly GameProject Game = new("G", "Example Game", "Odd Acre Studios", "0.1.0", "6000.7.0f1", true) { PlaytestsFolder = "P" };
     private readonly FakeTimeProvider _time = new(new DateTimeOffset(2026, 12, 13, 5, 0, 0, TimeSpan.Zero));
     private readonly FakeHost _host = new();
     private readonly FakeArranger _windows = new();
@@ -357,12 +357,12 @@ public sealed class LauncherTests
         Drive(monitor, () => launcher.StartAsync(Game, new LaunchPlan { Clients = 1 }, null, CancellationToken.None));
 
         ProcessSpec server = _host.Started[0];
-        string container = "netwatchr-proto---netcore-server-7990";
+        string container = "netwatchr-example-game-server-7990";
         (server.Executable, server.Container).Should().Be(("docker", container));
         server.Arguments.Should().ContainInConsecutiveOrder("run", "--rm", "--name", container);
         server.Arguments.Should().ContainInConsecutiveOrder("-p", "7990:7990/udp", "-p", "47000:47000/tcp");
         server.Arguments.Should().Contain("--mount", "type=bind,source=" + Path.Combine("G", "Build", "LinuxServer") + ",target=/server,readonly");
-        server.Arguments.Should().ContainInConsecutiveOrder(LaunchRules.ServerImage, "/server/Proto - Netcore.x86_64", "-server", "7990");
+        server.Arguments.Should().ContainInConsecutiveOrder(LaunchRules.ServerImage, "/server/Example Game.x86_64", "-server", "7990");
         server.Arguments.Should().ContainInConsecutiveOrder("-telemetryContainer", container, "-telemetryPort", "47000");
         _containers.TryGetProcess(container, out int runner).Should().BeTrue();
         runner.Should().Be(100, "the docker run stands for the server");
@@ -392,8 +392,8 @@ public sealed class LauncherTests
 
         _host.Started.Select(s => (s.Label, s.Executable, s.Container is not null)).Should().Equal(
             ("server", "docker", true), ("client1", "docker", true), ("client2", "docker", true));
-        _host.Started[1].Arguments.Should().Contain("container:netwatchr-proto---netcore-server-7990");
-        _containers.TryGetProcess("netwatchr-proto---netcore-client2-7990", out _).Should().BeTrue();
+        _host.Started[1].Arguments.Should().Contain("container:netwatchr-example-game-server-7990");
+        _containers.TryGetProcess("netwatchr-example-game-client2-7990", out _).Should().BeTrue();
     }
 
     [Fact]
@@ -404,8 +404,8 @@ public sealed class LauncherTests
         _games.Register(100, "server", _host.Processes[100], quits: false);
 
         Drive(monitor, () => launcher.StopAsync(100, CancellationToken.None)).Should().Be(StopOutcome.Killed);
-        _host.KilledContainers.Should().Equal("netwatchr-proto---netcore-server-7990");
-        _containers.TryGetProcess("netwatchr-proto---netcore-server-7990", out _).Should().BeFalse("forgotten once stopped");
+        _host.KilledContainers.Should().Equal("netwatchr-example-game-server-7990");
+        _containers.TryGetProcess("netwatchr-example-game-server-7990", out _).Should().BeFalse("forgotten once stopped");
     }
 
     [Fact]

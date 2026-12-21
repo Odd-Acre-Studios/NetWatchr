@@ -22,7 +22,7 @@ public sealed class ScreenshotTests : IDisposable
             return;
         }
         Directory.CreateDirectory(folder);
-        string[] games = new[] { "Firefly Row", "Proto - Netcore", "Proto - Character" }.Select(MakeGame).ToArray();
+        string[] games = new[] { "Firefly Row", "Example Game", "Character Game" }.Select(MakeGame).ToArray();
 
         using (UiHarness empty = UiHarness.Start())
         {

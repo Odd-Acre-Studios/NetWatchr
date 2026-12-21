@@ -5,7 +5,7 @@ namespace NetWatchr.Core.Checks;
 /// <summary>
 /// What's known of a process that didn't do its part (a client that never joined): whether it had already exited and
 /// how, whether it wrote its Unity log, and the first lines it printed. Without it, a client that never started left
-/// nothing to explain why (proto-character's CI, 2026-12-16).
+/// nothing to explain why (a CI run, 2026-12-16).
 /// </summary>
 public static class ProcessNote
 {

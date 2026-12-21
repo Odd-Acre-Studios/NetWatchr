@@ -58,7 +58,7 @@ internal sealed class CheckCommand : Command<CheckCommand.Settings>
         {
             IReadOnlyList<CheckedProcess> processes = SessionReader.Read(saved);
             int clients = processes.Count(p => p.Label.StartsWith("client", StringComparison.Ordinal));
-            return Report(new CheckInput(clients, processes, null, null, []), saved);
+            return Report(new CheckInput(clients, processes, null, null, [], Rules: game.Manifest.Checks), saved);
         }
 
         DiagLog log = Cli.Log();
@@ -121,7 +121,7 @@ internal sealed class CheckCommand : Command<CheckCommand.Settings>
             List<int> left = started.Where(s => directory.IsRegistered(s.Pid)).Select(s => s.Pid).ToList();
 
             var input = new CheckInput(settings.Clients, SessionReader.Read(session), findings,
-                stops.Select(s => (s.Label, s.Outcome.ToString().ToLowerInvariant())).ToList(), left, notes);
+                stops.Select(s => (s.Label, s.Outcome.ToString().ToLowerInvariant())).ToList(), left, notes, game.Manifest.Checks);
             return Report(input, session);
         }, monitor.Pump, TimeSpan.FromMilliseconds(100));
     }

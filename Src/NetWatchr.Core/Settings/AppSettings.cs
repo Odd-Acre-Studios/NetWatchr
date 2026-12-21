@@ -32,6 +32,15 @@ public sealed record AppSettings
     /// </summary>
     public IReadOnlyDictionary<string, string> GameNames { get; init; } = new Dictionary<string, string>();
 
+    /// <summary>
+    /// More folders to look for games in (<c>GameDiscovery</c>), beside the ones the listed games sit in, which are always
+    /// looked in.
+    /// </summary>
+    public IReadOnlyList<string> GameRoots { get; init; } = [];
+
+    /// <summary>Game folders Matt removed from the list: discovery never adds them back (adding one by hand does).</summary>
+    public IReadOnlyList<string> RemovedGames { get; init; } = [];
+
     /// <summary>How games were last launched (clients, headless, bots, latency, loss).</summary>
     public LaunchPlan Launch { get; init; } = new();
 
@@ -50,7 +59,9 @@ public sealed record AppSettings
     /// <inheritdoc />
     public bool Equals(AppSettings? other) =>
         other is not null && Window == other.Window && ProcessListWidth.Equals(other.ProcessListWidth)
-        && GameFolders.SequenceEqual(other.GameFolders, StringComparer.OrdinalIgnoreCase) && Launch == other.Launch && TileMonitor == other.TileMonitor
+        && GameFolders.SequenceEqual(other.GameFolders, StringComparer.OrdinalIgnoreCase)
+        && GameRoots.SequenceEqual(other.GameRoots, StringComparer.OrdinalIgnoreCase) && RemovedGames.SequenceEqual(other.RemovedGames, StringComparer.OrdinalIgnoreCase)
+        && Launch == other.Launch && TileMonitor == other.TileMonitor
         && Multiplayer == other.Multiplayer && BuildFirst.Count == other.BuildFirst.Count && GameNames.Count == other.GameNames.Count
         && GameNames.All(pair => other.GameNames.TryGetValue(pair.Key, out string? name) && name == pair.Value)
         && BuildFirst.All(pair => other.BuildFirst.TryGetValue(pair.Key, out string? value) && value == pair.Value);
@@ -88,6 +99,8 @@ public sealed record AppSettings
             Window = WindowPlacementRules.Normalize(read.Window),
             ProcessListWidth = width,
             GameFolders = (read.GameFolders ?? []).Where(f => !string.IsNullOrWhiteSpace(f)).Distinct(StringComparer.OrdinalIgnoreCase).ToList(),
+            GameRoots = (read.GameRoots ?? []).Where(f => !string.IsNullOrWhiteSpace(f)).Distinct(StringComparer.OrdinalIgnoreCase).ToList(),
+            RemovedGames = (read.RemovedGames ?? []).Where(f => !string.IsNullOrWhiteSpace(f)).Distinct(StringComparer.OrdinalIgnoreCase).ToList(),
             Launch = (read.Launch ?? new LaunchPlan()).Valid(),
             TileMonitor = read.TileMonitor is >= 0 and < 16 ? read.TileMonitor : null,
             GameNames = (read.GameNames ?? new Dictionary<string, string>())

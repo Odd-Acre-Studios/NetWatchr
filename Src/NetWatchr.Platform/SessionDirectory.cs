@@ -6,7 +6,7 @@ using NetWatchr.Core.Sessions;
 namespace NetWatchr.Platform;
 
 /// <summary>
-/// The folder game processes register in (OddAcre.Proto.Telemetry): one <c>&lt;pid&gt;.json</c> per running process,
+/// The folder game processes register in (a game's Telemetry assembly): one <c>&lt;pid&gt;.json</c> per running process,
 /// deleted when it stops. A file whose process has gone (a crash) is skipped, never deleted: it's the game's. A server
 /// in a container registers as <c>&lt;container&gt;.json</c>: it's read as the <c>docker run</c> NetWatchr started it with
 /// (<paramref name="containers"/>), and skipped if NetWatchr didn't start it.

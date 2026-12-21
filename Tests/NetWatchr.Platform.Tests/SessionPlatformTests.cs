@@ -13,7 +13,7 @@ public sealed class SessionDirectoryTests : IDisposable
 
     private void Register(int pid, int port = 5000) =>
         File.WriteAllText(Path.Combine(_folder, pid + ".json"),
-            $$"""{"protocol":1,"product":"Proto - Netcore","version":"0.1.0","role":"server","label":"server","pid":{{pid}},"logs":"l","port":{{port}}}""");
+            $$"""{"protocol":1,"product":"Example Game","version":"0.1.0","role":"server","label":"server","pid":{{pid}},"logs":"l","port":{{port}}}""");
 
     [Fact]
     public void RunningProcessesAreFoundAndDeadOnesAndJunkSkipped()
@@ -125,8 +125,8 @@ public sealed class RecordingStoreTests : IDisposable
     public void ARecordingIsAFolderPerProcessAndAFilePerKind()
     {
         var store = new RecordingStore(_root);
-        IRecording recording = store.Begin("Proto - Netcore", new DateTimeOffset(2026, 12, 13, 3, 4, 5, TimeSpan.Zero));
-        Path.GetFileName(recording.Folder).Should().Be("20261213-030405Z-Proto_-_Netcore");
+        IRecording recording = store.Begin("Example Game", new DateTimeOffset(2026, 12, 13, 3, 4, 5, TimeSpan.Zero));
+        Path.GetFileName(recording.Folder).Should().Be("20261213-030405Z-Example_Game");
         recording.Write("client1", "play.jsonl", "{\"a\":1}");
         recording.Write("client1", "play.jsonl", "{\"a\":2}");
         // Read as a viewer does while the session runs: sharing the file with its writer.
@@ -138,7 +138,7 @@ public sealed class RecordingStoreTests : IDisposable
         recording.Finish("{}");
 
         File.Exists(Path.Combine(recording.Folder, "summary.json")).Should().BeTrue();
-        store.Begin("Proto - Netcore", new DateTimeOffset(2026, 12, 13, 3, 4, 5, TimeSpan.Zero)).Folder.Should().EndWith("-2");
+        store.Begin("Example Game", new DateTimeOffset(2026, 12, 13, 3, 4, 5, TimeSpan.Zero)).Folder.Should().EndWith("-2");
     }
 
     [Fact]

@@ -43,16 +43,25 @@ offers "Restart & install" in a banner. A copy that is not Velopack-installed is
 refuses while the repo is private, tests, publishes win-x64 self-contained, packs with `vpk`, and creates the
 GitHub release `v<version>`.
 
-## The game side (M1, in the Odd Acre template)
+## The game side (in every Odd Acre game, from the game template)
 
-`OddAcre.Proto.Telemetry` in the template's shared tooling (`Assets/Proto/Telemetry`, from `modules-v78`), compiled
-only into the editor and development builds (its define constraint; the template's `build.ps1` fails a release build
-that contains it). The composition root starts one `TelemetryHub` per process (server, each client, a host).
+The game's `<tooling>.Telemetry` assembly (Firefly Row: `OddAcre.FireflyRow.Tooling.Telemetry`; the template
+`unity-game-template`: `OddAcre.Template.Tooling.Telemetry`), compiled only into the editor and development builds
+(its define constraint; the game's `build.ps1` fails a release build that contains it). The composition root starts
+one `TelemetryHub` per process (server, each client, a host).
 
-A game may name its tooling its own way (Firefly Row: `OddAcre.FireflyRow.Tooling.Telemetry`, its build script in
-`OddAcre.FireflyRow.Tooling.Editor`). NetWatchr reads the tooling namespace from the game's assembly definitions: the
-one named `<tooling>.Telemetry` under `Assets/` (`GameProjectReader.ToolingOf`), else the template's `OddAcre.Proto`.
-Builds run `<tooling>.Editor.BuildScript`, and the telemetry check looks for `<tooling>.Telemetry.dll`.
+NetWatchr reads the tooling namespace from the game's `netwatchr.json` (`tooling`), else from its assembly
+definitions: the one named `<tooling>.Telemetry` under `Assets/` (`GameProjectReader.ToolingOf`), else the
+template's `OddAcre.Template.Tooling`. Builds run `<tooling>.Editor.BuildScript`, and the telemetry check looks for
+`<tooling>.Telemetry.dll`.
+
+**A game's manifest (0.18.0).** `netwatchr.json` at the project's root (`GameManifest`), every field optional:
+`checks` (the gameplay rules of the network check the game turns on: `same-world`, `confirmed`, `own-inventory`,
+`no-flip-flops`, `own-belongings`, `bound-items`, `others-see-swings`; rules 1, 2, 7 and 8 always run), `tooling`,
+and `window` (`width`, `height` of a watched player). A mistake in it (an unknown rule) makes the game unusable with
+the reason shown, never a rule silently skipped. Having one is what makes a project a game to `GameDiscovery`: the
+folders the listed games sit in, plus `GameRoots` in the settings, are looked in at start and on Reload; folders
+Matt removed (`RemovedGames`) are never added back.
 
 - **Finding a process:** it writes `%LOCALAPPDATA%\OddAcre\Telemetry\Sessions\<pid>.json` (protocol, pid, port,
   product, version, role, label, start time, its log folder) and deletes it when it stops. NetWatchr watches that
@@ -66,8 +75,8 @@ Builds run `<tooling>.Editor.BuildScript`, and the telemetry check looks for `<t
 - **Split logs:** the same lines in the process's own folder: `play.jsonl`, `connections.jsonl` (`net.*`),
   `commands.jsonl` (`command.*` and every request), `metrics.jsonl` (samples, `frame.*`), `problems.jsonl` (Unity's
   warnings and errors), `session.json`. `play-net.ps1` puts them in the playtest's folder (`server/`, `client1/`, ...).
-- **Proof:** the template's EditMode tests (`TelemetryHubTests`), proto-netcore's PlayMode test (a host's API answers
-  and refuses outside the table), and `net-check.ps1 -Development` in CI (a probe reads all three processes' sockets
+- **Proof:** the template's EditMode tests (`TelemetryHubTests`), a game's PlayMode test (a host's API answers
+  and refuses outside the table), and the network check in CI (a probe reads all three processes' sockets
   and tries commands; the split logs are checked).
 
 ## The live view (M2)

@@ -1,7 +1,7 @@
 namespace NetWatchr.Core.Telemetry;
 
 /// <summary>
-/// Which file a kind of line goes in, the same split the game keeps (OddAcre.Proto.Telemetry's TelemetryHub.FileFor):
+/// Which file a kind of line goes in, the same split the game keeps (the game's Telemetry assembly's TelemetryHub.FileFor):
 /// a recording reads like the game's own logs, one small file per kind of thing.
 /// </summary>
 public static class LogKinds

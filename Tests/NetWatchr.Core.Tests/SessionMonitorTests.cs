@@ -17,11 +17,11 @@ public sealed class SessionMonitorTests
     private SessionMonitor Create() =>
         new(_directory, _connector, _recordings, _time, new DiagLog(new ListSink(_log), new LogRedactor()));
 
-    private static SessionRegistration Registration(int pid, string role, string? label, string product = "Proto - Netcore") =>
+    private static SessionRegistration Registration(int pid, string role, string? label, string product = "Example Game") =>
         new(1, pid, 5000 + pid, product, "0.1.0", role, label, "logs");
 
     private static string Hello(int pid, string role, string? label) =>
-        $$"""{"type":"hello","t":0,"protocol":1,"product":"Proto - Netcore","version":"0.1.0","role":"{{role}}","label":{{(label is null ? "null" : "\"" + label + "\"")}},"pid":{{pid}},"startedUtc":"2026-12-13T03:00:00Z","logs":"l","commands":[]}""";
+        $$"""{"type":"hello","t":0,"protocol":1,"product":"Example Game","version":"0.1.0","role":"{{role}}","label":{{(label is null ? "null" : "\"" + label + "\"")}},"pid":{{pid}},"startedUtc":"2026-12-13T03:00:00Z","logs":"l","commands":[]}""";
 
     private void Tick(TimeSpan by)
     {
@@ -42,7 +42,7 @@ public sealed class SessionMonitorTests
         monitor.Pump();
 
         SessionGroup session = monitor.Sessions.Should().ContainSingle().Subject;
-        session.Product.Should().Be("Proto - Netcore");
+        session.Product.Should().Be("Example Game");
         session.IsLive.Should().BeTrue();
         session.Processes.Select(p => (p.Name, p.Status)).Should().Equal(("server", ProcessStatus.Live), ("client1", ProcessStatus.Live));
         session.Processes[0].LatestSample!.Gauge("players").Should().Be(1);
@@ -50,10 +50,10 @@ public sealed class SessionMonitorTests
         changes.Should().BeGreaterThan(0);
 
         FakeRecording recording = _recordings.Begun.Single();
-        recording.Product.Should().Be("Proto - Netcore");
+        recording.Product.Should().Be("Example Game");
         recording.Lines.Select(l => l.Process + "/" + l.File).Should().Equal(
             "server/hello.jsonl", "server/metrics.jsonl", "client1/hello.jsonl", "client1/play.jsonl", "client1/connections.jsonl");
-        _log.Should().Contain(l => l.Contains("found Proto - Netcore client1 (client, process 2)"));
+        _log.Should().Contain(l => l.Contains("found Example Game client1 (client, process 2)"));
     }
 
     [Fact]
@@ -123,9 +123,9 @@ public sealed class SessionMonitorTests
     {
         using SessionMonitor monitor = Create();
         _directory.Add(Registration(1, "server", "server"));
-        _directory.Add(Registration(3, "local", null, product: "Proto - Other"));
+        _directory.Add(Registration(3, "local", null, product: "Other Game"));
         monitor.Pump();
-        monitor.Sessions.Select(s => s.Product).Should().BeEquivalentTo("Proto - Netcore", "Proto - Other");
+        monitor.Sessions.Select(s => s.Product).Should().BeEquivalentTo("Example Game", "Other Game");
 
         _connector.Connections[5001].Open = false;
         _directory.Remove(1);
@@ -137,7 +137,7 @@ public sealed class SessionMonitorTests
         monitor.Pump();
 
         monitor.Sessions.Should().HaveCount(3);
-        monitor.Sessions.Where(s => s.IsLive).Select(s => s.Product).Should().BeEquivalentTo("Proto - Netcore", "Proto - Other");
+        monitor.Sessions.Where(s => s.IsLive).Select(s => s.Product).Should().BeEquivalentTo("Example Game", "Other Game");
         monitor.Sessions.Last().IsLive.Should().BeFalse("ended sessions come after the live ones");
         _recordings.Begun.Should().HaveCount(3);
     }

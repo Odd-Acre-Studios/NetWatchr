@@ -52,14 +52,18 @@ public sealed partial class GamesViewModel : ObservableObject
 
     private readonly AppHost _host;
     private readonly Func<string, (GameProject? Game, string? Problem)> _load;
+    private readonly Func<IEnumerable<string>, IReadOnlyList<string>> _discover;
     private CancellationTokenSource? _work;
 
-    public GamesViewModel(AppHost host, Func<string, (GameProject? Game, string? Problem)>? load = null)
+    public GamesViewModel(AppHost host, Func<string, (GameProject? Game, string? Problem)>? load = null,
+        Func<IEnumerable<string>, IReadOnlyList<string>>? discover = null)
     {
         _host = host;
         _load = load ?? GameProjectLoader.Load;
+        _discover = discover ?? GameDiscovery.Find;
         foreach (string folder in host.Settings.GameFolders)
             Games.Add(Row(folder));
+        Discover();
         // Remember the names of the games that read now, for any whose folder later goes.
         if (Games.Any(g => g.Game is not null && !(host.Settings.GameNames.TryGetValue(g.Folder, out string? name) && name == g.Game.Product)))
             SaveFolders();
@@ -287,27 +291,53 @@ public sealed partial class GamesViewModel : ObservableObject
         if (PickFolder is null || await PickFolder() is not { Length: > 0 } folder)
             return;
         _host.Log.UserAction("added game folder " + folder);
+        if (_host.Settings.RemovedGames.Contains(folder, StringComparer.OrdinalIgnoreCase))
+            _host.UpdateSettings(s => s with { RemovedGames = s.RemovedGames.Where(f => !string.Equals(f, folder, StringComparison.OrdinalIgnoreCase)).ToList() });
+        SelectedGame = Include(folder);
+    }
+
+    /// <summary>
+    /// A folder in the list: the row it already has, or a new row at the end, or in the place of the same game whose
+    /// folder has gone (deleted and cloned again elsewhere: its sessions are kept under its product name, so nothing else
+    /// changes; Matt, 2026-12-20).
+    /// </summary>
+    private GameRowViewModel Include(string folder)
+    {
         GameRowViewModel? existing = Games.FirstOrDefault(g => string.Equals(g.Folder, folder, StringComparison.OrdinalIgnoreCase));
-        if (existing is null)
+        if (existing is not null)
+            return existing;
+        existing = Row(folder);
+        GameRowViewModel? moved = existing.Game is { } game
+            ? Games.FirstOrDefault(g => !FolderExists(g.Folder) && string.Equals(g.Title, game.Product, StringComparison.Ordinal))
+            : null;
+        if (moved is not null)
         {
-            existing = Row(folder);
-            // A game moved (deleted and cloned again elsewhere): the new folder takes the old one's place in the list.
-            // Its sessions are kept under its product name, so nothing else changes (Matt, 2026-12-20).
-            GameRowViewModel? moved = existing.Game is { } game
-                ? Games.FirstOrDefault(g => !FolderExists(g.Folder) && string.Equals(g.Title, game.Product, StringComparison.Ordinal))
-                : null;
-            if (moved is not null)
-            {
-                _host.Log.UserAction("game " + existing.Title + " moved from " + moved.Folder + " to " + folder);
-                Games[Games.IndexOf(moved)] = existing;
-            }
-            else
-            {
-                Games.Add(existing);
-            }
-            SaveFolders();
+            _host.Log.UserAction("game " + existing.Title + " moved from " + moved.Folder + " to " + folder);
+            Games[Games.IndexOf(moved)] = existing;
         }
-        SelectedGame = existing;
+        else
+        {
+            Games.Add(existing);
+        }
+        SaveFolders();
+        return existing;
+    }
+
+    /// <summary>
+    /// Adds the games found beside the listed ones and in the extra roots (<see cref="GameDiscovery"/>; Matt, 2026-12-21:
+    /// "autodiscovers games"), except those Matt removed. Runs at start and on Reload.
+    /// </summary>
+    private void Discover()
+    {
+        IReadOnlyList<string> roots = GameDiscovery.Roots(_host.Settings.GameRoots, Games.Select(g => g.Folder));
+        HashSet<string> removed = new(_host.Settings.RemovedGames, StringComparer.OrdinalIgnoreCase);
+        foreach (string folder in _discover(roots))
+        {
+            if (removed.Contains(folder) || Games.Any(g => string.Equals(g.Folder, folder, StringComparison.OrdinalIgnoreCase)))
+                continue;
+            GameRowViewModel row = Include(folder);
+            _host.Log.UserAction("found game " + row.Title + " in " + folder);
+        }
     }
 
     /// <summary>
@@ -340,6 +370,7 @@ public sealed partial class GamesViewModel : ObservableObject
         _host.Log.UserAction("removed game folder " + row.Folder);
         int at = Games.IndexOf(row);
         Games.Remove(row);
+        _host.UpdateSettings(s => s with { RemovedGames = [.. s.RemovedGames.Where(f => !string.Equals(f, row.Folder, StringComparison.OrdinalIgnoreCase)), row.Folder] });
         SaveFolders();
         SelectedGame = Games.Count == 0 ? null : Games[Math.Min(at, Games.Count - 1)];
     }
@@ -350,6 +381,7 @@ public sealed partial class GamesViewModel : ObservableObject
         _host.Log.UserAction("reloaded the game folders");
         foreach (GameRowViewModel row in Games)
             row.Reload(_load);
+        Discover();
         BuildDevelopmentCommand.NotifyCanExecuteChanged();
         LaunchCommand.NotifyCanExecuteChanged();
     }

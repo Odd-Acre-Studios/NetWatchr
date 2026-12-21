@@ -157,7 +157,7 @@ internal sealed class FakePlays : NetWatchr.Core.Games.IPlayRecords
 
     public NetWatchr.Core.Games.IPlayRecord Begin(NetWatchr.Core.Games.GameProject game, string stamp, string header) => new Record(this, stamp);
 
-    public (string Name, string Commit, bool Dirty) Repository(NetWatchr.Core.Games.GameProject game) => ("proto-test", "abc1234", false);
+    public (string Name, string Commit, bool Dirty) Repository(NetWatchr.Core.Games.GameProject game) => ("test-game", "abc1234", false);
 
     private sealed class Log : NetWatchr.Core.Games.ILogFollower
     {

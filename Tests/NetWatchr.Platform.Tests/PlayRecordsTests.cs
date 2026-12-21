@@ -7,7 +7,7 @@ public sealed class PlayRecordsTests : IDisposable
 {
     private readonly string _root = Path.Combine(Path.GetTempPath(), "NetWatchr.Tests", Guid.NewGuid().ToString("N"));
 
-    private GameProject Game() => new(_root, "Proto - Test", "Odd Acre Studios", "0.1.0", "6000.7.0f1", false) { PlaytestsFolder = Path.Combine(_root, "playtests") };
+    private GameProject Game() => new(_root, "Test Game", "Odd Acre Studios", "0.1.0", "6000.7.0f1", false) { PlaytestsFolder = Path.Combine(_root, "playtests") };
 
     [Fact]
     public void AGrowingLogIsReadAsItsWrittenAndFromTheStartWhenReplaced()

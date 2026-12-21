@@ -38,7 +38,29 @@ public sealed class NetworkCheckTests
     public void ACleanSessionPasses()
     {
         NetworkCheck.Failures(Clean()).Should().BeEmpty();
-        NetworkCheck.Summary(Clean()).Should().Be("13 events; 2 actions confirmed; 1 nodes placed");
+        NetworkCheck.Summary(Clean()).Should().Be("13 events; 2 actions confirmed; 1 nodes placed; gameplay rules: bound-items, confirmed, no-flip-flops, "
+            + "others-see-swings, own-belongings, own-inventory, same-world");
+    }
+
+    /// <summary>
+    /// <b>What breaks if this fails:</b> a different kind of game is failed for gameplay events it never logs (no actions
+    /// confirmed, no nodes), or a game that turned a rule on in its netwatchr.json isn't held to it (0.18.0).
+    /// </summary>
+    [Fact]
+    public void GameplayRulesRunOnlyWhenTheGameTurnsThemOn()
+    {
+        CheckedProcess Quiet(string label, string owner) => new(label, [Event("net.localPlayer", 1, ("owner", owner)), Event("net.player", 1, ("players", "2"))],
+            [], [], AllLogs, []);
+        CheckedProcess server = new("server", [Event("node.placed", 1, ("id", "1"), ("x", "1"), ("z", "1"))], [], [], AllLogs,
+            [Event("command.run", 3, ("player", "0"), ("name", "stats.clear"))]);
+        CheckInput other = Clean() with { Processes = [server, Quiet("client1", "1"), Quiet("client2", "2")], Rules = new HashSet<string>() };
+        NetworkCheck.Failures(other).Should().BeEmpty("only the generic rules run for a game that turned on none");
+        NetworkCheck.Summary(other).Should().Be("5 events; 0 actions confirmed; generic rules only");
+
+        CheckInput confirmed = other with { Rules = new HashSet<string> { "confirmed" } };
+        NetworkCheck.Failures(confirmed).Should().Equal("confirmed: client1 had no action confirmed by the server",
+            "confirmed: client2 had no action confirmed by the server");
+        NetworkCheck.Failures(other with { Rules = new HashSet<string> { "same-world" } }).Should().Contain("same world: client1 never showed node 1");
     }
 
     [Fact]
@@ -59,7 +81,7 @@ public sealed class NetworkCheckTests
     }
 
     /// <summary>
-    /// <b>What breaks if this fails:</b> a client that never joined says nothing of why (proto-character's CI, 2026-12-16:
+    /// <b>What breaks if this fails:</b> a client that never joined says nothing of why (a CI run, 2026-12-16:
     /// client1 left no log at all).
     /// </summary>
     [Fact]
@@ -187,7 +209,7 @@ public sealed class NetworkCheckTests
 
     /// <summary>
     /// <b>What breaks if this fails:</b> a player's swings don't show in the other windows, or the check fails a client
-    /// that met the player after the swing, or a swing in the session's last second (proto-character 2d).
+    /// that met the player after the swing, or a swing in the session's last second.
     /// </summary>
     [Fact]
     public void ASwingNotShownToAnotherClientFails()

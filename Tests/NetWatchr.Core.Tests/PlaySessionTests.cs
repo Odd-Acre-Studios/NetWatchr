@@ -9,8 +9,8 @@ namespace NetWatchr.Core.Tests;
 /// </summary>
 public sealed class PlaySessionTests
 {
-    private static readonly GameProject Game = new("G", "Proto - Woodcutting", "Odd Acre Studios", "0.1.4", "6000.7.0f1", Networked: false) { PlaytestsFolder = "P" };
-    private static readonly GameProject Networked = Game with { Product = "Proto - Netcore", Networked = true };
+    private static readonly GameProject Game = new("G", "Woodland Game", "Odd Acre Studios", "0.1.4", "6000.7.0f1", Networked: false) { PlaytestsFolder = "P" };
+    private static readonly GameProject Networked = Game with { Product = "Example Game", Networked = true };
 
     [Fact]
     public void APlaytestIsA1600By900WindowWithItsSeedAndANetworkedOneGetsEmulation()
@@ -24,7 +24,7 @@ public sealed class PlaySessionTests
         PlayRules.BuildFor(Game, Backend.Mono).Should().Be(BuildKind.Release);
         PlayRules.BuildFor(Networked, Backend.Mono).Should().Be(BuildKind.Development, "its F1 latency needs a development build");
         PlayRules.BuildFor(Game, Backend.Il2Cpp).Should().Be(BuildKind.Il2Cpp);
-        PlayRules.Executable(Game, Backend.Il2Cpp).Should().Be(Path.Combine("G", "Build", "Win64-IL2CPP", "Proto - Woodcutting.exe"));
+        PlayRules.Executable(Game, Backend.Il2Cpp).Should().Be(Path.Combine("G", "Build", "Win64-IL2CPP", "Woodland Game.exe"));
     }
 
     [Fact]
@@ -56,7 +56,7 @@ public sealed class PlaySessionTests
         shown.Should().Equal(new PlayLine("1.2 session.started seed=7", false), new PlayLine("NullReferenceException: boom", true),
             new PlayLine("3.4 node.gathered node=3", false));
         records.Lines.Should().Equal("1.2 session.started seed=7", "NullReferenceException: boom", "3.4 node.gathered node=3");
-        records.Header.Should().StartWith("# Playtest of Proto - Woodcutting, started 2026-12-13 07:00:00 UTC");
+        records.Header.Should().StartWith("# Playtest of Woodland Game, started 2026-12-13 07:00:00 UTC");
         records.Stamp.Should().Be("2026-12-13_07-00-00");
         records.Closing.Should().StartWith("# The game closed (exit 0) at ");
         records.Kept.Should().Be((Path.Combine("P", "2026-12-13_07-00-00", "player.log"), (string?)null),
@@ -185,7 +185,7 @@ public sealed class PlaySessionTests
             return new Record(this);
         }
 
-        public (string Name, string Commit, bool Dirty) Repository(GameProject game) => ("proto-woodcutting", "abc1234", false);
+        public (string Name, string Commit, bool Dirty) Repository(GameProject game) => ("woodland-game", "abc1234", false);
 
         private sealed class Record(FakeRecords records) : IPlayRecord
         {

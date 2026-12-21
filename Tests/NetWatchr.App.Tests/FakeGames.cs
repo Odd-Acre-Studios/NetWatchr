@@ -30,7 +30,7 @@ internal sealed class FakeGames : ISessionDirectory, ITelemetryConnector, IProce
     public List<(int ProcessId, string Line)> Received { get; } = [];
 
     /// <param name="logs">The folder the game says it logs to (its hello's "logs").</param>
-    public void Start(int pid, string role, string? label, string product = "Proto - Netcore", string logs = "l")
+    public void Start(int pid, string role, string? label, string product = "Example Game", string logs = "l")
     {
         _registered[pid] = new SessionRegistration(1, pid, 6000 + pid, product, "0.1.0", role, label, "logs");
         _alive.Add(pid);
@@ -66,7 +66,7 @@ internal sealed class FakeGames : ISessionDirectory, ITelemetryConnector, IProce
         int pid = ++_nextPid;
         var process = new FakeProcess(pid, this);
         Launched[pid] = (spec, process);
-        Start(pid, spec.Label == "server" ? "server" : "client", spec.Label, "Proto - Test");
+        Start(pid, spec.Label == "server" ? "server" : "client", spec.Label, "Test Game");
         return process;
     }
 

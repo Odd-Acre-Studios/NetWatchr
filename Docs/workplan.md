@@ -13,9 +13,9 @@ All dates in this file are UTC (YYYY-MM-DD).
 | M4 | Live controls: command table, emulation, diagnostics; restarts where needed | Done 2026-12-13 (v0.4.2, template `modules-v81`) |
 | M5 | CLI: `run` and `check`; the play scripts become wrappers or retire | Done 2026-12-13 (v0.6.0, template `modules-v83`: `check` and `play`; the play and check scripts retired) |
 
-Each milestone ends with Matt using it. Then the prototypes continue with proto-netcore 2b.
+Each milestone ends with Matt using it.
 
-After M5, NetWatchr grows with the prototypes that use it:
+After M5, NetWatchr grows with the games that use it (the release notes below name the projects of the time):
 
 - **0.7.0 (2026-12-13):** the network check's ninth rule, own belongings (proto-netcore 2b): every snapshot a client
   took matches what the server sent its player (version and fingerprint), and it took the server's last one.
@@ -90,6 +90,17 @@ it's next touched, and take it off this list.
 - `SessionsUiTests.cs` (10 places)
 
 ## Decisions (newest first)
+
+- **0.18.0 (2026-12-21):** games are found and say what they are (Matt: "how can we make it so it autodiscovers games
+  and their config/settings?"). A game is a Unity project with a `netwatchr.json` (`GameManifest`): NetWatchr finds
+  them beside the games it lists and in `GameRoots` (`GameDiscovery`; the app at start and on Reload, the CLI's new
+  `games` command), and a removed game stays removed (`RemovedGames`). Only a manifest makes a project a game, so old
+  projects with Odd Acre's telemetry don't flood the list. The network check's gameplay rules (same world, actions
+  confirmed, own inventory, flip-flops, belongings, Bound items, swings) run only when the manifest turns them on, so
+  a different kind of game isn't failed for events it never logs; the summary names the rules run. The manifest can
+  also name the tooling namespace and the player's window size. No more prototype framing (Matt: "a single project
+  with phases"): the template's fallback tooling namespace is `OddAcre.Template.Tooling` (the template is now
+  `unity-game-template`), and tests use neutral game names.
 
 - **0.17.0 (2026-12-21):** a design pass (Matt: "do a UI/UX design pass on NetWatchr", by his stack's house look).
   NetWatchr wears Darkroom, as Modelr and Klakr do: always dark, one blue (`#2563EB`) for actions and where you are,

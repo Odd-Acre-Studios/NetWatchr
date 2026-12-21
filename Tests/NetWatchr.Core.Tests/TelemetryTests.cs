@@ -10,10 +10,10 @@ public sealed class TelemetryParserTests
     [Fact]
     public void AHelloCarriesWhoTheProcessIsAndItsCommands()
     {
-        Hello hello = (Hello)TelemetryParser.Parse("""{"type":"hello","t":0.0,"utc":"2026-12-13T03:18:25.001Z","protocol":1,"product":"Proto - Netcore","version":"0.1.0","role":"client","label":"client1","pid":4242,"startedUtc":"2026-12-13T03:18:24.500Z","logs":"logs/client1","commands":[{"name":"gather.mode","description":"Every node passive or hotspot."}]}""")!;
+        Hello hello = (Hello)TelemetryParser.Parse("""{"type":"hello","t":0.0,"utc":"2026-12-13T03:18:25.001Z","protocol":1,"product":"Example Game","version":"0.1.0","role":"client","label":"client1","pid":4242,"startedUtc":"2026-12-13T03:18:24.500Z","logs":"logs/client1","commands":[{"name":"gather.mode","description":"Every node passive or hotspot."}]}""")!;
         hello.Should().BeEquivalentTo(new
         {
-            ProtocolVersion = 1, Product = "Proto - Netcore", Version = "0.1.0", Role = "client", Label = "client1", ProcessId = 4242,
+            ProtocolVersion = 1, Product = "Example Game", Version = "0.1.0", Role = "client", Label = "client1", ProcessId = 4242,
             LogsFolder = "logs/client1",
         });
         hello.StartedUtc.Should().Be(new DateTimeOffset(2026, 12, 13, 3, 18, 24, 500, TimeSpan.Zero));
@@ -50,8 +50,8 @@ public sealed class TelemetryParserTests
     [Fact]
     public void ASessionFileIsARegistration()
     {
-        SessionRegistration registration = SessionRegistration.Parse("""{"protocol":1,"product":"Proto - Netcore","version":"0.1.0","role":"server","label":null,"pid":77,"startedUtc":"x","logs":"l","port":53000}""")!;
-        registration.Should().Be(new SessionRegistration(1, 77, 53000, "Proto - Netcore", "0.1.0", "server", null, "l"));
+        SessionRegistration registration = SessionRegistration.Parse("""{"protocol":1,"product":"Example Game","version":"0.1.0","role":"server","label":null,"pid":77,"startedUtc":"x","logs":"l","port":53000}""")!;
+        registration.Should().Be(new SessionRegistration(1, 77, 53000, "Example Game", "0.1.0", "server", null, "l"));
         registration.Name.Should().Be("server");
         SessionRegistration.Parse("""{"pid":0,"port":5}""").Should().BeNull();
         SessionRegistration.Parse("{").Should().BeNull();
@@ -70,7 +70,7 @@ public sealed class ProcessStateTests
     private static readonly DateTimeOffset Start = new(2026, 12, 13, 3, 0, 0, TimeSpan.Zero);
 
     private static ProcessState Client(string role = "client") =>
-        new(new SessionRegistration(1, 10, 5000, "Proto - Netcore", "0.1.0", role, role == "server" ? "server" : "client1", "logs"));
+        new(new SessionRegistration(1, 10, 5000, "Example Game", "0.1.0", role, role == "server" ? "server" : "client1", "logs"));
 
     private static Sample SampleAt(double seconds, double fps = 144, double worst = 10, double rtt = 55) =>
         new(seconds, fps, worst, new Dictionary<string, double>(), [new ConnectionSample(1, rtt)]);
@@ -200,8 +200,8 @@ public sealed class SessionTextTests
 
     private static ProcessState Live(string role, params ConnectionSample[] connections)
     {
-        var process = new ProcessState(new SessionRegistration(1, 9, 5000, "Proto - Netcore", "0.1.0", role, role == "server" ? "server" : "client1", "l"));
-        process.Apply(new Hello(1, "Proto - Netcore", "0.1.0", role, null, 9, Now, "", []), Now);
+        var process = new ProcessState(new SessionRegistration(1, 9, 5000, "Example Game", "0.1.0", role, role == "server" ? "server" : "client1", "l"));
+        process.Apply(new Hello(1, "Example Game", "0.1.0", role, null, 9, Now, "", []), Now);
         process.Apply(new Sample(12, 143.6, 9, new Dictionary<string, double> { ["players"] = 2 }, connections), Now);
         return process;
     }

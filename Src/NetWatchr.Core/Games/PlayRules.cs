@@ -27,7 +27,7 @@ public sealed record PlayPlan
 }
 
 /// <summary>
-/// A single-player session: the player in a 1600x900 window (or full screen, or headless), its gameplay lines
+/// A single-player session: the player in a window (1600x900 unless its <c>netwatchr.json</c> says otherwise) (or full screen, or headless), its gameplay lines
 /// (<c>[play]</c> events) and errors shown as they happen and saved in its own folder among the game's playtests
 /// (<see cref="PlaytestsOf"/>): <c>&lt;UTC time&gt;/session.log</c>, with the full player log (<c>player.log</c>), a
 /// networked game's background server (<c>server.log</c>) and whatever the game saves there itself (its screenshots,
@@ -60,7 +60,8 @@ public static class PlayRules
         else if (plan.Fullscreen)
             arguments.AddRange(["-screen-fullscreen", "1"]);
         else
-            arguments.AddRange(["-screen-fullscreen", "0", "-screen-width", "1600", "-screen-height", "900"]);
+            arguments.AddRange(["-screen-fullscreen", "0", "-screen-width", game.Manifest.WindowWidth.ToString(CultureInfo.InvariantCulture),
+                "-screen-height", game.Manifest.WindowHeight.ToString(CultureInfo.InvariantCulture)]);
         if (plan.Seed is int seed)
             arguments.AddRange(["-seed", seed.ToString(CultureInfo.InvariantCulture)]);
         arguments.AddRange(plan.Extra);

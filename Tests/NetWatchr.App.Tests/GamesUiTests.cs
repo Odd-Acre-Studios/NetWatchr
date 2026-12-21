@@ -11,12 +11,17 @@ namespace NetWatchr.App.Tests;
 /// </summary>
 public sealed class GamesUiTests : IDisposable
 {
-    private readonly string _folder = Path.Combine(Path.GetTempPath(), "NetWatchr.Tests", Guid.NewGuid().ToString("N"), "proto-test");
+    private readonly string _folder = Path.Combine(Path.GetTempPath(), "NetWatchr.Tests", Guid.NewGuid().ToString("N"), "test-game");
 
-    public GamesUiTests() => MakeGame(_folder, "Proto - Test");
+    public GamesUiTests() => MakeGame(_folder, "Test Game");
 
-    private static void MakeGame(string folder, string product)
+    private static void MakeGame(string folder, string product, bool manifest = false)
     {
+        if (manifest)
+        {
+            Directory.CreateDirectory(folder);
+            File.WriteAllText(Path.Combine(folder, "netwatchr.json"), "{}");
+        }
         Directory.CreateDirectory(Path.Combine(folder, "ProjectSettings"));
         Directory.CreateDirectory(Path.Combine(folder, "Packages"));
         Directory.CreateDirectory(Path.Combine(folder, "Build", "Win64"));
@@ -35,10 +40,10 @@ public sealed class GamesUiTests : IDisposable
     public Task DraggingAGameMovesItAndTheOrderIsKept() => TestApp.Run(() =>
     {
         string root = Path.GetDirectoryName(_folder)!;
-        string second = Path.Combine(root, "proto-second");
-        string third = Path.Combine(root, "proto-third");
-        MakeGame(second, "Proto - Second");
-        MakeGame(third, "Proto - Third");
+        string second = Path.Combine(root, "second-game");
+        string third = Path.Combine(root, "third-game");
+        MakeGame(second, "Second Game");
+        MakeGame(third, "Third Game");
         using UiHarness ui = UiHarness.Start(saved: new MemorySettings { Stored = new Core.Settings.AppSettings { GameFolders = [_folder, second, third] } });
         ShowGames(ui);
         GamesViewModel games = ui.ViewModel.Games;
@@ -46,14 +51,35 @@ public sealed class GamesUiTests : IDisposable
         Control Item(int index) => list.ContainerFromIndex(index) ?? throw new InvalidOperationException("No item " + index);
 
         ui.Click(Item(2));
-        games.Games.Select(g => g.Title).Should().Equal(["Proto - Test", "Proto - Second", "Proto - Third"], "a click selects, it doesn't move");
+        games.Games.Select(g => g.Title).Should().Equal(["Test Game", "Second Game", "Third Game"], "a click selects, it doesn't move");
 
         ui.Drag(Item(2), Item(0));
 
-        games.Games.Select(g => g.Title).Should().Equal("Proto - Third", "Proto - Test", "Proto - Second");
-        games.SelectedGame!.Title.Should().Be("Proto - Third", "the dragged game stays selected");
+        games.Games.Select(g => g.Title).Should().Equal("Third Game", "Test Game", "Second Game");
+        games.SelectedGame!.Title.Should().Be("Third Game", "the dragged game stays selected");
         ui.Settings.Stored.GameFolders.Should().Equal([third, _folder, second], "the order is saved for the next run");
-        ui.LogText.Should().Contain("moved game Proto - Third to place 1");
+        ui.LogText.Should().Contain("moved game Third Game to place 1");
+    });
+
+    /// <summary>
+    /// <b>What breaks if this fails:</b> a new game cloned beside the others has to be added by hand (Matt, 2026-12-21:
+    /// "autodiscovers games"), or a game Matt removed keeps coming back (0.18.0).
+    /// </summary>
+    [Fact]
+    public Task AGameBesideTheOthersIsFoundAndStaysGoneOnceRemoved() => TestApp.Run(() =>
+    {
+        string found = Path.Combine(Path.GetDirectoryName(_folder)!, "example-game");
+        MakeGame(found, "Example Game", manifest: true);
+        using UiHarness ui = Start(_folder);
+        GamesViewModel games = ui.ViewModel.Games;
+        games.Games.Select(g => g.Title).Should().Equal(["Test Game", "Example Game"], "the game beside the listed one is found at start");
+        ui.LogText.Should().MatchRegex(@"found game Example Game in \S*example-game", "logged (the user folder redacted)");
+
+        ui.Click(ui.Named<ListBox>("GameList").ContainerFromIndex(1)!);
+        ui.Click(ui.Named<Button>("RemoveGameButton"));
+        ui.Click(ui.Named<Button>("ReloadGamesButton"));
+        games.Games.Select(g => g.Title).Should().Equal(["Test Game"], "a removed game isn't found again");
+        ui.Settings.Stored.RemovedGames.Should().Equal(found);
     });
 
     private static UiHarness Start(string folder)
@@ -81,7 +107,7 @@ public sealed class GamesUiTests : IDisposable
         ui.Settle();
 
         GameRowViewModel row = games.Games.Single();
-        (row.Title, row.Detail).Should().Be(("Proto - Test", "v0.3.0  |  Unity 6000.7.0f1  |  networked"));
+        (row.Title, row.Detail).Should().Be(("Test Game", "v0.3.0  |  Unity 6000.7.0f1  |  networked"));
         games.SelectedGame.Should().Be(row);
         ui.Settings.Stored.GameFolders.Should().Equal(_folder);
     });
@@ -95,23 +121,23 @@ public sealed class GamesUiTests : IDisposable
     public Task AGameClonedAgainElsewhereTakesItsOldPlaceWhenItsNewFolderIsAdded() => TestApp.Run(() =>
     {
         string root = Path.GetDirectoryName(_folder)!;
-        string other = Path.Combine(root, "proto-other");
-        string gone = Path.Combine(root, "proto-test-old-clone");
-        string moved = Path.Combine(root, "elsewhere", "proto-test");
-        MakeGame(other, "Proto - Other");
-        MakeGame(moved, "Proto - Test");
+        string other = Path.Combine(root, "other-game");
+        string gone = Path.Combine(root, "test-game-old-clone");
+        string moved = Path.Combine(root, "elsewhere", "test-game");
+        MakeGame(other, "Other Game");
+        MakeGame(moved, "Test Game");
         var saved = new MemorySettings
         {
             Stored = new Core.Settings.AppSettings
             {
                 GameFolders = [gone, other],
-                GameNames = new Dictionary<string, string> { [gone] = "Proto - Test", [other] = "Proto - Other" },
+                GameNames = new Dictionary<string, string> { [gone] = "Test Game", [other] = "Other Game" },
             },
         };
         using UiHarness ui = UiHarness.Start(saved: saved);
         ShowGames(ui);
         GamesViewModel games = ui.ViewModel.Games;
-        games.Games.Select(g => g.Title).Should().Equal(["Proto - Test", "Proto - Other"], "a game whose folder is gone keeps its name");
+        games.Games.Select(g => g.Title).Should().Equal(["Test Game", "Other Game"], "a game whose folder is gone keeps its name");
 
         games.PickFolder = () => Task.FromResult<string?>(moved);
         ui.Click(ui.Named<Button>("AddGameButton"));
@@ -120,7 +146,7 @@ public sealed class GamesUiTests : IDisposable
         games.Games.Select(g => g.Folder).Should().Equal([moved, other], "the new clone takes the old one's place, not a second row");
         games.Games[0].Game.Should().NotBeNull();
         ui.Settings.Stored.GameFolders.Should().Equal(moved, other);
-        ui.Settings.Stored.GameNames.Should().ContainKey(moved).WhoseValue.Should().Be("Proto - Test");
+        ui.Settings.Stored.GameNames.Should().ContainKey(moved).WhoseValue.Should().Be("Test Game");
     });
 
     [Fact]
@@ -153,7 +179,7 @@ public sealed class GamesUiTests : IDisposable
 
         games.StopAllCommand.Execute(null);
         ui.Run(TimeSpan.FromSeconds(4));
-        ui.LogText.Should().Contain("User: launch Proto - Test: 2 client(s), headless False, bots True").And.Contain("User: stop all");
+        ui.LogText.Should().Contain("User: launch Test Game: 2 client(s), headless False, bots True").And.Contain("User: stop all");
         games.Output.Last().Should().EndWith("Stopped: client1 quit, client2 quit, server quit.");
         ui.ViewModel.Sessions.Processes.Should().OnlyContain(p => p.Status == "ended");
     });
@@ -206,8 +232,8 @@ public sealed class GamesUiTests : IDisposable
     public Task ADevelopmentBuildRunsAndReportsItsResult() => TestApp.Run(() =>
     {
         using UiHarness ui = Start(_folder);
-        ui.Builds.Files.Add(Path.Combine(_folder, "Build", "Win64", "Proto - Test_Data", "Managed", "OddAcre.Proto.Telemetry.dll"));
-        ui.Builds.Files.Add(Path.Combine(_folder, "Build", "LinuxServer", "Proto - Test_Data", "Managed", "OddAcre.Proto.Telemetry.dll"));
+        ui.Builds.Files.Add(Path.Combine(_folder, "Build", "Win64", "Test Game_Data", "Managed", "OddAcre.Template.Tooling.Telemetry.dll"));
+        ui.Builds.Files.Add(Path.Combine(_folder, "Build", "LinuxServer", "Test Game_Data", "Managed", "OddAcre.Template.Tooling.Telemetry.dll"));
         ui.Click(ui.Named<Button>("BuildDevelopmentButton"));
         ui.Run(TimeSpan.FromSeconds(1));
 
@@ -295,8 +321,8 @@ public sealed class GamesUiTests : IDisposable
     [Fact]
     public Task BuildFirstIsKeptForEachGame() => TestApp.Run(() =>
     {
-        string second = Path.Combine(Path.GetDirectoryName(_folder)!, "proto-second");
-        MakeGame(second, "Proto - Second");
+        string second = Path.Combine(Path.GetDirectoryName(_folder)!, "second-game");
+        MakeGame(second, "Second Game");
         var saved = new MemorySettings { Stored = new Core.Settings.AppSettings { GameFolders = [_folder, second] } };
         using (UiHarness ui = UiHarness.Start(saved: saved))
         {
@@ -339,6 +365,6 @@ public sealed class GamesUiTests : IDisposable
         games.Output.Last().Should().MatchRegex(@"The game closed\. Session saved: \d{4}-\d\d-\d\d_\d\d-\d\d-\d\d\.log$");
         games.Watching.Should().BeFalse();
         ui.Plays.Saved.Should().StartWith("1.2 session.started seed=7").And.Contain(line => line.StartsWith("# The game closed (exit 0)", StringComparison.Ordinal));
-        ui.LogText.Should().Contain("User: play Proto - Test (seed 482913)");
+        ui.LogText.Should().Contain("User: play Test Game (seed 482913)");
     });
 }

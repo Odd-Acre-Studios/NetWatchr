@@ -107,7 +107,7 @@ public sealed partial class GameBuilder(IBuildWorkspace workspace, TimeProvider 
 
     /// <summary>
     /// How long the editor gets to exit once its log says the build succeeded. Past it, it's stopped and the build counts
-    /// (proto-numbers, 2026-12-16: the Linux server built in 19 s, then the editor never exited and Start waited 10 minutes).
+    /// (2026-12-16: the Linux server built in 19 s, then the editor never exited and Start waited 10 minutes).
     /// </summary>
     public static readonly TimeSpan ExitGrace = TimeSpan.FromSeconds(60);
 

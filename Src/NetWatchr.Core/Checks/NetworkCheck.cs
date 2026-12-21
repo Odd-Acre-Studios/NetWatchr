@@ -23,9 +23,11 @@ public sealed record ProbeFinding(string Label, string Role, int Protocol, int C
 /// <param name="LeftRegistered">Processes still registered after the session.</param>
 /// <param name="Notes">What's known of each process as the session ended (<see cref="ProcessNote"/>), by label; added to a
 /// client's "never got its own player". Null for a saved session.</param>
+/// <param name="Rules">The gameplay rules the game turned on (<see cref="NetworkCheck.OptionalRules"/>, from its
+/// <c>netwatchr.json</c>); null runs every rule.</param>
 public sealed record CheckInput(int Clients, IReadOnlyList<CheckedProcess> Processes, IReadOnlyList<ProbeFinding>? Probe,
     IReadOnlyList<(string Label, string Outcome)>? Stops, IReadOnlyList<int> LeftRegistered,
-    IReadOnlyDictionary<string, string>? Notes = null);
+    IReadOnlyDictionary<string, string>? Notes = null, IReadOnlySet<string>? Rules = null);
 
 /// <summary>
 /// The network check: a server and bot clients, their logs and live telemetry checked against each other. The same
@@ -43,21 +45,37 @@ public sealed record CheckInput(int Clients, IReadOnlyList<CheckedProcess> Proce
 /// itself); and every process quit when asked and unregistered.</item>
 /// <item>Split logs: every process wrote its session.json, play, connections and metrics logs; the server's commands log
 /// shows stats.clear run.</item>
-/// <item>Own belongings (games that send belongings snapshots, proto-netcore 2b on): every snapshot a client took holds
+/// <item>Own belongings (games that send belongings snapshots): every snapshot a client took holds
 /// what the server sent its player (the same fingerprint for the same version), and it took the server's last one
 /// (unless that was sent in the session's last second).</item>
-/// <item>Bound items stay their owner's (proto-netcore 2c on): a Bound item dropped on the ground is shown to no client
+/// <item>Bound items stay their owner's: a Bound item dropped on the ground is shown to no client
 /// but its owner's (Matt: like Diablo 4, only the owner sees it).</item>
-/// <item>Others see swings (games that log <c>swing.shown</c>, proto-character 2d on): every swing the server saw a player
+/// <item>Others see swings (games that log <c>swing.shown</c>): every swing the server saw a player
 /// start, every other client saw (<c>swing.seen</c>, the same player and count), unless it started before that client
 /// knew the player (<c>swings.known</c>) or in the session's last second.</item>
 /// </list>
+/// Rules 1, 2, 7 and 8 hold for every Odd Acre networked game and always run. The others judge one kind of game's
+/// gameplay (gathering, inventories, belongings, swings), so a game turns them on by name in its <c>netwatchr.json</c>
+/// (<see cref="OptionalRules"/>; 0.18.0): a different kind of game isn't failed for events it never logs.
 /// </summary>
 public static class NetworkCheck
 {
+    /// <summary>The gameplay rules a game can turn on, by the name its manifest uses, with what each checks.</summary>
+    public static IReadOnlyDictionary<string, string> OptionalRules { get; } = new Dictionary<string, string>(StringComparer.Ordinal)
+    {
+        ["same-world"] = "3. every node the server placed (node.placed), every client shows in the same place (node.shown)",
+        ["confirmed"] = "4. every client had actions confirmed by the server (*.confirmed)",
+        ["own-inventory"] = "5. every count the server granted a player (inventory.granted), its client saw (inventory.changed)",
+        ["no-flip-flops"] = "6. nothing shown falling (node.fell) comes back within a second (node.regrown)",
+        ["own-belongings"] = "9. every belongings snapshot a client took (belongings.received) is what the server sent (belongings.sent)",
+        ["bound-items"] = "10. a Bound item dropped (item.dropped) is shown (ground.shown) to its owner's client only",
+        ["others-see-swings"] = "11. every swing the server saw (swing.shown), every other client saw (swing.seen)",
+    };
+
     public static IReadOnlyList<string> Failures(CheckInput input)
     {
         var failures = new List<string>();
+        bool On(string rule) => input.Rules is null || input.Rules.Contains(rule);
         CheckedProcess? server = input.Processes.FirstOrDefault(p => p.Label == "server");
         List<string> clients = Enumerable.Range(1, input.Clients).Select(n => "client" + Text(n)).ToList();
         CheckedProcess? Process(string label) => input.Processes.FirstOrDefault(p => p.Label == label);
@@ -89,7 +107,7 @@ public static class NetworkCheck
         }
 
         // 3. Same world.
-        Dictionary<string, GameEvent> placed = (server?.Events ?? []).Where(e => e.Name == "node.placed")
+        Dictionary<string, GameEvent> placed = (On("same-world") ? server?.Events ?? [] : []).Where(e => e.Name == "node.placed")
             .GroupBy(e => e.Field("id") ?? "").ToDictionary(g => g.Key, g => g.Last());
         foreach (string label in clients)
         {
@@ -111,14 +129,14 @@ public static class NetworkCheck
         }
 
         // 4. Actions confirmed.
-        foreach (string label in clients)
+        foreach (string label in On("confirmed") ? clients : [])
         {
             if (!(Process(label)?.Events ?? []).Any(e => e.Name.EndsWith(".confirmed", StringComparison.Ordinal)))
                 failures.Add("confirmed: " + label + " had no action confirmed by the server");
         }
 
         // 5. Own inventory.
-        foreach (string label in clients)
+        foreach (string label in On("own-inventory") ? clients : [])
         {
             if (!owners.TryGetValue(label, out string? owner))
                 continue;
@@ -141,7 +159,7 @@ public static class NetworkCheck
         }
 
         // 6. No flip-flops.
-        foreach (string label in clients)
+        foreach (string label in On("no-flip-flops") ? clients : [])
         {
             List<GameEvent> events = (Process(label)?.Events ?? []).ToList();
             foreach (GameEvent fell in events.Where(e => e.Name == "node.fell"))
@@ -199,7 +217,7 @@ public static class NetworkCheck
 
         // 9. Own belongings.
         double serverEnd = (server?.Events ?? []).Select(e => e.Seconds).DefaultIfEmpty(0).Max();
-        foreach (string label in clients)
+        foreach (string label in On("own-belongings") ? clients : [])
         {
             if (!owners.TryGetValue(label, out string? owner))
                 continue;
@@ -227,7 +245,7 @@ public static class NetworkCheck
         }
 
         // 10. Bound items stay their owner's.
-        Dictionary<string, string> boundDrops = (server?.Events ?? []).Where(e => e.Name == "item.dropped" && e.Field("bound") == "true")
+        Dictionary<string, string> boundDrops = (On("bound-items") ? server?.Events ?? [] : []).Where(e => e.Name == "item.dropped" && e.Field("bound") == "true")
             .GroupBy(e => e.Field("ground") ?? "").ToDictionary(g => g.Key, g => g.Last().Field("player") ?? "");
         foreach (string label in clients)
         {
@@ -240,7 +258,7 @@ public static class NetworkCheck
             }
         }
         // 11. Others see swings.
-        List<GameEvent> swingsShown = (server?.Events ?? []).Where(e => e.Name == "swing.shown" && serverEnd - e.Seconds >= 1).ToList();
+        List<GameEvent> swingsShown = (On("others-see-swings") ? server?.Events ?? [] : []).Where(e => e.Name == "swing.shown" && serverEnd - e.Seconds >= 1).ToList();
         foreach (string label in clients)
         {
             if (!owners.TryGetValue(label, out string? owner) || Process(label) is not { } client)
@@ -262,13 +280,16 @@ public static class NetworkCheck
         return failures;
     }
 
-    /// <summary>A line for the summary: events, actions confirmed, nodes placed.</summary>
+    /// <summary>A line for the summary: events, actions confirmed, nodes placed (where that rule runs), and the rules run.</summary>
     public static string Summary(CheckInput input)
     {
         int events = input.Processes.Sum(p => p.Events.Count);
         int confirmed = input.Processes.Sum(p => p.Events.Count(e => e.Name.EndsWith(".confirmed", StringComparison.Ordinal)));
         int placed = input.Processes.Where(p => p.Label == "server").SelectMany(p => p.Events).Count(e => e.Name == "node.placed");
-        return F($"{events} events; {confirmed} actions confirmed; {placed} nodes placed");
+        IEnumerable<string> gameplay = input.Rules ?? OptionalRules.Keys;
+        string rules = gameplay.Any() ? "gameplay rules: " + string.Join(", ", gameplay.Order(StringComparer.Ordinal)) : "generic rules only";
+        bool nodes = input.Rules is null || input.Rules.Contains("same-world");
+        return F($"{events} events; {confirmed} actions confirmed") + (nodes ? F($"; {placed} nodes placed") : "") + "; " + rules;
     }
 
     private static int Int(string? text) => int.TryParse(text, NumberStyles.Integer, CultureInfo.InvariantCulture, out int value) ? value : 0;

@@ -49,7 +49,7 @@ public static class GameProjectLoader
         if (!Directory.Exists(folder))
             return (null, "the folder doesn't exist");
         return GameProjectReader.Read(Path.GetFullPath(folder), Read("ProjectSettings", "ProjectVersion.txt"),
-            Read("ProjectSettings", "ProjectSettings.asset"), Read("Packages", "manifest.json"), AssemblyNames(folder));
+            Read("ProjectSettings", "ProjectSettings.asset"), Read("Packages", "manifest.json"), AssemblyNames(folder), Read(GameManifest.FileName));
     }
 
     /// <summary>The names of the project's assembly definitions, under Assets/ only (never Library/ or Packages/).</summary>

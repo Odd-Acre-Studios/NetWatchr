@@ -11,7 +11,7 @@ public enum FlagSeverity
 public sealed record Flag(DateTimeOffset AtUtc, string Process, FlagSeverity Severity, string Kind, string Text);
 
 /// <summary>
-/// When something counts as off. Thresholds are deliberately plain numbers, tuned from playtests (proto-netcore 2a:
+/// When something counts as off. Thresholds are deliberately plain numbers, tuned from playtests (2026-12:
 /// a localhost round trip is 50-60 ms; a server runs at 120 fps for a 60 Hz tick).
 /// </summary>
 public static class HealthRules
@@ -28,7 +28,7 @@ public static class HealthRules
     /// <summary>
     /// A server below this can't keep its 60 Hz tick (Netcode then batches ticks). 5% under the tick rate, not at it: a
     /// frame rate measured over a quarter second reads 59.8 now and then on a server that's keeping up, and at exactly
-    /// 60 a 3-hour soak flagged it every 10 seconds for minutes (proto-netcore, 2026-12-18: 170 of 42,275 samples under
+    /// 60 a 3-hour soak flagged it every 10 seconds for minutes (2026-12-18: 170 of 42,275 samples under
     /// 59.5, the server steady at 60 throughout).
     /// </summary>
     public const double ServerMinimumFps = 57;

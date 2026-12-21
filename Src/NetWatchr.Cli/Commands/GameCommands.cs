@@ -179,3 +179,37 @@ internal static class Cli
         }
     }
 }
+
+/// <summary>
+/// <c>netwatchr-cli games [ROOT...]</c>: the games found in the folders given (or the current one's), each a Unity
+/// project with a <c>netwatchr.json</c>, as the app's Games page finds them (<see cref="GameDiscovery"/>).
+/// </summary>
+internal sealed class GamesCommand : Command<GamesCommand.Settings>
+{
+    public sealed class Settings : CommandSettings
+    {
+        [CommandArgument(0, "[ROOT]")]
+        [Description("Folders to look in (default: the current folder).")]
+        public string[] Roots { get; init; } = [];
+    }
+
+    public override int Execute(CommandContext context, Settings settings, CancellationToken cancellationToken)
+    {
+        IReadOnlyList<string> roots = settings.Roots.Length > 0 ? settings.Roots : [Directory.GetCurrentDirectory()];
+        IReadOnlyList<string> found = GameDiscovery.Find(roots);
+        if (found.Count == 0)
+        {
+            AnsiConsole.WriteLine("No games found (a game is a Unity project with a " + GameManifest.FileName + ").");
+            return 0;
+        }
+        foreach (string folder in found)
+        {
+            (GameProject? game, string? problem) = GameProjectLoader.Load(folder);
+            string checks = game is null ? "" : game.Manifest.Checks.Count == 0 ? "generic checks" : "checks: " + string.Join(", ", game.Manifest.Checks.Order(StringComparer.Ordinal));
+            AnsiConsole.WriteLine(game is null
+                ? folder + ": not usable: " + problem
+                : game.Product + " " + game.Version + " (Unity " + game.UnityVersion + ", " + (game.Networked ? "networked" : "not networked") + "; " + checks + ")  " + folder);
+        }
+        return 0;
+    }
+}

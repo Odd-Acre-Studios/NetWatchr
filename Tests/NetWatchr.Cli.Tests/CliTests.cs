@@ -41,6 +41,29 @@ public sealed class CliTests
         exitCode.Should().NotBe(0);
     }
 
+    /// <summary><b>What breaks if this fails:</b> the CLI finds games differently from the app's Games page (0.18.0).</summary>
+    [Fact]
+    public void GamesListsTheProjectsWithAManifest()
+    {
+        string root = Path.Combine(Path.GetTempPath(), "NetWatchr.Tests", Guid.NewGuid().ToString("N"));
+        string game = Path.Combine(root, "example");
+        Directory.CreateDirectory(Path.Combine(game, "ProjectSettings"));
+        File.WriteAllText(Path.Combine(game, "ProjectSettings", "ProjectVersion.txt"), "m_EditorVersion: 6000.7.0f1\n");
+        File.WriteAllText(Path.Combine(game, "ProjectSettings", "ProjectSettings.asset"), "PlayerSettings:\n  productName: Example Game\n  bundleVersion: 0.2.0\n");
+        File.WriteAllText(Path.Combine(game, "netwatchr.json"), """{"checks": ["confirmed"]}""");
+        try
+        {
+            (int exitCode, string output) = Run("games", root);
+            exitCode.Should().Be(0);
+            output.Should().Contain("Example Game 0.2.0").And.Contain("checks: confirmed");
+            Run("games", Path.Combine(root, "example")).Output.Should().Contain("No games found");
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
     [Fact]
     public void WithNoGameRunningSessionsSaysSo()
     {
@@ -61,13 +84,13 @@ public sealed class CliTests
         int port = ((IPEndPoint)game.LocalEndpoint).Port;
         int pid = Environment.ProcessId;
         File.WriteAllText(Path.Combine(folder, pid + ".json"),
-            $$"""{"protocol":1,"product":"Proto - Netcore","version":"0.1.0","role":"client","label":"client1","pid":{{pid}},"logs":"l","port":{{port}}}""");
+            $$"""{"protocol":1,"product":"Example Game","version":"0.1.0","role":"client","label":"client1","pid":{{pid}},"logs":"l","port":{{port}}}""");
         CancellationToken cancel = TestContext.Current.CancellationToken;
         Task serve = Task.Run(async () =>
         {
             using TcpClient watcher = await game.AcceptTcpClientAsync(cancel);
             byte[] lines = Encoding.UTF8.GetBytes(
-                $$"""{"type":"hello","t":0,"protocol":1,"product":"Proto - Netcore","version":"0.1.0","role":"client","label":"client1","pid":{{pid}},"startedUtc":"2026-12-13T03:00:00Z","logs":"l","commands":[]}""" + "\n"
+                $$"""{"type":"hello","t":0,"protocol":1,"product":"Example Game","version":"0.1.0","role":"client","label":"client1","pid":{{pid}},"startedUtc":"2026-12-13T03:00:00Z","logs":"l","commands":[]}""" + "\n"
                 + """{"type":"sample","t":12,"fps":143.6,"worstFrameMs":9,"gauges":{"players":2},"connections":[{"id":1,"rttMs":56.3}]}""" + "\n");
             await watcher.GetStream().WriteAsync(lines, cancel);
             await Task.Delay(3000, cancel);
@@ -75,7 +98,7 @@ public sealed class CliTests
 
         (int exitCode, string output) = Run("sessions", "--seconds", "1.5", "--folder", folder);
         exitCode.Should().Be(0);
-        output.Should().Contain("Proto - Netcore").And.Contain("client1").And.Contain("live").And.Contain("56 ms").And.Contain("144 fps");
+        output.Should().Contain("Example Game").And.Contain("client1").And.Contain("live").And.Contain("56 ms").And.Contain("144 fps");
         await serve;
         Directory.Delete(folder, recursive: true);
     }

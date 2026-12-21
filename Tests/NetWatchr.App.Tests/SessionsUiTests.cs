@@ -32,7 +32,7 @@ public sealed class SessionsUiTests
         SessionsViewModel sessions = ui.ViewModel.Sessions;
         sessions.Processes.Select(p => p.Name).Should().Equal("server", "client1");
         SessionHeaderRow header = sessions.Rows[0].Should().BeOfType<SessionHeaderRow>().Subject;
-        header.Heading.Should().MatchRegex(@"^Proto - Netcore  \d{4}-\d\d-\d\d \d\d:\d\d UTC$");
+        header.Heading.Should().MatchRegex(@"^Example Game  \d{4}-\d\d-\d\d \d\d:\d\d UTC$");
         (header.Summary, header.Expanded, header.Tone).Should().Be(("2 processes", true, Tone.Good));
         sessions.Rows.Skip(1).Should().Equal(sessions.Processes, "a live session is expanded");
         ProcessRowViewModel client = sessions.Processes[1];
@@ -177,13 +177,13 @@ public sealed class SessionsUiTests
         ui.Run(TimeSpan.FromSeconds(3));
         header.Expanded.Should().BeTrue("Matt opened it by hand: his choice stands");
 
-        ui.Games.Start(3, "client", "client1", product: "Proto - Other");
+        ui.Games.Start(3, "client", "client1", product: "Other Game");
         ui.Run(TimeSpan.FromSeconds(1));
         ui.Games.Stop(3, unregister: true);
         ui.Run(TimeSpan.FromSeconds(3));
-        var other = sessions.Rows.OfType<SessionHeaderRow>().Single(h => h.Heading.StartsWith("Proto - Other", StringComparison.Ordinal));
+        var other = sessions.Rows.OfType<SessionHeaderRow>().Single(h => h.Heading.StartsWith("Other Game", StringComparison.Ordinal));
         (other.Expanded, other.Tone, other.Summary).Should().Be((false, Tone.Muted, "1 process, ended"), "an ended run folds away by itself");
-        ui.LogText.Should().Contain("User: collapse Proto - Netcore");
+        ui.LogText.Should().Contain("User: collapse Example Game");
     });
 
     /// <summary>

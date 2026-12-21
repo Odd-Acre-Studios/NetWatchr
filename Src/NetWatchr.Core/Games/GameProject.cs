@@ -13,14 +13,14 @@ namespace NetWatchr.Core.Games;
 /// <param name="Networked">Whether it uses Unity Netcode: only then is there a server and clients to launch.</param>
 /// <param name="Tooling">
 /// The namespace of the game's shared tooling assemblies (its build script in <c>.Editor</c>, NetWatchr's telemetry in
-/// <c>.Telemetry</c>), read from its assembly definitions: the template's <c>OddAcre.Proto</c>, or a game's own, such as
+/// <c>.Telemetry</c>), read from its assembly definitions or its <c>netwatchr.json</c>: a game's own, such as
 /// <c>OddAcre.FireflyRow.Tooling</c>.
 /// </param>
 public sealed record GameProject(string Folder, string Product, string Company, string Version, string UnityVersion, bool Networked,
     string Tooling = GameProject.TemplateTooling)
 {
-    /// <summary>The tooling namespace of the template and every prototype made from it.</summary>
-    public const string TemplateTooling = "OddAcre.Proto";
+    /// <summary>The tooling namespace of the Odd Acre game template (unity-game-template), for a project that names none.</summary>
+    public const string TemplateTooling = "OddAcre.Template.Tooling";
 
     /// <summary>The class whose static methods make each kind of build (<c>-executeMethod</c>).</summary>
     public string BuildScript => Tooling + ".Editor.BuildScript";
@@ -57,6 +57,9 @@ public sealed record GameProject(string Folder, string Product, string Company, 
     /// machine, and NetWatchr shouldn't even notice"). Set when the project is loaded (<c>GameProjectLoader</c>).
     /// </summary>
     public string PlaytestsFolder { get; init; } = "";
+
+    /// <summary>What the game's <c>netwatchr.json</c> says (<see cref="GameManifest.None"/> without one).</summary>
+    public GameManifest Manifest { get; init; } = GameManifest.None;
 }
 
 /// <summary>Reads a Unity project's files (their text; Platform does the reading from disk).</summary>
@@ -64,8 +67,9 @@ public static partial class GameProjectReader
 {
     /// <summary>The project, or null with why it isn't one.</summary>
     /// <param name="assemblies">The names of the project's assembly definitions (<c>Assets/**/*.asmdef</c>), to find its tooling.</param>
+    /// <param name="netwatchr">Its <c>netwatchr.json</c>'s text (<see cref="GameManifest"/>), or null without one.</param>
     public static (GameProject? Game, string? Problem) Read(string folder, string? projectVersion, string? projectSettings, string? manifest,
-        IEnumerable<string>? assemblies = null)
+        IEnumerable<string>? assemblies = null, string? netwatchr = null)
     {
         if (projectVersion is null || projectSettings is null)
             return (null, "not a Unity project (no ProjectSettings/ProjectVersion.txt or ProjectSettings.asset)");
@@ -73,8 +77,16 @@ public static partial class GameProjectReader
         string? product = Setting(projectSettings, "productName");
         if (unity is null || string.IsNullOrWhiteSpace(product))
             return (null, "its project settings have no editor version or product name");
+        GameManifest ours = GameManifest.None;
+        if (netwatchr is not null)
+        {
+            (GameManifest? parsed, string? problem) = GameManifest.Parse(netwatchr);
+            if (parsed is null)
+                return (null, problem);
+            ours = parsed;
+        }
         return (new GameProject(folder, product, Setting(projectSettings, "companyName") ?? "", Setting(projectSettings, "bundleVersion") ?? "?",
-            unity, manifest is not null && UsesNetcode(manifest), ToolingOf(assemblies ?? [])), null);
+            unity, manifest is not null && UsesNetcode(manifest), ours.Tooling ?? ToolingOf(assemblies ?? [])) { Manifest = ours }, null);
     }
 
     /// <summary>
@@ -92,7 +104,7 @@ public static partial class GameProjectReader
     public static string? EditorVersion(string projectVersion) =>
         EditorVersionLine().Match(projectVersion) is { Success: true } match ? match.Groups[1].Value : null;
 
-    /// <summary>A top-level player setting (<c>  productName: Proto - Netcore</c>).</summary>
+    /// <summary>A top-level player setting (<c>  productName: Firefly Row</c>).</summary>
     public static string? Setting(string projectSettings, string name)
     {
         foreach (string line in projectSettings.Split('\n'))
