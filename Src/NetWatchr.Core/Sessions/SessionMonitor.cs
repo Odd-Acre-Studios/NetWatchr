@@ -89,10 +89,13 @@ public sealed class SessionMonitor : IDisposable
             Changed?.Invoke();
     }
 
-    /// <summary>A process the monitor knows (watched now, or in a session it remembers), or null.</summary>
+    /// <summary>
+    /// The latest process with this id that the monitor knows (watched now, or in a session it remembers), or null.
+    /// Windows hands ids out again, so one id can be several processes, even in one session.
+    /// </summary>
     public ProcessState? Find(int processId) =>
         _watched.TryGetValue(processId, out Watched? watched) ? watched.Process
-            : _sessions.SelectMany(s => s.Processes).FirstOrDefault(p => p.ProcessId == processId);
+            : _sessions.SelectMany(s => s.Processes.Reverse()).FirstOrDefault(p => p.ProcessId == processId);
 
     private int _requests;
 
@@ -250,7 +253,7 @@ public sealed class SessionMonitor : IDisposable
 
     private void EndSessionIfDone(SessionGroup session, DateTimeOffset now)
     {
-        if (session.Processes.Any(p => _watched.ContainsKey(p.ProcessId)))
+        if (_watched.Values.Any(w => w.Session == session))
             return;
         session.EndedUtc = now;
         if (session.Recording is { } recording)

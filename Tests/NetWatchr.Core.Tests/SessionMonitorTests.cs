@@ -142,6 +142,49 @@ public sealed class SessionMonitorTests
         _recordings.Begun.Should().HaveCount(3);
     }
 
+    /// <summary>Windows hands ids out again: an id another game now has mustn't keep a finished session open.</summary>
+    [Fact]
+    public void ASessionEndsEvenIfAnotherGameNowHasOneOfItsProcessIds()
+    {
+        using SessionMonitor monitor = Create();
+        _directory.Add(Registration(1, "server", "server"));
+        _directory.Add(Registration(7, "client", "client1"));
+        monitor.Pump();
+        Stop(monitor, 7);
+        _directory.Add(Registration(7, "local", null, product: "Other Game"));
+        Tick(SessionMonitor.ScanInterval);
+        monitor.Pump();
+        Stop(monitor, 1);
+
+        monitor.Sessions.Select(s => (s.Product, s.IsLive)).Should().Equal(("Other Game", true), ("Example Game", false));
+    }
+
+    [Fact]
+    public void AProcessIdReusedWithinOneSessionFindsTheLatestProcess()
+    {
+        using SessionMonitor monitor = Create();
+        _directory.Add(Registration(1, "server", "server"));
+        _directory.Add(Registration(7, "client", "client1"));
+        monitor.Pump();
+        Stop(monitor, 7);
+        _directory.Add(Registration(7, "client", "client2"));
+        Tick(SessionMonitor.ScanInterval);
+        monitor.Pump();
+        Stop(monitor, 7);
+
+        monitor.Sessions.Single().Processes.Select(p => p.Name).Should().Equal("server", "client1", "client2");
+        monitor.Find(7)!.Name.Should().Be("client2");
+    }
+
+    private void Stop(SessionMonitor monitor, int pid)
+    {
+        _connector.Connections[5000 + pid].Open = false;
+        _directory.Remove(pid);
+        monitor.Pump();
+        Tick(SessionMonitor.UnregisterGrace);
+        monitor.Pump();
+    }
+
     private sealed class ListSink(List<string> lines) : IDiagSink
     {
         public void Write(DiagLevel level, string scope, string message) => lines.Add(scope + ": " + message);

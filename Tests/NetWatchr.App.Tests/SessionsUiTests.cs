@@ -328,6 +328,44 @@ public sealed class SessionsUiTests
     });
 
     /// <summary>
+    /// The same id twice in one session (2026-12-24: hours of overlapping test runs were one session, and two of its
+    /// clients were both process 100444; the page stopped refreshing, and a click on the heading closed NetWatchr).
+    /// </summary>
+    [Fact]
+    public Task AProcessIdReusedWithinOneSessionGetsItsOwnRowAndTheHeadingStillClicks() => TestApp.Run(() =>
+    {
+        using UiHarness ui = UiHarness.Start();
+        ui.Games.Start(1, "server", "server");
+        ui.Games.Start(7, "client", "client1");
+        ui.Run(TimeSpan.FromSeconds(1));
+        ui.Games.Stop(7, unregister: false);
+        ui.Run(TimeSpan.FromSeconds(3));
+        ui.Games.Start(7, "client", "client2");
+        ui.Run(TimeSpan.FromSeconds(2));
+
+        SessionsViewModel sessions = ui.ViewModel.Sessions;
+        sessions.Rows.OfType<SessionHeaderRow>().Should().ContainSingle("the server ran throughout");
+        sessions.Processes.Select(p => (p.Name, p.ProcessId, p.Status)).Should().Equal(
+            ("server", 1, "live"), ("client1", 7, "lost"), ("client2", 7, "live"));
+
+        ListBox list = ui.Named<ListBox>("ProcessList");
+        Control Heading() => list.GetVisualDescendants().OfType<Button>().First(button => button.Name == "SessionHeading");
+        ui.Click(Heading());
+        ui.Run(TimeSpan.FromMilliseconds(300));
+        sessions.Rows.Should().ContainSingle("a click collapses it");
+        ui.Click(Heading());
+        ui.Run(TimeSpan.FromMilliseconds(300));
+        sessions.Rows.Should().HaveCount(4);
+
+        sessions.SelectedProcess = sessions.Processes[1];
+        ui.Settle();
+        ui.Named<TextBlock>("DetailTitle").Text.Should().Be("client1  (client, process 7)");
+        sessions.SelectedProcess = sessions.Processes[2];
+        ui.Settle();
+        ui.Named<TextBlock>("DetailTitle").Text.Should().Be("client2  (client, process 7)");
+    });
+
+    /// <summary>
     /// Matt, 2026-12-14: "something to the session so I can quickly cleanly quit the whole session". A real click on
     /// the heading's Stop all asks every running process of that session to quit, the clients before the server.
     /// </summary>

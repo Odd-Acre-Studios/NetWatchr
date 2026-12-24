@@ -91,6 +91,13 @@ it's next touched, and take it off this list.
 
 ## Decisions (newest first)
 
+- **0.19.1 (2026-12-24):** a process id reused within one session no longer closes NetWatchr (Matt clicked a session's
+  heading: "Can't have my tools crashing"). Hours of overlapping test runs were one session, Windows gave two of its
+  clients the same id, and the Sessions page named its rows by session and id: it stopped refreshing, then a click
+  closed the app. The 2026-12-14 fix covered only an id reused by a later session. A row is now its process
+  (`ProcessState`), so an id can repeat anywhere. Also: a session ends even if another game now has one of its ids, and
+  an ended process no longer shows the log, folder or Restart of the newer process with its id.
+
 - **0.19.0 (2026-12-24):** Unreal games (Matt: "Is there any way you can wire it into NetWatchr so I don't have to run
   scripts to play it?", "Don't break unity functionality"). An Unreal project with a `netwatchr.json` is found, built,
   played, launched and checked as a Unity one is; only the engine's part is new (TECHARCH, "Unreal games"). The game
