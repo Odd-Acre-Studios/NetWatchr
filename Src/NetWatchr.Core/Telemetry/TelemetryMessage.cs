@@ -238,7 +238,7 @@ public static class TelemetryParser
     internal static double? Number(JsonElement element, string name) =>
         element.TryGetProperty(name, out JsonElement value) && value.ValueKind == JsonValueKind.Number ? value.GetDouble() : null;
 
-    private static DateTimeOffset Time(JsonElement element, string name) =>
+    internal static DateTimeOffset Time(JsonElement element, string name) =>
         DateTimeOffset.TryParse(Text(element, name), CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal,
             out DateTimeOffset time) ? time : DateTimeOffset.MinValue;
 }

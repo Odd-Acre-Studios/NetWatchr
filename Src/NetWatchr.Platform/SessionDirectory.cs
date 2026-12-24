@@ -7,7 +7,8 @@ namespace NetWatchr.Platform;
 
 /// <summary>
 /// The folder game processes register in (a game's Telemetry assembly): one <c>&lt;pid&gt;.json</c> per running process,
-/// deleted when it stops. A file whose process has gone (a crash) is skipped, never deleted: it's the game's. A server
+/// deleted when it stops. A file whose process has gone (a crash) is skipped, never deleted: it's the game's; so is one
+/// whose id some other program has now. A server
 /// in a container registers as <c>&lt;container&gt;.json</c>: it's read as the <c>docker run</c> NetWatchr started it with
 /// (<paramref name="containers"/>), and skipped if NetWatchr didn't start it.
 /// </summary>
@@ -16,6 +17,9 @@ public sealed class SessionDirectory(string folder, ContainerRegistry? container
     /// <summary><c>%LOCALAPPDATA%\OddAcre\Telemetry\Sessions</c>, where every Odd Acre game registers by default.</summary>
     public static string Default =>
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "OddAcre", "Telemetry", "Sessions");
+
+    /// <summary>How far a process's start time and the time its game writes may disagree.</summary>
+    private static readonly TimeSpan ClockSlack = TimeSpan.FromSeconds(2);
 
     public string Folder { get; } = folder;
 
@@ -41,7 +45,7 @@ public sealed class SessionDirectory(string folder, ContainerRegistry? container
             }
             if (registration?.Container is { } container)
                 registration = containers is not null && containers.TryGetProcess(container, out int runner) ? registration with { ProcessId = runner } : null;
-            if (registration is not null && IsAlive(registration.ProcessId))
+            if (registration is not null && IsRunning(registration.ProcessId, registration.Container is null ? registration.StartedUtc : default))
                 found.Add(registration);
         }
         return found;
@@ -52,12 +56,15 @@ public sealed class SessionDirectory(string folder, ContainerRegistry? container
             ? container
             : processId.ToString(CultureInfo.InvariantCulture)) + ".json"));
 
-    public bool IsAlive(int processId)
+    public bool IsAlive(int processId) => IsRunning(processId, default);
+
+    /// <summary>Whether the process runs and, if the game said when it started, already did then: a later one only got its id.</summary>
+    private static bool IsRunning(int processId, DateTimeOffset registered)
     {
         try
         {
             using Process process = Process.GetProcessById(processId);
-            return !process.HasExited;
+            return !process.HasExited && (registered == default || process.StartTime.ToUniversalTime() <= registered + ClockSlack);
         }
         catch (ArgumentException)
         {

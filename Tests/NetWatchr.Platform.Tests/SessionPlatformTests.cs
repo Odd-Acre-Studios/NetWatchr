@@ -11,9 +11,9 @@ public sealed class SessionDirectoryTests : IDisposable
 
     public SessionDirectoryTests() => Directory.CreateDirectory(_folder);
 
-    private void Register(int pid, int port = 5000) =>
+    private void Register(int pid, int port = 5000, DateTimeOffset? startedUtc = null) =>
         File.WriteAllText(Path.Combine(_folder, pid + ".json"),
-            $$"""{"protocol":1,"product":"Example Game","version":"0.1.0","role":"server","label":"server","pid":{{pid}},"logs":"l","port":{{port}}}""");
+            $$"""{"protocol":1,"product":"Example Game","version":"0.1.0","role":"server","label":"server","pid":{{pid}},"logs":"l","port":{{port}}{{(startedUtc is { } at ? ",\"startedUtc\":\"" + at.UtcDateTime.ToString("yyyy-MM-ddTHH:mm:ss.fffZ", System.Globalization.CultureInfo.InvariantCulture) + "\"" : "")}}}""");
 
     [Fact]
     public void RunningProcessesAreFoundAndDeadOnesAndJunkSkipped()
@@ -45,6 +45,23 @@ public sealed class SessionDirectoryTests : IDisposable
         FluentActions.Invoking(() => directory.Scan()).Should().NotThrow();
         directory.Scan().Should().BeEmpty("a protected process isn't a game NetWatchr watches");
         directory.IsAlive(4).Should().BeFalse();
+    }
+
+    /// <summary>
+    /// <b>What breaks if this fails:</b> sessions nobody started. A killed game leaves its file, Windows gives its id to
+    /// some other program, and NetWatchr shows that program as the game (2026-12-24: dozens in one morning).
+    /// </summary>
+    [Fact]
+    public void ARegistrationOlderThanTheProcessThatHasItsIdIsSkipped()
+    {
+        using var self = System.Diagnostics.Process.GetCurrentProcess();
+        DateTimeOffset began = self.StartTime.ToUniversalTime();
+        var directory = new SessionDirectory(_folder);
+
+        Register(self.Id, startedUtc: began.AddHours(-1));
+        directory.Scan().Should().BeEmpty("the game that wrote it had the id before this process did");
+        Register(self.Id, startedUtc: began.AddSeconds(3));
+        directory.Scan().Should().ContainSingle("a game registers once it's running");
     }
 
     private static bool CanInspect(int processId)

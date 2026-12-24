@@ -91,6 +91,11 @@ it's next touched, and take it off this list.
 
 ## Decisions (newest first)
 
+- **0.19.2 (2026-12-24):** sessions nobody started no longer show. A killed game can't delete its session file, so when
+  Windows gave its id to some other program, NetWatchr listed that program as the game for as long as it ran. That is
+  also where 0.19.1's repeated id came from. A file now counts only if the process with its id was already
+  running when the game wrote it (`startedUtc`). The files are still never deleted: they're the game's.
+
 - **0.19.1 (2026-12-24):** a process id reused within one session no longer closes NetWatchr (Matt clicked a session's
   heading: "Can't have my tools crashing"). Hours of overlapping test runs were one session, Windows gave two of its
   clients the same id, and the Sessions page named its rows by session and id: it stopped refreshing, then a click
