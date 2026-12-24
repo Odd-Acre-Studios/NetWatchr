@@ -4,7 +4,7 @@ namespace NetWatchr.Platform;
 
 /// <summary>
 /// Finds Odd Acre games without being told where they are (Matt, 2026-12-21: "make it so it autodiscovers games"):
-/// every folder directly inside a root that is a Unity project with a <c>netwatchr.json</c> at its root.
+/// every folder directly inside a root that is a Unity or Unreal project with a <c>netwatchr.json</c> at its root.
 /// </summary>
 public static class GameDiscovery
 {
@@ -38,16 +38,20 @@ public static class GameDiscovery
         return found.Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.OrdinalIgnoreCase).ToList();
     }
 
-    /// <summary>A Unity project with a <c>netwatchr.json</c>: a game asks to be found, so old projects nobody plays stay out.</summary>
+    /// <summary>A Unity or Unreal project with a <c>netwatchr.json</c>: a game asks to be found, so old projects nobody plays stay out.</summary>
     public static bool IsGame(string folder)
     {
         try
         {
-            return File.Exists(Path.Combine(folder, "ProjectSettings", "ProjectVersion.txt")) && File.Exists(Path.Combine(folder, GameManifest.FileName));
+            return File.Exists(Path.Combine(folder, GameManifest.FileName))
+                && (File.Exists(Path.Combine(folder, "ProjectSettings", "ProjectVersion.txt")) || UnrealProject(folder) is not null);
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
             return false;
         }
     }
+
+    /// <summary>The folder's <c>.uproject</c>, which makes it an Unreal project, or null.</summary>
+    public static string? UnrealProject(string folder) => Directory.EnumerateFiles(folder, "*.uproject").Order(StringComparer.OrdinalIgnoreCase).FirstOrDefault();
 }

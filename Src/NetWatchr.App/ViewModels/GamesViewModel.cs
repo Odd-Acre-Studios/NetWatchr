@@ -30,7 +30,7 @@ public sealed partial class GameRowViewModel(string folder, string? rememberedNa
         Title = game?.Product ?? rememberedName ?? Path.GetFileName(Folder.TrimEnd('\\', '/'));
         Detail = game is null
             ? "Not usable: " + problem
-            : "v" + game.Version + "  |  Unity " + game.UnityVersion + "  |  " + (game.Networked ? "networked" : "not networked (nothing to launch)");
+            : "v" + game.Version + "  |  " + game.Engine + " " + game.EngineVersion + "  |  " + (game.Networked ? "networked" : "not networked (nothing to launch)");
     }
 }
 
@@ -197,7 +197,9 @@ public sealed partial class GamesViewModel : ObservableObject
         try
         {
             BuildFirst = SelectedGame is { } row && _host.Settings.BuildFirst.TryGetValue(row.Folder, out string? saved)
-                && Enum.TryParse(saved, ignoreCase: true, out BuildFirst choice) ? choice : BuildFirst.No;
+                && Enum.TryParse(saved, ignoreCase: true, out BuildFirst choice) ? choice
+                // An Unreal build with nothing changed takes seconds, so it's always made unless Matt says otherwise.
+                : SelectedGame?.Game?.Engine == GameEngine.Unreal ? BuildFirst.Development : BuildFirst.No;
         }
         finally
         {
@@ -213,7 +215,7 @@ public sealed partial class GamesViewModel : ObservableObject
     {
         if (BuildFirst != BuildFirst.No || StaleBuild(game) is not { } problem)
             return true;
-        string build = game.Executable + "@" + File.GetLastWriteTimeUtc(game.Executable).Ticks.ToString(CultureInfo.InvariantCulture);
+        string build = game.BuildOutput + "@" + File.GetLastWriteTimeUtc(game.BuildOutput).Ticks.ToString(CultureInfo.InvariantCulture);
         if (_staleWarned == build)
             return true;
         _staleWarned = build;
@@ -241,7 +243,7 @@ public sealed partial class GamesViewModel : ObservableObject
         _host.Log.UserAction("play " + game.Product + (Seed != 0 ? " (seed " + Seed + ")" : "") + ", build first " + BuildFirst);
         if (BuildFirst != BuildFirst.No && !await Build(game, BuildFirst == BuildFirst.Release ? BuildKind.Release : BuildKind.Development, cancel))
             return;
-        if (!File.Exists(game.Executable))
+        if (!File.Exists(game.BuildOutput))
         {
             Say("No build yet: choose Build first, or build it.");
             return;
@@ -253,7 +255,11 @@ public sealed partial class GamesViewModel : ObservableObject
         // Cancel lit); the lines keep coming here until it closes.
         var up = new TaskCompletionSource();
         Task<PlayResult> watching = _host.Play.RunAsync(game, new PlayPlan { Seed = Seed != 0 ? Seed : null }, wait: true,
-            new Progress<PlayLine>(line => Say((line.Problem ? "! " : "") + line.Text)), CancellationToken.None, () => up.TrySetResult());
+            new Progress<PlayLine>(line => Say((line.Problem ? "! " : "") + line.Text)), CancellationToken.None, player =>
+            {
+                _host.Launcher.Track(player);
+                up.TrySetResult();
+            });
         await Task.WhenAny(up.Task, watching);
         Watching = true;
         Launching?.Invoke();
@@ -411,7 +417,7 @@ public sealed partial class GamesViewModel : ObservableObject
         _host.Log.UserAction(F($"launch {game.Product}: {Plan.Clients} client(s), headless {Plan.Headless}, bots {Plan.Bots}, latency {Plan.LatencyMs} ms, loss {Plan.LossPercent}%, build first {BuildFirst}"));
         if (BuildFirst != BuildFirst.No && !await Build(game, BuildFirst == BuildFirst.Release ? BuildKind.Release : BuildKind.Development, cancel))
             return;
-        if (!File.Exists(game.Executable))
+        if (!File.Exists(game.BuildOutput))
         {
             Say("No build yet: choose Build first, or build it.");
             return;
@@ -443,7 +449,7 @@ public sealed partial class GamesViewModel : ObservableObject
     private async Task Relaunch()
     {
         _host.Log.UserAction("relaunch");
-        if (_host.Launcher.Launched.Count > 0)
+        if (_host.Launcher.AnyRunning)
             await StopAll();
         await Launch();
     }
@@ -452,7 +458,7 @@ public sealed partial class GamesViewModel : ObservableObject
     private async Task StopAll()
     {
         _host.Log.UserAction("stop all");
-        if (_host.Launcher.Launched.Count == 0)
+        if (!_host.Launcher.AnyRunning)
         {
             Say("Nothing NetWatchr launched is running.");
             return;

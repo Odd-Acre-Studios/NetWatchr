@@ -91,6 +91,13 @@ it's next touched, and take it off this list.
 
 ## Decisions (newest first)
 
+- **0.19.0 (2026-12-24):** Unreal games (Matt: "Is there any way you can wire it into NetWatchr so I don't have to run
+  scripts to play it?", "Don't break unity functionality"). An Unreal project with a `netwatchr.json` is found, built,
+  played, launched and checked as a Unity one is; only the engine's part is new (TECHARCH, "Unreal games"). The game
+  brings the same telemetry, so the Sessions page and the check needed nothing. **Stop all now quits a single-player
+  game too**, of either engine: asked with `app.quit`, killed after ten seconds. Build first starts as Development for
+  an Unreal game, since it has no build to pick up. The network check says "its log", not "its Unity log".
+
 - **0.18.0 (2026-12-21):** games are found and say what they are (Matt: "how can we make it so it autodiscovers games
   and their config/settings?"). A game is a Unity project with a `netwatchr.json` (`GameManifest`): NetWatchr finds
   them beside the games it lists and in `GameRoots` (`GameDiscovery`; the app at start and on Reload, the CLI's new

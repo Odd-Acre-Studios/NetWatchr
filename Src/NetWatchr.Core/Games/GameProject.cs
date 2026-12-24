@@ -2,25 +2,44 @@ using System.Text.RegularExpressions;
 
 namespace NetWatchr.Core.Games;
 
+/// <summary>The engine a game is made with: what builds it, and the command lines its processes take.</summary>
+public enum GameEngine
+{
+    Unity,
+    Unreal,
+}
+
 /// <summary>
-/// A Unity game NetWatchr can build and launch: a folder Matt added, read from its own project files (never from
-/// NetWatchr's settings, so a version bump or a Unity upgrade shows at once).
+/// A game NetWatchr can build and launch: a folder Matt added, read from its own project files (never from
+/// NetWatchr's settings, so a version bump or an engine upgrade shows at once).
 /// </summary>
-/// <param name="Folder">The project's root (where <c>ProjectSettings/</c> is).</param>
-/// <param name="Product">The player's name (<c>productName</c>), which is also its executable's name.</param>
-/// <param name="Version">The game's version (<c>bundleVersion</c>).</param>
-/// <param name="UnityVersion">The editor it's built with (<c>ProjectVersion.txt</c>).</param>
-/// <param name="Networked">Whether it uses Unity Netcode: only then is there a server and clients to launch.</param>
+/// <param name="Folder">The project's root (where <c>ProjectSettings/</c> or the <c>.uproject</c> is).</param>
+/// <param name="Product">The player's name (<c>productName</c>; Unreal's <c>ProjectName</c>); a Unity player's executable has it too.</param>
+/// <param name="Version">The game's version (<c>bundleVersion</c>; Unreal's <c>ProjectVersion</c>).</param>
+/// <param name="EngineVersion">The engine it's built with (<c>ProjectVersion.txt</c>; the <c>.uproject</c>'s <c>EngineAssociation</c>).</param>
+/// <param name="Networked">Whether it uses Unity Netcode, or has an Unreal server target: only then is there a server and clients to launch.</param>
 /// <param name="Tooling">
 /// The namespace of the game's shared tooling assemblies (its build script in <c>.Editor</c>, NetWatchr's telemetry in
 /// <c>.Telemetry</c>), read from its assembly definitions or its <c>netwatchr.json</c>: a game's own, such as
 /// <c>OddAcre.FireflyRow.Tooling</c>.
 /// </param>
-public sealed record GameProject(string Folder, string Product, string Company, string Version, string UnityVersion, bool Networked,
+public sealed record GameProject(string Folder, string Product, string Company, string Version, string EngineVersion, bool Networked,
     string Tooling = GameProject.TemplateTooling)
 {
     /// <summary>The tooling namespace of the Odd Acre game template (unity-game-template), for a project that names none.</summary>
     public const string TemplateTooling = "OddAcre.Template.Tooling";
+
+    public GameEngine Engine { get; init; } = GameEngine.Unity;
+
+    /// <summary>Unreal: where its engine is installed (empty when it isn't).</summary>
+    public string EngineFolder { get; init; } = "";
+
+    /// <summary>Unreal: its <c>.uproject</c>'s name, which its build targets are named for.</summary>
+    public string ProjectName { get; init; } = "";
+
+    public string ProjectFile => Path.Combine(Folder, ProjectName + ".uproject");
+
+    public string EngineBinaries => Path.Combine(EngineFolder, "Engine", "Binaries", "Win64");
 
     /// <summary>The class whose static methods make each kind of build (<c>-executeMethod</c>).</summary>
     public string BuildScript => Tooling + ".Editor.BuildScript";
@@ -28,10 +47,16 @@ public sealed record GameProject(string Folder, string Product, string Company, 
     /// <summary>The assembly that is NetWatchr's telemetry: in a development build and in no other.</summary>
     public string TelemetryAssembly => Tooling + ".Telemetry";
 
-    /// <summary>Where the Odd Acre build script puts the Windows player (BuildScript.OutputFolder).</summary>
-    public string BuildFolder => Path.Combine(Folder, "Build", "Win64");
+    /// <summary>
+    /// Where the Odd Acre build script puts the Windows player (BuildScript.OutputFolder), or Unreal its modules.
+    /// </summary>
+    public string BuildFolder => Engine == GameEngine.Unreal ? Path.Combine(Folder, "Binaries", "Win64") : Path.Combine(Folder, "Build", "Win64");
 
-    public string Executable => Path.Combine(BuildFolder, Product + ".exe");
+    /// <summary>What a client runs: the Unity player, or the Unreal engine (given the project).</summary>
+    public string Executable => Engine == GameEngine.Unreal ? Path.Combine(EngineBinaries, "UnrealEditor.exe") : Path.Combine(BuildFolder, Product + ".exe");
+
+    /// <summary>The file that's there once the game is built, as new as its last build: Unity's player, or <see cref="UnrealBuilder"/>'s mark.</summary>
+    public string BuildOutput => Engine == GameEngine.Unreal ? Path.Combine(BuildFolder, "netwatchr-build.txt") : Executable;
 
     /// <summary>
     /// Where a networked game's Linux dedicated server goes (BuildScript.LinuxServerOutputFolder): run in a container,

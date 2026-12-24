@@ -182,7 +182,7 @@ public sealed partial class MainWindow : Window
     private async Task<string?> PickFolderAsync()
     {
         IReadOnlyList<IStorageFolder> picked = await StorageProvider.OpenFolderPickerAsync(
-            new FolderPickerOpenOptions { Title = "Add a game: its Unity project folder", AllowMultiple = false });
+            new FolderPickerOpenOptions { Title = "Add a game: its Unity or Unreal project folder", AllowMultiple = false });
         return picked.Count == 0 ? null : picked[0].TryGetLocalPath();
     }
 

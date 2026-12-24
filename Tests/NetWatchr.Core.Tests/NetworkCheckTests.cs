@@ -88,11 +88,11 @@ public sealed class NetworkCheckTests
     public void AClientThatNeverJoinedSaysHowItEndedAndWhatItPrinted()
     {
         string note = ProcessNote.Describe(true, 125, false, ["docker: Error response from daemon: port is already allocated.", "", "second"]);
-        note.Should().Be("it exited early, exit code 125; it wrote no Unity log; it printed: docker: Error response from daemon: port is already allocated. | second");
+        note.Should().Be("it exited early, exit code 125; it wrote no log; it printed: docker: Error response from daemon: port is already allocated. | second");
         CheckedProcess lonely = Client("client2", "2") with { Events = [] };
         NetworkCheck.Failures(Clean() with { Processes = [Server(), Client("client1", "1"), lonely], Notes = new Dictionary<string, string> { ["client2"] = note } })
             .Should().Contain("joined: client2 never got its own player (" + note + ")");
-        ProcessNote.Describe(false, null, true, []).Should().Be("it was still running; it wrote its Unity log; it printed nothing");
+        ProcessNote.Describe(false, null, true, []).Should().Be("it was still running; it wrote its log; it printed nothing");
     }
 
     [Fact]

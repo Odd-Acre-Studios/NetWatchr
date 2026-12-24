@@ -339,6 +339,46 @@ public sealed class GamesUiTests : IDisposable
         again.Named<ComboBox>("BuildFirstChoice").SelectedItem.Should().Be(BuildFirst.Development);
     });
 
+    /// <summary>
+    /// <b>What breaks if this fails:</b> the only way out of a single-player game is its own window (Matt, 2026-12-24: "I
+    /// don't want to have to alt-f4 to close the server every time").
+    /// </summary>
+    [Fact]
+    public Task StopAllQuitsASinglePlayerGame() => TestApp.Run(() =>
+    {
+        using UiHarness ui = Start(_folder);
+        ui.ViewModel.Games.StaleBuild = _ => null;
+        ui.Click(ui.Named<Button>("StartButton"));
+        ui.Run(TimeSpan.FromSeconds(3));
+        ui.Games.Launched.Should().ContainSingle();
+
+        ShowGames(ui);
+        ui.Click(ui.Named<Button>("StopAllButton"));
+        ui.Run(TimeSpan.FromSeconds(4));
+        FakeGames.FakeProcess player = ui.Games.Launched.Values.Single().Process;
+        (player.HasExited, player.Killed).Should().Be((true, false), "asked, it quit by itself");
+        ui.ViewModel.Games.Output.Should().Contain(line => line.EndsWith("Stopped: player quit.", StringComparison.Ordinal));
+    });
+
+    [Fact]
+    public Task AnUnrealGameSaysItsEngineAndBuildsFirstUnlessToldNotTo() => TestApp.Run(() =>
+    {
+        string folder = Path.Combine(Path.GetDirectoryName(_folder)!, "raid");
+        Directory.CreateDirectory(Path.Combine(folder, "Source"));
+        File.WriteAllText(Path.Combine(folder, "Raid.uproject"), """{"EngineAssociation":"0.0-none"}""");
+        File.WriteAllText(Path.Combine(folder, "Source", "RaidServer.Target.cs"), "");
+        var saved = new MemorySettings { Stored = new Core.Settings.AppSettings { GameFolders = [folder] } };
+        using (UiHarness ui = UiHarness.Start(saved: saved))
+        {
+            ShowGames(ui);
+            ui.ViewModel.Games.SelectedGame!.Detail.Should().Be("v?  |  Unreal 0.0-none  |  networked");
+            ui.Named<ComboBox>("BuildFirstChoice").SelectedItem.Should().Be(BuildFirst.Development);
+            ui.ViewModel.Games.BuildFirst = BuildFirst.No;
+        }
+        using UiHarness again = UiHarness.Start(saved: saved);
+        again.ViewModel.Games.BuildFirst.Should().Be(BuildFirst.No, "his choice is kept");
+    });
+
     [Fact]
     public Task PlayStartsTheGameShowsItsLinesAndSavesTheSessionWhenItCloses() => TestApp.Run(() =>
     {

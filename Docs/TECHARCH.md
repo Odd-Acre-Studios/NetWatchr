@@ -125,6 +125,17 @@ All in Core, behind interfaces Platform implements; the app's Games page and the
   twice with `Library/BurstCache` cleared, its log kept in `Logs/burst-crashes/` and `ProjectSettings.asset` put back;
   then NetWatchr's telemetry must be in a development build and in no other. The same rules as the template's
   `build.ps1`, in C#, until M5.
+- **Unreal games** (`UnrealProjectReader`, `UnrealRules`, `UnrealBuilder`; `UnrealEngines` in Platform): beside
+  Unity's code, not mixed into it; `GameProject.Engine` says which applies. The project is the folder's `.uproject`, its
+  name and version `Config/DefaultGame.ini`'s, and its engine the one its `EngineAssociation` names (`UE_ROOT`, then
+  the launcher's and the registered engines). Building is `Build.bat <Name>Editor Win64 Development`, logged to the
+  game's `Logs/build-Win64-Unreal.log`; a build that worked leaves `Binaries/Win64/netwatchr-build.txt`, and the build
+  is stale when any source is newer. Processes run from the project: `UnrealEditor <uproject> -game` is a player,
+  `UnrealEditor-Cmd <uproject> -server -port=N` a server, which clients wait for until it registers (it does once it
+  accepts players). Latency and loss are Unreal's own `PktLag`/`PktLoss` options, half each way. The editor's Python
+  and AI tool server are left out: a game needs neither, and each tool server wants the same port.
+- **What an Unreal game does itself:** the same telemetry protocol and split logs, `[play]` lines in its log, and in
+  single player its own background server on a free loopback port, which quits when the game's process has gone.
 - **Launching** (`Launcher`, `LaunchRules`; `ProcessHost`, `WindowArranger`): a server (headless), two seconds, then
   the clients, with `play-net.ps1`'s arguments (labels, logs and split telemetry logs in the game's
   session folder `<playtests>/<UTC>-net/`, each client told it with `-session`, Netcode's simulator on at zero, bots, latency, loss). Client windows are tiled on the

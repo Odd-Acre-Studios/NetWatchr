@@ -13,7 +13,7 @@ namespace NetWatchr.Cli.Commands;
 internal class GameSettings : CommandSettings
 {
     [CommandArgument(0, "<FOLDER>")]
-    [Description("The game's Unity project folder.")]
+    [Description("The game's Unity or Unreal project folder.")]
     public string Folder { get; init; } = "";
 
     public GameProject? Load(out string? problem)
@@ -105,7 +105,7 @@ internal sealed class RunCommand : Command<RunCommand.Settings>
         }
         if (!game.Networked)
         {
-            AnsiConsole.MarkupLine("[red]" + Markup.Escape(game.Product + " doesn't use Unity Netcode: there's no server and clients to run.") + "[/]");
+            AnsiConsole.MarkupLine("[red]" + Markup.Escape(game.Product + " isn't networked: there's no server and clients to run.") + "[/]");
             return 1;
         }
         DiagLog log = Cli.Log();
@@ -130,9 +130,9 @@ internal sealed class RunCommand : Command<RunCommand.Settings>
                 }
             }
             // On Linux (CI's Linux runner) the clients are containers too, running the Linux client build.
-            if (!OperatingSystem.IsWindows() ? !File.Exists(Path.Combine(game.LinuxClientBuildFolder, game.ServerExecutableName)) : !File.Exists(game.Executable))
+            if (!OperatingSystem.IsWindows() ? !File.Exists(Path.Combine(game.LinuxClientBuildFolder, game.ServerExecutableName)) : !File.Exists(game.BuildOutput))
             {
-                AnsiConsole.MarkupLine("[red]" + Markup.Escape("No build at " + game.Executable + " (use --build development).") + "[/]");
+                AnsiConsole.MarkupLine("[red]" + Markup.Escape("No build at " + game.BuildOutput + " (use --build development).") + "[/]");
                 return 1;
             }
             string session;
@@ -182,7 +182,7 @@ internal static class Cli
 
 /// <summary>
 /// <c>netwatchr-cli games [ROOT...]</c>: the games found in the folders given (or the current one's), each a Unity
-/// project with a <c>netwatchr.json</c>, as the app's Games page finds them (<see cref="GameDiscovery"/>).
+/// or Unreal project with a <c>netwatchr.json</c>, as the app's Games page finds them (<see cref="GameDiscovery"/>).
 /// </summary>
 internal sealed class GamesCommand : Command<GamesCommand.Settings>
 {
@@ -199,7 +199,7 @@ internal sealed class GamesCommand : Command<GamesCommand.Settings>
         IReadOnlyList<string> found = GameDiscovery.Find(roots);
         if (found.Count == 0)
         {
-            AnsiConsole.WriteLine("No games found (a game is a Unity project with a " + GameManifest.FileName + ").");
+            AnsiConsole.WriteLine("No games found (a game is a Unity or Unreal project with a " + GameManifest.FileName + ").");
             return 0;
         }
         foreach (string folder in found)
@@ -208,7 +208,7 @@ internal sealed class GamesCommand : Command<GamesCommand.Settings>
             string checks = game is null ? "" : game.Manifest.Checks.Count == 0 ? "generic checks" : "checks: " + string.Join(", ", game.Manifest.Checks.Order(StringComparer.Ordinal));
             AnsiConsole.WriteLine(game is null
                 ? folder + ": not usable: " + problem
-                : game.Product + " " + game.Version + " (Unity " + game.UnityVersion + ", " + (game.Networked ? "networked" : "not networked") + "; " + checks + ")  " + folder);
+                : game.Product + " " + game.Version + " (" + game.Engine + " " + game.EngineVersion + ", " + (game.Networked ? "networked" : "not networked") + "; " + checks + ")  " + folder);
         }
         return 0;
     }

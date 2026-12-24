@@ -7,21 +7,40 @@ namespace NetWatchr.Platform;
 /// <summary>
 /// Whether a game's Windows build is older than its project: its last commit, or a file changed since in Assets,
 /// Packages or ProjectSettings. Matt played a build from before the feature he was testing, with nothing to say so
-/// (2026-12-16).
+/// (2026-12-16). An Unreal game's build is its code only: its content and settings are read from the project as it runs.
 /// </summary>
 public static class BuildFreshness
 {
     /// <summary>Why the build is stale, for the user; null when it's current (or there's no build to judge).</summary>
     public static string? Problem(GameProject game)
     {
-        if (!File.Exists(game.Executable))
+        if (!File.Exists(game.BuildOutput))
             return null;
-        DateTime built = File.GetLastWriteTimeUtc(game.Executable);
+        DateTime built = File.GetLastWriteTimeUtc(game.BuildOutput);
+        if (game.Engine == GameEngine.Unreal)
+        {
+            return NewestCode(game, built) is { } code
+                ? "The build (" + Stamp(built) + ") is older than " + code.Path + " (changed " + Stamp(code.At) + ")."
+                : null;
+        }
         if (LastCommit(game.Folder) is { } committed && committed > built)
             return "The build (" + Stamp(built) + ") is older than the last commit to the project (" + Stamp(committed) + ").";
         if (NewestChange(game.Folder, built) is { } changed)
             return "The build (" + Stamp(built) + ") is older than " + changed.Path + " (changed " + Stamp(changed.At) + ").";
         return null;
+    }
+
+    /// <summary>
+    /// An Unreal project's newest code file, if changed after the build. By date, not by commit: committing what was just
+    /// built and played changes nothing in it.
+    /// </summary>
+    private static (string Path, DateTime At)? NewestCode(GameProject game, DateTime after)
+    {
+        IEnumerable<string> files = new[] { "Source", "Plugins" }.Select(part => Path.Combine(game.Folder, part)).Where(Directory.Exists)
+            .SelectMany(folder => Directory.EnumerateFiles(folder, "*", SearchOption.AllDirectories))
+            .Where(file => Path.GetExtension(file).ToLowerInvariant() is ".cpp" or ".h" or ".cs" or ".uplugin").Append(game.ProjectFile);
+        (string Path, DateTime At) newest = files.Select(file => (Path.GetRelativePath(game.Folder, file), File.GetLastWriteTimeUtc(file))).MaxBy(file => file.Item2);
+        return newest.At > after ? newest : null;
     }
 
     /// <summary>

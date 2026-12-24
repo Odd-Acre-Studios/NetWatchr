@@ -41,7 +41,12 @@ public static class PlayRules
     public static string BuildFolder(GameProject game, Backend backend) =>
         backend == Backend.Il2Cpp ? Path.Combine(game.Folder, "Build", "Win64-IL2CPP") : game.BuildFolder;
 
-    public static string Executable(GameProject game, Backend backend) => Path.Combine(BuildFolder(game, backend), game.Product + ".exe");
+    public static string Executable(GameProject game, Backend backend) =>
+        game.Engine == GameEngine.Unreal ? game.Executable : Path.Combine(BuildFolder(game, backend), game.Product + ".exe");
+
+    /// <summary>The file that's there once this build is made (<see cref="GameProject.BuildOutput"/>).</summary>
+    public static string BuildOutput(GameProject game, Backend backend) =>
+        game.Engine == GameEngine.Unreal ? game.BuildOutput : Executable(game, backend);
 
     /// <summary>What a playtest builds: a development build for a networked game (its F1 latency needs one), else the normal one.</summary>
     public static BuildKind BuildFor(GameProject game, Backend backend) =>
@@ -50,6 +55,11 @@ public static class PlayRules
     /// <param name="sessionFolder">The session's own folder, passed to the game as <c>-session</c> (not for a headless check).</param>
     public static IReadOnlyList<string> Arguments(GameProject game, PlayPlan plan, string? headlessLog, string? sessionFolder = null)
     {
+        if (game.Engine == GameEngine.Unreal)
+        {
+            string? log = plan.Headless ? headlessLog ?? HeadlessLog(game) : sessionFolder is null ? headlessLog : Path.Combine(sessionFolder, PlayerLogName);
+            return UnrealRules.Play(game, plan, log, plan.Headless ? null : sessionFolder);
+        }
         var arguments = new List<string>();
         // A watched session's player writes its log into the session's folder, beside its screenshots and its background
         // server's log (which goes beside the player's), so everything of a session is in one place while it runs.
@@ -86,6 +96,11 @@ public static class PlayRules
     /// <summary>A single-player session's folder, named for its UTC start.</summary>
     public static string SessionFolder(GameProject game, string stamp) => Path.Combine(PlaytestsOf(game), stamp);
 
+    /// <summary>What a line of the game's log shows (an event without its prefix, or a problem), or null for the rest.</summary>
+    public static PlayLine? Shown(GameProject game, string line) =>
+        game.Engine == GameEngine.Unreal ? UnrealRules.Shown(line)
+            : line.Length > 0 && IsShown(line) ? new PlayLine(SessionText(line), IsProblem(line)) : null;
+
     /// <summary>The game's own events, and anything that looks like a problem.</summary>
     public static bool IsShown(string line) =>
         line.StartsWith(PlayPrefix, StringComparison.Ordinal) || line.Contains("Exception", StringComparison.Ordinal)
@@ -102,7 +117,7 @@ public static class PlayRules
     public static string Header(GameProject game, DateTimeOffset startedUtc, string repository, string commit, bool dirty, Backend backend) =>
         "# Playtest of " + game.Product + ", started " + startedUtc.UtcDateTime.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture) + " UTC\n"
         + "# Repo " + repository + " at " + commit + (dirty ? " (with uncommitted changes)" : "") + "; game version " + game.Version + "; "
-        + (backend == Backend.Il2Cpp ? "IL2CPP" : "Mono") + " build\n"
+        + (game.Engine == GameEngine.Unreal ? "Unreal" : backend == Backend.Il2Cpp ? "IL2CPP" : "Mono") + " build\n"
         + "# Times are seconds since the session started.";
 
     /// <summary>

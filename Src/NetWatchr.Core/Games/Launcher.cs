@@ -87,8 +87,9 @@ public enum StopOutcome
 /// connection, as F1's Quit button would) and kills only a process that doesn't quit in time.
 /// </summary>
 /// <remarks>
-/// The server runs in a Linux container (Matt, 2026-12-14), never as a Windows process: a launch without Docker, or
+/// A Unity game's server runs in a Linux container (Matt, 2026-12-14), never as a Windows process: a launch without Docker, or
 /// without the server's build, is refused with the reason (<see cref="LaunchRefusedException"/>).
+/// An Unreal game's server is a process here (<see cref="UnrealRules"/>).
 /// </remarks>
 public sealed class Launcher(IProcessHost host, IWindowArranger windows, SessionMonitor monitor, TimeProvider time, DiagLog log,
     ContainerRegistry containers, string registrationsFolder)
@@ -98,9 +99,22 @@ public sealed class Launcher(IProcessHost host, IWindowArranger windows, Session
     public static readonly TimeSpan QuitWait = TimeSpan.FromSeconds(10);
 
     private readonly List<LaunchedProcess> _launched = [];
+    private readonly List<IGameProcess> _playing = [];
 
     /// <summary>Every process launched and not yet stopped.</summary>
     public IReadOnlyList<LaunchedProcess> Launched => _launched;
+
+    /// <summary>Whether anything NetWatchr started is still running, a single-player game included.</summary>
+    public bool AnyRunning => _launched.Count > 0 || Playing().Count > 0;
+
+    /// <summary>A single-player game that started (<see cref="PlaySession"/>), so it's stopped like any other process.</summary>
+    public void Track(IGameProcess player) => _playing.Add(player);
+
+    private List<IGameProcess> Playing()
+    {
+        _playing.RemoveAll(player => player.HasExited);
+        return _playing;
+    }
 
     public LaunchedProcess? Find(int processId) => _launched.FirstOrDefault(p => p.ProcessId == processId);
 
@@ -111,6 +125,8 @@ public sealed class Launcher(IProcessHost host, IWindowArranger windows, Session
     public async Task<string> StartAsync(GameProject game, LaunchPlan plan, WindowRect? tileArea, CancellationToken cancellationToken)
     {
         plan = plan.Valid();
+        if (game.Engine == GameEngine.Unreal)
+            return await StartUnrealAsync(game, plan, tileArea, cancellationToken).ConfigureAwait(true);
         if (host.DockerProblem() is { } docker)
             throw new LaunchRefusedException("Start Docker Desktop: the server runs in a Linux container. (" + docker + ")");
         string server = Path.Combine(game.ServerBuildFolder, game.ServerExecutableName);
@@ -131,6 +147,57 @@ public sealed class Launcher(IProcessHost host, IWindowArranger windows, Session
         Start(game, LaunchRules.Server(game, port, host.FreeTcpPort(), session, registrationsFolder, clientTelemetry), null);
         await Task.Delay(ServerHeadStart, time, cancellationToken).ConfigureAwait(true);
 
+        await StartClientsAsync(game, plan, tileArea, (n, window) => plan.ContainerClients
+            ? LaunchRules.ContainerClient(game, n, port, clientTelemetry[n - 1], plan, session, registrationsFolder)
+            : LaunchRules.Client(game, n, port, plan, session, window), cancellationToken).ConfigureAwait(true);
+        return session;
+    }
+
+    /// <summary>
+    /// An Unreal game's server, then its clients once the server has registered: it does that when it's listening, which
+    /// takes as long as its map takes to load. Canceling while it loads stops it.
+    /// </summary>
+    private async Task<string> StartUnrealAsync(GameProject game, LaunchPlan plan, WindowRect? tileArea, CancellationToken cancellationToken)
+    {
+        if (plan.ContainerClients)
+            throw new LaunchRefusedException("An Unreal game's clients run on Windows only.");
+        if (!host.FileExists(game.Executable))
+            throw new LaunchRefusedException("Unreal Engine " + game.EngineVersion + " isn't installed.");
+        if (!host.FileExists(game.BuildOutput))
+            throw new LaunchRefusedException("There's no build yet: build first.");
+        string session = LaunchRules.SessionFolder(game, time.GetUtcNow());
+        int port = host.FreeUdpPort();
+        log.LaunchStarted(game.Product, plan.Clients, plan.Headless, port);
+        host.EnsureFolder(session);
+        LaunchedProcess server = Start(game, UnrealRules.Server(game, port, session), null);
+        try
+        {
+            DateTimeOffset until = time.GetUtcNow() + UnrealRules.ServerWait;
+            while (monitor.Find(server.ProcessId) is null && time.GetUtcNow() < until)
+            {
+                if (server.Process.HasExited)
+                {
+                    Forget(server);
+                    throw new LaunchRefusedException("The server stopped before it was ready. Its log: " + server.Spec.LogPath);
+                }
+                await Task.Delay(TimeSpan.FromMilliseconds(100), time, cancellationToken).ConfigureAwait(true);
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            server.Process.Kill();
+            Forget(server);
+            throw;
+        }
+        await StartClientsAsync(game, plan, tileArea, (n, window) => UnrealRules.Client(game, n, port, plan, session, window), cancellationToken)
+            .ConfigureAwait(true);
+        return session;
+    }
+
+    /// <summary>Starts the plan's clients, each window placed in its tile when there's an area to tile.</summary>
+    private async Task StartClientsAsync(GameProject game, LaunchPlan plan, WindowRect? tileArea, Func<int, WindowRect?, ProcessSpec> spec,
+        CancellationToken cancellationToken)
+    {
         IReadOnlyList<WindowRect> tiles = tileArea is { } area && !plan.Headless
             ? LaunchRules.Tile(plan.Clients, area.X, area.Y, area.Width, area.Height)
             : [];
@@ -138,21 +205,18 @@ public sealed class Launcher(IProcessHost host, IWindowArranger windows, Session
         for (int n = 1; n <= plan.Clients; n++)
         {
             WindowRect? tile = tiles.Count >= n ? tiles[n - 1] : null;
-            WindowRect? client = tile is null ? null : windows.ClientArea(tile);
-            LaunchedProcess started = Start(game, plan.ContainerClients
-                ? LaunchRules.ContainerClient(game, n, port, clientTelemetry[n - 1], plan, session, registrationsFolder)
-                : LaunchRules.Client(game, n, port, plan, session, client), tile);
+            LaunchedProcess started = Start(game, spec(n, tile is null ? null : windows.ClientArea(tile)), tile);
             if (tile is not null)
                 placing.Add(windows.PlaceAsync(started.ProcessId, tile, cancellationToken));
         }
         await Task.WhenAll(placing).ConfigureAwait(true);
-        return session;
     }
 
     /// <summary>Asks a process to quit (app.quit), waits, and kills it only if it's still running.</summary>
     public async Task<StopOutcome> StopAsync(int processId, CancellationToken cancellationToken)
     {
         LaunchedProcess? launched = Find(processId);
+        IGameProcess? process = launched?.Process ?? Playing().FirstOrDefault(player => player.Id == processId);
         if (launched is not null && launched.Process.HasExited)
         {
             Forget(launched);
@@ -160,38 +224,39 @@ public sealed class Launcher(IProcessHost host, IWindowArranger windows, Session
         }
         bool asked = monitor.Send(processId, QuitRequest());
         // Just launched, the monitor may not have connected yet (it scans each second): give it a moment.
-        for (int wait = 0; !asked && launched is not null && !launched.Process.HasExited && wait < 30; wait++)
+        for (int wait = 0; !asked && process is { HasExited: false } && wait < 30; wait++)
         {
             await Task.Delay(TimeSpan.FromMilliseconds(100), time, cancellationToken).ConfigureAwait(true);
             asked = monitor.Send(processId, QuitRequest());
         }
-        if (asked && launched is not null)
+        if (asked && process is not null)
         {
             DateTimeOffset until = time.GetUtcNow() + QuitWait;
-            while (!launched.Process.HasExited && time.GetUtcNow() < until)
+            while (!process.HasExited && time.GetUtcNow() < until)
                 await Task.Delay(TimeSpan.FromMilliseconds(100), time, cancellationToken).ConfigureAwait(true);
         }
-        if (launched is null)
+        if (process is null)
         {
             // Not one of ours: asking is all NetWatchr may do (it has no handle to kill with).
             log.ProcessStopped(processId, asked ? "asked to quit" : "not connected");
             return asked ? StopOutcome.Quit : StopOutcome.Exited;
         }
-        StopOutcome outcome = launched.Process.HasExited ? StopOutcome.Quit : StopOutcome.Killed;
+        StopOutcome outcome = process.HasExited ? StopOutcome.Quit : StopOutcome.Killed;
         if (outcome == StopOutcome.Killed)
         {
-            if (launched.Spec.Container is { } container)
+            if (launched?.Spec.Container is { } container)
                 host.KillContainer(container);
-            launched.Process.Kill();
+            process.Kill();
         }
         log.ProcessStopped(processId, outcome.ToString().ToLowerInvariant());
-        Forget(launched);
+        if (launched is not null)
+            Forget(launched);
         return outcome;
     }
 
-    /// <summary>Stops every launched process, clients first, then servers (as play-net.ps1 does).</summary>
+    /// <summary>Stops every launched process and any single-player game, clients first, then servers (as play-net.ps1 does).</summary>
     public Task<IReadOnlyList<(string Label, StopOutcome Outcome)>> StopAllAsync(CancellationToken cancellationToken) =>
-        StopEachAsync(_launched.Select(p => (p.ProcessId, p.Spec.Label)).ToList(), cancellationToken);
+        StopEachAsync([.. Playing().Select(p => (p.Id, "player")), .. _launched.Select(p => (p.ProcessId, p.Spec.Label))], cancellationToken);
 
     /// <summary>
     /// Stops these processes (a session's, from its heading; Matt, 2026-12-14: "quickly cleanly quit the whole

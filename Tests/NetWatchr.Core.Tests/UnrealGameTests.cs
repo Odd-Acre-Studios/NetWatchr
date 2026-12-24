@@ -1,0 +1,236 @@
+using Microsoft.Extensions.Time.Testing;
+using NetWatchr.Core.Diagnostics;
+using NetWatchr.Core.Games;
+using NetWatchr.Core.Sessions;
+
+namespace NetWatchr.Core.Tests;
+
+/// <summary>An Unreal game read, built, launched and shown, beside the Unity ones (0.19.0).</summary>
+public sealed class UnrealGameTests
+{
+    private const string Settings = "[/Script/Other]\nProjectName=Not this\n[/Script/EngineSettings.GeneralProjectSettings]\r\nProjectName=Example Raid\r\nCompanyName=Odd Acre Studios\nProjectVersion=0.0.1\n";
+
+    private static readonly GameProject Game = new("G", "Example Raid", "Odd Acre Studios", "0.0.1", "5.9", Networked: true)
+    {
+        Engine = GameEngine.Unreal, EngineFolder = "UE", ProjectName = "ExampleRaid", PlaytestsFolder = "P",
+    };
+
+    private static readonly string Project = Path.Combine("G", "ExampleRaid.uproject");
+
+    private readonly FakeTimeProvider _time = new(new DateTimeOffset(2026, 12, 24, 5, 0, 0, TimeSpan.Zero));
+
+    [Fact]
+    public void AProjectIsReadFromItsOwnFiles()
+    {
+        (GameProject? game, string? problem) = UnrealProjectReader.Read("G", "ExampleRaid", """{"EngineAssociation":"5.9"}""", Settings, hasServer: true, "{}", version => "E" + version);
+        problem.Should().BeNull();
+        game.Should().BeEquivalentTo(new { Product = "Example Raid", Version = "0.0.1", EngineVersion = "5.9", Networked = true, Engine = GameEngine.Unreal, EngineFolder = "E5.9" });
+        game!.Executable.Should().Be(Path.Combine("E5.9", "Engine", "Binaries", "Win64", "UnrealEditor.exe"));
+        game.BuildOutput.Should().StartWith(Path.Combine("G", "Binaries", "Win64"), "the engine being there doesn't make the game built");
+    }
+
+    [Theory]
+    [InlineData("nonsense", "{}", "can't be read")]
+    [InlineData("{}", "{}", "names no engine version")]
+    [InlineData("""{"EngineAssociation":"5.9"}""", """{"checks":["nonsense"]}""", "unknown check rule")]
+    public void AProjectThatCantBeReadSaysWhy(string project, string manifest, string why) =>
+        UnrealProjectReader.Read("G", "X", project, null, false, manifest, _ => null).Problem.Should().Contain(why);
+
+    [Fact]
+    public void SinglePlayerRunsTheEngineOnTheProjectInItsSessionsFolder()
+    {
+        string log = Path.Combine("S S", "player.log");
+        PlayRules.Arguments(Game, new PlayPlan { Seed = 7 }, null, "S S").Where(argument => !argument.StartsWith("-ini:", StringComparison.Ordinal)).Should().Equal(
+            Project, "-game", "-nosplash", "-DisablePython", "-abslog=" + log, "-session=S S", "-telemetryLogs=S S", "-windowed", "-ResX=1600", "-ResY=900", "-seed=7");
+        PlayRules.Arguments(Game, new PlayPlan { Headless = true }, "h.log", "S").Should().Contain("-nullrhi").And.Contain("-abslog=h.log").And.NotContain("-session=S");
+    }
+
+    /// <summary>
+    /// <b>What breaks if this fails:</b> the session's Output is empty, or fills with the engine's thousands of lines.
+    /// </summary>
+    [Theory]
+    [InlineData("[2026.12.24-05.00.00:123][ 42]LogSARaid: Display: [play] 12.3 raid.ready map=Roadside", "12.3 raid.ready map=Roadside", false)]
+    [InlineData("[2026.12.24-05.00.00:123][  0]LogNet: Error: lost", "LogNet: lost", true)]
+    [InlineData("LogInit: Fatal: no memory", "LogInit: no memory", true)]
+    [InlineData("[2026.12.24-05.00.00:123][  0]LogNet: Warning: error in name only", null, false)]
+    [InlineData("[2026.12.24-05.00.00:123][  0]LogInit: Build: Error reporting on", null, false)]
+    [InlineData("", null, false)]
+    public void ItsLogShowsItsEventsAndErrors(string line, string? text, bool problem) =>
+        PlayRules.Shown(Game, line).Should().Be(text is null ? null : new PlayLine(text, problem));
+
+    [Fact]
+    public void TheServerAndClientsAreProcessesHereAndLatencyIsSplitBothWays()
+    {
+        ProcessSpec server = UnrealRules.Server(Game, 7990, "S");
+        (server.Label, server.Container, server.Windowed).Should().Be(("server", (string?)null, false));
+        server.Arguments.Should().StartWith([Project, "-server", "-port=7990"]).And.Contain("-nullrhi");
+
+        ProcessSpec client = UnrealRules.Client(Game, 2, 7990, new LaunchPlan { LatencyMs = 75, LossPercent = 3, Bots = true }, "S", new WindowRect(0, 0, 800, 450));
+        client.Arguments.Should().StartWith([Project, "127.0.0.1:7990", "-game"]);
+        client.Arguments.Should().Contain(["-ResX=800", "-ResY=450", "-bot", "-PktLag=37", "-PktIncomingLagMin=38", "-PktIncomingLagMax=38", "-PktLoss=3", "-PktIncomingLoss=3"]);
+    }
+
+    [Fact]
+    public async Task ABuildRunsTheEnginesToolAndLeavesItsMark()
+    {
+        var workspace = new Workspace();
+        BuildResult result = await Builder(workspace).BuildForSessionsAsync(Game, BuildKind.Development, null, CancellationToken.None);
+        result.Succeeded.Should().BeTrue();
+        workspace.Ran.Should().ContainSingle("one build is the server's and the clients'").Which.Should().StartWith(["ExampleRaidEditor", "Win64", "Development", "-Project=" + Project]);
+        workspace.Written.Should().Equal(Game.BuildOutput);
+    }
+
+    [Fact]
+    public async Task AFailedBuildSaysWhyAndLeavesNoMark()
+    {
+        var workspace = new Workspace { ExitCode = 6, Log = "Building...\nG\\Source\\A.cpp(12): error C2065: 'x': undeclared identifier\nResult: Failed\n" };
+        BuildResult result = await Builder(workspace).BuildAsync(Game, BuildKind.Development, null, CancellationToken.None);
+        result.Message.Should().Contain("error C2065: 'x': undeclared identifier");
+        workspace.Written.Should().BeEmpty();
+        (await Builder(new Workspace()).BuildAsync(Game with { EngineFolder = "" }, BuildKind.Development, null, CancellationToken.None))
+            .Message.Should().StartWith("Unreal Engine 5.9 isn't installed");
+        (await Builder(new Workspace()).BuildAsync(Game, BuildKind.Release, null, CancellationToken.None)).Succeeded.Should().BeFalse();
+    }
+
+    /// <summary>
+    /// <b>What breaks if this fails:</b> clients look for a server that's still loading its map, and give up; or a server
+    /// that died leaves Start waiting.
+    /// </summary>
+    [Fact]
+    public async Task ClientsStartOnceTheServerHasRegistered()
+    {
+        var machine = new Machine();
+        (Launcher launcher, SessionMonitor monitor) = Create(machine);
+        Task<string> start = launcher.StartAsync(Game, new LaunchPlan { Clients = 2 }, null, CancellationToken.None);
+        Advance(monitor, 100);
+        machine.Started.Select(s => s.Label).Should().Equal(["server"], "it hasn't registered");
+        machine.Registered.Add(100);
+        Advance(monitor, 20);
+        machine.Started.Select(s => s.Label).Should().Equal("server", "client1", "client2");
+        (await start).Should().Be(Path.Combine("P", "2026-12-24_05-00-00-net"));
+    }
+
+    [Fact]
+    public async Task AServerThatStopsWhileLoadingIsSaidAndCancelingStopsOne()
+    {
+        var machine = new Machine();
+        (Launcher launcher, SessionMonitor monitor) = Create(machine);
+        Task<string> start = launcher.StartAsync(Game, new LaunchPlan(), null, CancellationToken.None);
+        machine.Processes[100].HasExited = true;
+        Advance(monitor, 5);
+        await FluentActions.Awaiting(() => start).Should().ThrowAsync<LaunchRefusedException>().WithMessage("The server stopped before it was ready*server.log");
+
+        using var cancel = new CancellationTokenSource();
+        Task<string> second = launcher.StartAsync(Game, new LaunchPlan(), null, cancel.Token);
+        await cancel.CancelAsync();
+        await FluentActions.Awaiting(() => second).Should().ThrowAsync<OperationCanceledException>();
+        machine.Processes[101].Killed.Should().BeTrue();
+        launcher.AnyRunning.Should().BeFalse();
+    }
+
+    /// <summary><b>What breaks if this fails:</b> Stop all leaves a single-player game running (Matt, 2026-12-24: no more Alt+F4).</summary>
+    [Fact]
+    public async Task StopAllStopsASinglePlayerGameToo()
+    {
+        var machine = new Machine();
+        (Launcher launcher, SessionMonitor monitor) = Create(machine);
+        launcher.Track(machine.Start(UnrealRules.Server(Game, 1, "S")));
+        launcher.AnyRunning.Should().BeTrue();
+        Task<IReadOnlyList<(string Label, StopOutcome Outcome)>> stop = launcher.StopAllAsync(CancellationToken.None);
+        Advance(monitor, 200);
+        (await stop).Should().Equal(("player", StopOutcome.Killed));
+        machine.Processes[100].Killed.Should().BeTrue("it never answered");
+        launcher.AnyRunning.Should().BeFalse();
+    }
+
+    private GameBuilder Builder(Workspace workspace) => new(workspace, _time, Log());
+
+    private static DiagLog Log() => new(new NullSink(), new LogRedactor());
+
+    private (Launcher Launcher, SessionMonitor Monitor) Create(Machine machine)
+    {
+        var monitor = new SessionMonitor(machine, machine, null, _time, Log());
+        return (new Launcher(machine, machine, monitor, _time, Log(), new ContainerRegistry(), "registrations"), monitor);
+    }
+
+    private void Advance(SessionMonitor monitor, int tenths)
+    {
+        for (int i = 0; i < tenths; i++)
+        {
+            _time.Advance(TimeSpan.FromMilliseconds(100));
+            monitor.Pump();
+        }
+    }
+
+    private sealed class NullSink : IDiagSink
+    {
+        public void Write(DiagLevel level, string scope, string message)
+        {
+        }
+    }
+
+    private sealed class Workspace : IBuildWorkspace
+    {
+        public int ExitCode { get; init; }
+        public string Log { get; init; } = "";
+        public List<IReadOnlyList<string>> Ran { get; } = [];
+        public List<string> Written { get; } = [];
+        public string? EditorPath(string unityVersion) => throw new InvalidOperationException("Unity's editor isn't needed.");
+
+        public Task<int> RunEditorAsync(string editor, IReadOnlyList<string> arguments, CancellationToken cancellationToken)
+        {
+            Ran.Add(arguments);
+            return Task.FromResult(ExitCode);
+        }
+
+        public string? ReadText(string path) => Log;
+        public byte[]? ReadBytes(string path) => null;
+        public void WriteBytes(string path, byte[] bytes) => Written.Add(path);
+        public void DeleteFolder(string path) => throw new InvalidOperationException();
+        public void CopyFile(string from, string to) => throw new InvalidOperationException();
+        public bool FileExists(string path) => true;
+    }
+
+    private sealed class Process(int id) : IGameProcess
+    {
+        public int Id { get; } = id;
+        public bool HasExited { get; set; }
+        public int? ExitCode => null;
+        public bool Killed { get; private set; }
+        public void Kill() => HasExited = Killed = true;
+        public void Dispose()
+        {
+        }
+    }
+
+    /// <summary>A machine without Docker: processes start, and register when the test says.</summary>
+    private sealed class Machine : IProcessHost, IWindowArranger, ISessionDirectory, ITelemetryConnector
+    {
+        public List<ProcessSpec> Started { get; } = [];
+        public Dictionary<int, Process> Processes { get; } = [];
+        public HashSet<int> Registered { get; } = [];
+
+        public IGameProcess Start(ProcessSpec spec)
+        {
+            Started.Add(spec);
+            return Processes[99 + Started.Count] = new Process(99 + Started.Count);
+        }
+
+        public void WriteText(string path, string text) => throw new InvalidOperationException("Unity's emulation file isn't needed.");
+        public int FreeUdpPort() => 7990;
+        public int FreeTcpPort() => throw new InvalidOperationException();
+        public string? DockerProblem() => throw new InvalidOperationException("Docker isn't needed.");
+        public void KillContainer(string container) => throw new InvalidOperationException();
+        public bool FileExists(string path) => true;
+        public void EnsureFolder(string path)
+        {
+        }
+
+        public WindowRect ClientArea(WindowRect outer) => outer;
+        public Task<bool> PlaceAsync(int processId, WindowRect outer, CancellationToken cancellationToken) => Task.FromResult(true);
+        public IReadOnlyList<SessionRegistration> Scan() => Registered.Select(id => new SessionRegistration(1, id, 9000 + id, Game.Product, "0.0.1", "server", "server", "l")).ToList();
+        public bool IsRegistered(int processId) => Registered.Contains(processId);
+        public bool IsAlive(int processId) => !Processes[processId].HasExited;
+        public ITelemetryConnection? Connect(int port) => null;
+    }
+}

@@ -48,6 +48,12 @@ public static class GameProjectLoader
 
         if (!Directory.Exists(folder))
             return (null, "the folder doesn't exist");
+        if (GameDiscovery.UnrealProject(folder) is { } unreal)
+        {
+            string name = Path.GetFileNameWithoutExtension(unreal);
+            return UnrealProjectReader.Read(Path.GetFullPath(folder), name, Read(Path.GetFileName(unreal)) ?? "", Read("Config", "DefaultGame.ini"),
+                File.Exists(Path.Combine(folder, "Source", name + "Server.Target.cs")), Read(GameManifest.FileName), UnrealEngines.Find);
+        }
         return GameProjectReader.Read(Path.GetFullPath(folder), Read("ProjectSettings", "ProjectVersion.txt"),
             Read("ProjectSettings", "ProjectSettings.asset"), Read("Packages", "manifest.json"), AssemblyNames(folder), Read(GameManifest.FileName));
     }
@@ -70,7 +76,7 @@ public static class GameProjectLoader
 }
 
 /// <summary>
-/// The Unity editor and the project's files, for <see cref="GameBuilder"/>. Editors are found the way the Unity Hub
+/// The engine and the project's files, for <see cref="GameBuilder"/>. Unity's editors are found the way the Unity Hub
 /// keeps them: <c>UNITY_ROOT</c> if set, else the Hub's own "editors folder" setting, else its default folder.
 /// </summary>
 public sealed class UnityWorkspace : IBuildWorkspace
@@ -112,7 +118,7 @@ public sealed class UnityWorkspace : IBuildWorkspace
         var start = new ProcessStartInfo(editor) { UseShellExecute = false, CreateNoWindow = true };
         foreach (string argument in arguments)
             start.ArgumentList.Add(argument);
-        using Process process = Process.Start(start) ?? throw new InvalidOperationException("The Unity editor didn't start.");
+        using Process process = Process.Start(start) ?? throw new InvalidOperationException("The engine didn't start.");
         try
         {
             await process.WaitForExitAsync(cancellationToken).ConfigureAwait(false);

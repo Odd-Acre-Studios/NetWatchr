@@ -21,7 +21,7 @@ internal static class CliApp
             config.AddCommand<Commands.SessionsCommand>("sessions")
                 .WithDescription("Show every game session on this machine: its processes, round trips, frame rates and flags.");
             config.AddCommand<Commands.GamesCommand>("games")
-                .WithDescription("List the games (Unity projects with a netwatchr.json) in folders.");
+                .WithDescription("List the games (Unity and Unreal projects with a netwatchr.json) in folders.");
             config.AddCommand<Commands.BuildCommand>("build")
                 .WithDescription("Build a game's Windows player (development by default), as the app does.");
             config.AddCommand<Commands.RunCommand>("run")

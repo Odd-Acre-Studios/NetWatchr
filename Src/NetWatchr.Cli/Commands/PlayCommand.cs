@@ -67,9 +67,10 @@ internal sealed class PlayCommand : Command<PlayCommand.Settings>
                 }
             }
             string executable = PlayRules.Executable(game, backend);
-            if (!File.Exists(executable))
+            string output = PlayRules.BuildOutput(game, backend);
+            if (!File.Exists(output))
             {
-                AnsiConsole.MarkupLine("[red]" + Markup.Escape("No build at " + executable + " (leave out --skip-build).") + "[/]");
+                AnsiConsole.MarkupLine("[red]" + Markup.Escape("No build at " + output + " (leave out --skip-build).") + "[/]");
                 return 1;
             }
             AnsiConsole.WriteLine("Starting " + executable);

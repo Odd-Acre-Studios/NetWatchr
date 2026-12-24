@@ -53,11 +53,11 @@ public sealed record PlayResult(int ProcessId, string PlayerLog, string? Session
 /// </summary>
 public sealed class PlaySession(IProcessHost host, IPlayRecords records, TimeProvider time)
 {
-    /// <param name="processStarted">Called once the game's process has started (the app shows the Sessions page then).</param>
+    /// <param name="processStarted">Called once the game's process has started (the app shows the Sessions page then, and can stop it).</param>
     public async Task<PlayResult> RunAsync(GameProject game, PlayPlan plan, bool wait, IProgress<PlayLine>? shown, CancellationToken cancellationToken,
-        Action? processStarted = null)
+        Action<IGameProcess>? processStarted = null)
     {
-        if (game.Networked)
+        if (game.Networked && game.Engine == GameEngine.Unity)
             host.WriteText(LaunchRules.SimulatorProfilePath(game), LaunchRules.SimulatorProfile);
         DateTimeOffset started = time.GetUtcNow();
         string stamp = PlayRules.Stamp(started);
@@ -69,7 +69,7 @@ public sealed class PlaySession(IProcessHost host, IPlayRecords records, TimePro
         var spec = new ProcessSpec("player", PlayRules.Executable(game, plan.Backend), PlayRules.BuildFolder(game, plan.Backend),
             PlayRules.Arguments(game, plan, playerLog, sessionFolder), playerLog, Windowed: !plan.Headless);
         using IGameProcess process = host.Start(spec);
-        processStarted?.Invoke();
+        processStarted?.Invoke(process);
         if (plan.Headless || !wait)
             return new PlayResult(process.Id, playerLog, null, null);
 
@@ -81,11 +81,11 @@ public sealed class PlaySession(IProcessHost host, IPlayRecords records, TimePro
             await Task.Delay(TimeSpan.FromMilliseconds(200), time, cancellationToken).ConfigureAwait(true);
         while (!process.HasExited)
         {
-            Show(log.ReadNew(), record, shown);
+            Show(game, log.ReadNew(), record, shown);
             await Task.Delay(TimeSpan.FromMilliseconds(250), time, cancellationToken).ConfigureAwait(true);
         }
         await Task.Delay(TimeSpan.FromMilliseconds(300), time, cancellationToken).ConfigureAwait(true);
-        Show(log.ReadRest(), record, shown);
+        Show(game, log.ReadRest(), record, shown);
 
         // A networked game's single player runs its own server in the background, which logs beside the player log.
         string serverLog = Path.Combine(Path.GetDirectoryName(playerLog) ?? "", "server.log");
@@ -96,13 +96,12 @@ public sealed class PlaySession(IProcessHost host, IPlayRecords records, TimePro
         return new PlayResult(process.Id, playerLog, record.Path, process.ExitCode);
     }
 
-    private static void Show(IReadOnlyList<string> lines, IPlayRecord record, IProgress<PlayLine>? shown)
+    private static void Show(GameProject game, IReadOnlyList<string> lines, IPlayRecord record, IProgress<PlayLine>? shown)
     {
-        foreach (string line in lines.Where(l => l.Length > 0 && PlayRules.IsShown(l)))
+        foreach (PlayLine line in lines.Select(each => PlayRules.Shown(game, each)).OfType<PlayLine>())
         {
-            string text = PlayRules.SessionText(line);
-            record.Write(text);
-            shown?.Report(new PlayLine(text, PlayRules.IsProblem(line)));
+            record.Write(line.Text);
+            shown?.Report(line);
         }
     }
 }

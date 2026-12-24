@@ -1,6 +1,8 @@
+using NetWatchr.Core.Games;
+
 namespace NetWatchr.Platform.Tests;
 
-/// <summary>Finding games on disk (0.18.0): only Unity projects that carry a netwatchr.json.</summary>
+/// <summary>Finding games on disk (0.18.0): only Unity and Unreal projects that carry a netwatchr.json.</summary>
 public sealed class GameDiscoveryTests : IDisposable
 {
     private readonly string _root = Path.Combine(Path.GetTempPath(), "NetWatchr.Tests", Guid.NewGuid().ToString("N"));
@@ -29,6 +31,43 @@ public sealed class GameDiscoveryTests : IDisposable
         File.WriteAllText(Path.Combine(_root, "not-unity", "netwatchr.json"), "{}");
 
         GameDiscovery.Find([_root, Path.Combine(_root, "missing")]).Should().Equal(other, game);
+    }
+
+    [Fact]
+    public void AnUnrealProjectWithAManifestIsFoundAndRead()
+    {
+        string folder = Path.Combine(_root, "raid");
+        Directory.CreateDirectory(Path.Combine(folder, "Source"));
+        File.WriteAllText(Path.Combine(folder, "Raid.uproject"), """{"EngineAssociation":"0.0-none"}""");
+        GameDiscovery.IsGame(folder).Should().BeFalse("it hasn't asked to be found");
+        File.WriteAllText(Path.Combine(folder, "netwatchr.json"), "{}");
+        File.WriteAllText(Path.Combine(folder, "Source", "RaidServer.Target.cs"), "");
+        GameDiscovery.Find([_root]).Should().Equal(folder);
+
+        GameProject game = GameProjectLoader.Load(folder, Path.Combine(_root, "playtests")).Game!;
+        (game.Product, game.Engine, game.Networked, game.EngineFolder).Should().Be(("Raid", GameEngine.Unreal, true, ""));
+    }
+
+    /// <summary>
+    /// <b>What breaks if this fails:</b> an old build plays without a word, or every commit calls a current one stale.
+    /// </summary>
+    [Fact]
+    public void AnUnrealBuildIsStaleOnlyWhenItsCodeIsNewer()
+    {
+        Directory.CreateDirectory(Path.Combine(_root, "Source"));
+        Directory.CreateDirectory(Path.Combine(_root, "Content"));
+        var game = new GameProject(_root, "Raid", "", "0.0.1", "5.9", true) { Engine = GameEngine.Unreal, ProjectName = "Raid" };
+        File.WriteAllText(game.ProjectFile, "{}");
+        File.WriteAllText(Path.Combine(_root, "Source", "A.cpp"), "");
+        BuildFreshness.Problem(game).Should().BeNull("there's no build to judge");
+        Directory.CreateDirectory(game.BuildFolder);
+        File.WriteAllText(game.BuildOutput, "");
+        File.SetLastWriteTimeUtc(game.BuildOutput, DateTime.UtcNow.AddMinutes(1));
+        File.WriteAllText(Path.Combine(_root, "Content", "Map.umap"), "");
+        File.SetLastWriteTimeUtc(Path.Combine(_root, "Content", "Map.umap"), DateTime.UtcNow.AddMinutes(5));
+        BuildFreshness.Problem(game).Should().BeNull("content isn't built");
+        File.SetLastWriteTimeUtc(Path.Combine(_root, "Source", "A.cpp"), DateTime.UtcNow.AddMinutes(5));
+        BuildFreshness.Problem(game).Should().Contain("A.cpp");
     }
 
     [Fact]

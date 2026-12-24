@@ -51,7 +51,7 @@ internal sealed class CheckCommand : Command<CheckCommand.Settings>
         }
         if (!game.Networked)
         {
-            AnsiConsole.WriteLine("Network check: not a networked game (no Unity Netcode), nothing to check.");
+            AnsiConsole.WriteLine("Network check: not a networked game (no Unity Netcode, no Unreal server target), nothing to check.");
             return 0;
         }
         if (settings.Session is { } saved)
@@ -80,9 +80,9 @@ internal sealed class CheckCommand : Command<CheckCommand.Settings>
                 }
             }
             // On Linux (CI's Linux runner) the clients are containers too, running the Linux client build.
-            if (!OperatingSystem.IsWindows() ? !File.Exists(Path.Combine(game.LinuxClientBuildFolder, game.ServerExecutableName)) : !File.Exists(game.Executable))
+            if (!OperatingSystem.IsWindows() ? !File.Exists(Path.Combine(game.LinuxClientBuildFolder, game.ServerExecutableName)) : !File.Exists(game.BuildOutput))
             {
-                AnsiConsole.MarkupLine("[red]" + Markup.Escape("No build at " + game.Executable + " (use --build development).") + "[/]");
+                AnsiConsole.MarkupLine("[red]" + Markup.Escape("No build at " + game.BuildOutput + " (use --build development).") + "[/]");
                 return 1;
             }
             AnsiConsole.WriteLine("Network check: a server and " + settings.Clients + " bot clients for " + settings.Seconds + " s.");

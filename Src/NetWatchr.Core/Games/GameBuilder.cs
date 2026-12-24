@@ -85,6 +85,9 @@ public sealed partial class GameBuilder(IBuildWorkspace workspace, TimeProvider 
     /// </summary>
     public async Task<BuildResult> BuildForSessionsAsync(GameProject game, BuildKind kind, IProgress<string>? progress, CancellationToken cancellationToken)
     {
+        // An Unreal game's one build is its server's and its clients' alike.
+        if (game.Engine == GameEngine.Unreal)
+            return await BuildAsync(game, kind, progress, cancellationToken).ConfigureAwait(true);
         BuildResult player = await BuildAsync(game, kind, progress, cancellationToken).ConfigureAwait(true);
         if (!player.Succeeded || !game.Networked || kind != BuildKind.Development)
             return player;
@@ -147,11 +150,13 @@ public sealed partial class GameBuilder(IBuildWorkspace workspace, TimeProvider 
 
     public async Task<BuildResult> BuildAsync(GameProject game, BuildKind kind, IProgress<string>? progress, CancellationToken cancellationToken)
     {
-        string? editor = workspace.EditorPath(game.UnityVersion);
+        if (game.Engine == GameEngine.Unreal)
+            return await new UnrealBuilder(workspace, time, log).BuildAsync(game, kind, progress, cancellationToken).ConfigureAwait(true);
+        string? editor = workspace.EditorPath(game.EngineVersion);
         string logPath = LogPath(game, kind);
         if (editor is null)
         {
-            var missing = new BuildResult(false, -1, 0, logPath, "Unity " + game.UnityVersion + " isn't installed (the Unity Hub's editors folder).", []);
+            var missing = new BuildResult(false, -1, 0, logPath, "Unity " + game.EngineVersion + " isn't installed (the Unity Hub's editors folder).", []);
             log.BuildFinished(game.Product, succeeded: false, runs: 0, burstCrashes: 0);
             progress?.Report(missing.Message);
             return missing;
@@ -166,7 +171,7 @@ public sealed partial class GameBuilder(IBuildWorkspace workspace, TimeProvider 
         while (run < Runs)
         {
             run++;
-            progress?.Report(F($"Building {game.Product} ({kind.ToString().ToLowerInvariant()}) with Unity {game.UnityVersion}, run {run}..."));
+            progress?.Report(F($"Building {game.Product} ({kind.ToString().ToLowerInvariant()}) with Unity {game.EngineVersion}, run {run}..."));
             log.BuildStarted(game.Product, kind.ToString(), run);
             (exitCode, bool stopped) = await RunWatchedAsync(editor, Arguments(game, kind, logPath), logPath, cancellationToken).ConfigureAwait(true);
             text = workspace.ReadText(logPath) ?? "";

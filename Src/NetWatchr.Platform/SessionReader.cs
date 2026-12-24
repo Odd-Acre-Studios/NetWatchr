@@ -51,7 +51,7 @@ public static partial class SessionReader
 
     /// <summary>
     /// A real error in a Unity log: an exception's own line ("SomethingException: ..."), or Unity's [Error]. Stack traces
-    /// name methods like GetOrCreateSystemsAndLogException, which aren't errors.
+    /// name methods like GetOrCreateSystemsAndLogException, which aren't errors. In an Unreal log, an Error or Fatal line.
     /// </summary>
     private static List<string> LogErrors(string path) =>
         File.Exists(path) ? ReadLines(path).Where(line => ErrorLine().IsMatch(line)).Select(line => line.Trim()).Take(3).ToList() : [];
@@ -65,6 +65,6 @@ public static partial class SessionReader
             yield return line;
     }
 
-    [GeneratedRegex(@"^\s*[\w.]+Exception: |\[Error\]")]
+    [GeneratedRegex(@"^\s*[\w.]+Exception: |\[Error\]|^(?:\[[\d.:-]+\]\[\s*\d+\])?Log\w+: (?:Error|Fatal): ")]
     private static partial Regex ErrorLine();
 }
