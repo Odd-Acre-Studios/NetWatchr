@@ -103,6 +103,10 @@ it's next touched, and take it off this list.
   (`ProcessState`), so an id can repeat anywhere. Also: a session ends even if another game now has one of its ids, and
   an ended process no longer shows the log, folder or Restart of the newer process with its id.
 
+- **0.20.0 (2026-12-26):** an Unreal game's dedicated server is a Linux one in a container, like a Unity game's (Matt:
+  "No server should ever be Windows"). Build makes it too, with the game's own `scripts/build-server.ps1`, and a start
+  without Docker or without that build is refused with the reason, as for Unity. Canceling a start removes the container.
+
 - **0.19.0 (2026-12-24):** Unreal games (Matt: "Is there any way you can wire it into NetWatchr so I don't have to run
   scripts to play it?", "Don't break unity functionality"). An Unreal project with a `netwatchr.json` is found, built,
   played, launched and checked as a Unity one is; only the engine's part is new (TECHARCH, "Unreal games"). The game

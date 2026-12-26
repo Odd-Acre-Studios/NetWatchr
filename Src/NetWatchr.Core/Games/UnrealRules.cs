@@ -6,8 +6,8 @@ namespace NetWatchr.Core.Games;
 /// <summary>
 /// The command lines of an Unreal game's processes, and how its log reads: the Unreal side of <see cref="LaunchRules"/>
 /// and <see cref="PlayRules"/>. A development build is the project's own modules, run by the installed engine
-/// (<c>UnrealEditor -game</c>), which needs no cooking; the dedicated server is the same with <c>-server</c>, a process on
-/// this machine (an installed engine can't build a Linux server, so there's no container).
+/// (<c>UnrealEditor -game</c>), which needs no cooking; the dedicated server is the game's own Linux build, in a container as
+/// a Unity game's is (Matt, 2026-12-26: "No server should ever be Windows").
 /// </summary>
 public static partial class UnrealRules
 {
@@ -34,14 +34,44 @@ public static partial class UnrealRules
         return arguments;
     }
 
-    public static ProcessSpec Server(GameProject game, int port, string sessionFolder)
+    /// <summary>
+    /// What the server's container runs, given the server's executable and its arguments. Reading a mounted Windows folder is
+    /// slow: an Unreal server took 80 seconds to start from one, and takes 3 from Docker's own storage. So each build is copied
+    /// there once, and the two used last are kept. Unreal refuses to run as root.
+    /// </summary>
+    private const string ServerScript =
+        "set -e; build=$(find /server -type f -printf '%s %T@ %P\\n' | sort | md5sum | cut -c1-12); " +
+        "if [ ! -d /builds/$build ]; then copy=/builds/copy-$(hostname); cp -r /server $copy; " +
+        "mv -T $copy /builds/$build 2>/dev/null || rm -rf $copy; fi; " +
+        "touch /builds/$build; ls -dt /builds/* | tail -n +3 | xargs -r rm -rf; " +
+        "server=/builds/$build/$1; shift; export HOME=/user; exec setpriv --reuid=1000 --regid=1000 --clear-groups $server \"$@\"";
+
+    /// <summary>
+    /// The server, in a container like a Unity game's (<see cref="LaunchRules.Server"/>), reachable from this machine only.
+    /// The project's <c>Saved</c> folder is its own too, so what it keeps is where the game's other sessions find it.
+    /// </summary>
+    public static ProcessSpec Server(GameProject game, int port, int telemetryPort, string sessionFolder, string registrationsFolder)
     {
-        string log = Path.Combine(sessionFolder, "server.log");
-        return new ProcessSpec("server", Path.Combine(game.EngineBinaries, "UnrealEditor-Cmd.exe"), game.Folder,
-            [game.ProjectFile, "-server", "-port=" + Text(port), "-multihome=127.0.0.1", .. Common, .. Headless, "-abslog=" + log, "-label=server",
-                "-telemetryLogs=" + Path.Combine(sessionFolder, "server")],
-            log, Windowed: false);
+        string container = LaunchRules.ServerContainer(game, port);
+        return new ProcessSpec("server", "docker", game.Folder,
+            [
+                "run", "--rm", "--name", container,
+                "-p", "127.0.0.1:" + Text(port) + ":" + Text(port) + "/udp", "-p", "127.0.0.1:" + Text(telemetryPort) + ":" + Text(telemetryPort) + "/tcp",
+                "--mount", "type=bind,source=" + game.ServerBuildFolder + ",target=/server,readonly",
+                "--mount", "type=bind,source=" + SavedFolder(game) + ",target=/user/Saved",
+                "--mount", "type=bind,source=" + sessionFolder + ",target=/session",
+                "--mount", "type=bind,source=" + registrationsFolder + ",target=/registrations",
+                "--mount", "type=volume,source=" + LaunchRules.ServerContainer(game, 0).Replace("-server-0", "-builds", StringComparison.Ordinal) + ",target=/builds",
+                LaunchRules.ServerImage, "/bin/sh", "-c", ServerScript, "sh",
+                game.ServerExecutableName, game.ProjectName, "-UserDir=/user", "-port=" + Text(port), "-unattended",
+                "-abslog=/session/server.log", "-label=server", "-telemetryLogs=/session/server", "-telemetrySessions=/registrations",
+                "-telemetryContainer=" + container, "-telemetryPort=" + Text(telemetryPort),
+            ],
+            Path.Combine(sessionFolder, "server.log"), Windowed: false) { Container = container };
     }
+
+    /// <summary>Where the project keeps saves; it has to be there before Docker mounts it.</summary>
+    public static string SavedFolder(GameProject game) => Path.Combine(game.Folder, "Saved");
 
     public static ProcessSpec Client(GameProject game, int number, int port, LaunchPlan plan, string sessionFolder, WindowRect? window)
     {

@@ -85,9 +85,6 @@ public sealed partial class GameBuilder(IBuildWorkspace workspace, TimeProvider 
     /// </summary>
     public async Task<BuildResult> BuildForSessionsAsync(GameProject game, BuildKind kind, IProgress<string>? progress, CancellationToken cancellationToken)
     {
-        // An Unreal game's one build is its server's and its clients' alike.
-        if (game.Engine == GameEngine.Unreal)
-            return await BuildAsync(game, kind, progress, cancellationToken).ConfigureAwait(true);
         BuildResult player = await BuildAsync(game, kind, progress, cancellationToken).ConfigureAwait(true);
         if (!player.Succeeded || !game.Networked || kind != BuildKind.Development)
             return player;
@@ -150,6 +147,7 @@ public sealed partial class GameBuilder(IBuildWorkspace workspace, TimeProvider 
 
     public async Task<BuildResult> BuildAsync(GameProject game, BuildKind kind, IProgress<string>? progress, CancellationToken cancellationToken)
     {
+        // Single player needs the Linux server too: the game starts one of its own.
         if (game.Engine == GameEngine.Unreal)
             return await new UnrealBuilder(workspace, time, log).BuildAsync(game, kind, progress, cancellationToken).ConfigureAwait(true);
         string? editor = workspace.EditorPath(game.EngineVersion);

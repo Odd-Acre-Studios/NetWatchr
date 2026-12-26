@@ -59,11 +59,13 @@ public sealed class UnrealGameTests
         PlayRules.Shown(Game, line).Should().Be(text is null ? null : new PlayLine(text, problem));
 
     [Fact]
-    public void TheServerAndClientsAreProcessesHereAndLatencyIsSplitBothWays()
+    public void TheServerRunsInAContainerAndLatencyIsSplitBothWays()
     {
-        ProcessSpec server = UnrealRules.Server(Game, 7990, "S");
-        (server.Label, server.Container, server.Windowed).Should().Be(("server", (string?)null, false));
-        server.Arguments.Should().StartWith([Project, "-server", "-port=7990"]).And.Contain("-nullrhi");
+        ProcessSpec server = UnrealRules.Server(Game, 7990, 9100, "S", "R");
+        (server.Label, server.Container, server.Windowed, server.Executable).Should().Be(("server", "netwatchr-example-raid-server-7990", false, "docker"));
+        server.Arguments.Should().ContainInOrder("127.0.0.1:7990:7990/udp", "127.0.0.1:9100:9100/tcp", "type=volume,source=netwatchr-example-raid-builds,target=/builds", LaunchRules.ServerImage,
+            "ExampleRaid/Binaries/Linux/ExampleRaidServer", "-port=7990", "-telemetryContainer=netwatchr-example-raid-server-7990", "-telemetryPort=9100");
+        server.Arguments.Should().Contain(argument => argument.Contains("setpriv --reuid=1000", StringComparison.Ordinal), "Unreal refuses to run as root");
 
         ProcessSpec client = UnrealRules.Client(Game, 2, 7990, new LaunchPlan { LatencyMs = 75, LossPercent = 3, Bots = true }, "S", new WindowRect(0, 0, 800, 450));
         client.Arguments.Should().StartWith([Project, "127.0.0.1:7990", "-game"]);
@@ -76,7 +78,9 @@ public sealed class UnrealGameTests
         var workspace = new Workspace();
         BuildResult result = await Builder(workspace).BuildForSessionsAsync(Game, BuildKind.Development, null, CancellationToken.None);
         result.Succeeded.Should().BeTrue();
-        workspace.Ran.Should().ContainSingle("one build is the server's and the clients'").Which.Should().StartWith(["ExampleRaidEditor", "Win64", "Development", "-Project=" + Project]);
+        workspace.Ran.Should().HaveCount(2);
+        workspace.Ran[0].Should().StartWith(["ExampleRaidEditor", "Win64", "Development", "-Project=" + Project]);
+        workspace.Ran[1].Should().Equal("-NoProfile", "-File", Path.Combine("G", "scripts", "build-server.ps1"));
         workspace.Written.Should().Equal(Game.BuildOutput);
     }
 
@@ -90,6 +94,17 @@ public sealed class UnrealGameTests
         (await Builder(new Workspace()).BuildAsync(Game with { EngineFolder = "" }, BuildKind.Development, null, CancellationToken.None))
             .Message.Should().StartWith("Unreal Engine 5.9 isn't installed");
         (await Builder(new Workspace()).BuildAsync(Game, BuildKind.Release, null, CancellationToken.None)).Succeeded.Should().BeFalse();
+    }
+
+    /// <summary><b>What breaks if this fails:</b> a server runs on Windows (Matt, 2026-12-26: "No server should ever be Windows").</summary>
+    [Fact]
+    public async Task WithoutDockerNothingStarts()
+    {
+        var machine = new Machine { Docker = "Docker isn't running." };
+        (Launcher launcher, _) = Create(machine);
+        await FluentActions.Awaiting(() => launcher.StartAsync(Game, new LaunchPlan(), null, CancellationToken.None))
+            .Should().ThrowAsync<LaunchRefusedException>().WithMessage("Start Docker Desktop*");
+        machine.Started.Should().BeEmpty();
     }
 
     /// <summary>
@@ -125,6 +140,7 @@ public sealed class UnrealGameTests
         await cancel.CancelAsync();
         await FluentActions.Awaiting(() => second).Should().ThrowAsync<OperationCanceledException>();
         machine.Processes[101].Killed.Should().BeTrue();
+        machine.KilledContainers.Should().Equal(["netwatchr-example-raid-server-7990"], "it outlives its docker run otherwise");
         launcher.AnyRunning.Should().BeFalse();
     }
 
@@ -134,7 +150,7 @@ public sealed class UnrealGameTests
     {
         var machine = new Machine();
         (Launcher launcher, SessionMonitor monitor) = Create(machine);
-        launcher.Track(machine.Start(UnrealRules.Server(Game, 1, "S")));
+        launcher.Track(machine.Start(UnrealRules.Client(Game, 1, 1, new LaunchPlan(), "S", null)));
         launcher.AnyRunning.Should().BeTrue();
         Task<IReadOnlyList<(string Label, StopOutcome Outcome)>> stop = launcher.StopAllAsync(CancellationToken.None);
         Advance(monitor, 200);
@@ -203,12 +219,14 @@ public sealed class UnrealGameTests
         }
     }
 
-    /// <summary>A machine without Docker: processes start, and register when the test says.</summary>
+    /// <summary>A machine whose start, and register when the test says.</summary>
     private sealed class Machine : IProcessHost, IWindowArranger, ISessionDirectory, ITelemetryConnector
     {
         public List<ProcessSpec> Started { get; } = [];
         public Dictionary<int, Process> Processes { get; } = [];
         public HashSet<int> Registered { get; } = [];
+        public string? Docker { get; init; }
+        public List<string> KilledContainers { get; } = [];
 
         public IGameProcess Start(ProcessSpec spec)
         {
@@ -218,9 +236,9 @@ public sealed class UnrealGameTests
 
         public void WriteText(string path, string text) => throw new InvalidOperationException("Unity's emulation file isn't needed.");
         public int FreeUdpPort() => 7990;
-        public int FreeTcpPort() => throw new InvalidOperationException();
-        public string? DockerProblem() => throw new InvalidOperationException("Docker isn't needed.");
-        public void KillContainer(string container) => throw new InvalidOperationException();
+        public int FreeTcpPort() => 9100;
+        public string? DockerProblem() => Docker;
+        public void KillContainer(string container) => KilledContainers.Add(container);
         public bool FileExists(string path) => true;
         public void EnsureFolder(string path)
         {

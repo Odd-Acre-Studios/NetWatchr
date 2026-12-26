@@ -7,7 +7,8 @@ namespace NetWatchr.Core.Games;
 
 /// <summary>
 /// Builds an Unreal game's modules with the engine its project names (UnrealBuildTool, through the engine's own
-/// <c>Build.bat</c>): one build that both the server and the clients run. With nothing changed it takes seconds. It leaves
+/// <c>Build.bat</c>), which the clients run, and its Linux server with the game's own script
+/// (<see cref="GameProject.ServerBuildScript"/>). With nothing changed the first takes seconds. It leaves
 /// a file beside the modules (<see cref="GameProject.BuildOutput"/>), since the tool rewrites nothing that's current.
 /// </summary>
 public sealed partial class UnrealBuilder(IBuildWorkspace workspace, TimeProvider time, DiagLog log)
@@ -21,6 +22,8 @@ public sealed partial class UnrealBuilder(IBuildWorkspace workspace, TimeProvide
 
     public async Task<BuildResult> BuildAsync(GameProject game, BuildKind kind, IProgress<string>? progress, CancellationToken cancellationToken)
     {
+        if (kind == BuildKind.LinuxServer)
+            return await BuildServerAsync(game, progress, cancellationToken).ConfigureAwait(true);
         string logPath = LogPath(game);
         string tool = Path.Combine(game.EngineFolder, "Engine", "Build", "BatchFiles", "Build.bat");
         BuildResult result;
@@ -50,6 +53,26 @@ public sealed partial class UnrealBuilder(IBuildWorkspace workspace, TimeProvide
         return result;
 
         BuildResult Failed(int runs, string message) => new(false, -1, runs, logPath, message, []);
+    }
+
+    private async Task<BuildResult> BuildServerAsync(GameProject game, IProgress<string>? progress, CancellationToken cancellationToken)
+    {
+        string script = game.ServerBuildScript;
+        string logPath = Path.Combine(game.Folder, "Saved", "server-build");
+        BuildResult result;
+        if (!workspace.FileExists(script))
+            result = new BuildResult(false, -1, 0, logPath, "The game has no script that builds its Linux server (" + script + ").", []);
+        else
+        {
+            progress?.Report("Building " + game.Product + "'s Linux server...");
+            log.BuildStarted(game.Product, BuildKind.LinuxServer.ToString(), 1);
+            int exitCode = await workspace.RunEditorAsync("pwsh", ["-NoProfile", "-File", script], cancellationToken).ConfigureAwait(true);
+            result = new BuildResult(exitCode == 0, exitCode, 1, logPath, exitCode == 0 ? "The Linux server was built."
+                : "The Linux server didn't build (exit " + exitCode.ToString(CultureInfo.InvariantCulture) + "). Its logs: " + logPath, []);
+        }
+        log.BuildFinished(game.Product, result.Succeeded, result.Runs, 0);
+        progress?.Report(result.Message);
+        return result;
     }
 
     /// <summary>The first errors of a build log: the compiler's, the linker's, or the tool's own (the editor is open, say).</summary>

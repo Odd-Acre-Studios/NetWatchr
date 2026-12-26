@@ -87,9 +87,8 @@ public enum StopOutcome
 /// connection, as F1's Quit button would) and kills only a process that doesn't quit in time.
 /// </summary>
 /// <remarks>
-/// A Unity game's server runs in a Linux container (Matt, 2026-12-14), never as a Windows process: a launch without Docker, or
+/// A game's server runs in a Linux container (Matt, 2026-12-14), never as a Windows process: a launch without Docker, or
 /// without the server's build, is refused with the reason (<see cref="LaunchRefusedException"/>).
-/// An Unreal game's server is a process here (<see cref="UnrealRules"/>).
 /// </remarks>
 public sealed class Launcher(IProcessHost host, IWindowArranger windows, SessionMonitor monitor, TimeProvider time, DiagLog log,
     ContainerRegistry containers, string registrationsFolder)
@@ -127,11 +126,7 @@ public sealed class Launcher(IProcessHost host, IWindowArranger windows, Session
         plan = plan.Valid();
         if (game.Engine == GameEngine.Unreal)
             return await StartUnrealAsync(game, plan, tileArea, cancellationToken).ConfigureAwait(true);
-        if (host.DockerProblem() is { } docker)
-            throw new LaunchRefusedException("Start Docker Desktop: the server runs in a Linux container. (" + docker + ")");
-        string server = Path.Combine(game.ServerBuildFolder, game.ServerExecutableName);
-        if (!host.FileExists(server))
-            throw new LaunchRefusedException("There's no Linux server build (" + server + "): build first.");
+        CheckServer(game);
         string linuxClient = Path.Combine(game.LinuxClientBuildFolder, game.ServerExecutableName);
         if (plan.ContainerClients && !host.FileExists(linuxClient))
             throw new LaunchRefusedException("There's no Linux client build (" + linuxClient + "): build first.");
@@ -153,6 +148,16 @@ public sealed class Launcher(IProcessHost host, IWindowArranger windows, Session
         return session;
     }
 
+    /// <summary>Refuses a launch whose server couldn't run: no Docker, or no Linux build of it.</summary>
+    private void CheckServer(GameProject game)
+    {
+        if (host.DockerProblem() is { } docker)
+            throw new LaunchRefusedException("Start Docker Desktop: the server runs in a Linux container. (" + docker + ")");
+        string server = Path.Combine(game.ServerBuildFolder, game.ServerExecutableName);
+        if (!host.FileExists(server))
+            throw new LaunchRefusedException("There's no Linux server build (" + server + "): build first.");
+    }
+
     /// <summary>
     /// An Unreal game's server, then its clients once the server has registered: it does that when it's listening, which
     /// takes as long as its map takes to load. Canceling while it loads stops it.
@@ -165,11 +170,15 @@ public sealed class Launcher(IProcessHost host, IWindowArranger windows, Session
             throw new LaunchRefusedException("Unreal Engine " + game.EngineVersion + " isn't installed.");
         if (!host.FileExists(game.BuildOutput))
             throw new LaunchRefusedException("There's no build yet: build first.");
+        CheckServer(game);
         string session = LaunchRules.SessionFolder(game, time.GetUtcNow());
         int port = host.FreeUdpPort();
         log.LaunchStarted(game.Product, plan.Clients, plan.Headless, port);
+        // Docker would make a missing folder itself, as somebody else.
         host.EnsureFolder(session);
-        LaunchedProcess server = Start(game, UnrealRules.Server(game, port, session), null);
+        host.EnsureFolder(registrationsFolder);
+        host.EnsureFolder(UnrealRules.SavedFolder(game));
+        LaunchedProcess server = Start(game, UnrealRules.Server(game, port, host.FreeTcpPort(), session, registrationsFolder), null);
         try
         {
             DateTimeOffset until = time.GetUtcNow() + UnrealRules.ServerWait;
@@ -185,6 +194,7 @@ public sealed class Launcher(IProcessHost host, IWindowArranger windows, Session
         }
         catch (OperationCanceledException)
         {
+            host.KillContainer(server.Spec.Container!);
             server.Process.Kill();
             Forget(server);
             throw;

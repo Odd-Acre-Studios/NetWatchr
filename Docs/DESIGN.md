@@ -48,7 +48,7 @@ debugging that networked games need a single place.
 
 - Windows only, like the games' builds.
 - An Unreal game is played from its project with the engine's editor program, in a development build: NetWatchr makes
-  no release (packaged) build of one, and its dedicated server runs on Windows, not in a container.
+  no release (packaged) build of one.
 - Unsigned builds (like Matt's other apps): Windows SmartScreen warns on first install.
 
 ## Negative effects considered
