@@ -138,7 +138,7 @@ All in Core, behind interfaces Platform implements; the app's Games page and the
   this machine only. Clients wait until it registers (it does once it accepts players). Latency and loss are Unreal's own `PktLag`/`PktLoss` options, half each way. The editor's Python
   and AI tool server are left out: a game needs neither, and each tool server wants the same port.
 - **What an Unreal game does itself:** the same telemetry protocol and split logs, `[play]` lines in its log, and in
-  single player its own background server, the same Linux build in a container of its own on a free port, which quits
+  single player its own background server, the same game started again unseen on a free loopback port, which quits
   when the game's process has gone.
 - **Launching** (`Launcher`, `LaunchRules`; `ProcessHost`, `WindowArranger`): a server (headless), two seconds, then
   the clients, with `play-net.ps1`'s arguments (labels, logs and split telemetry logs in the game's
