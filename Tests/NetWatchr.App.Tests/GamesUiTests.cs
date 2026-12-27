@@ -360,6 +360,31 @@ public sealed class GamesUiTests : IDisposable
         ui.ViewModel.Games.Output.Should().Contain(line => line.EndsWith("Stopped: player quit.", StringComparison.Ordinal));
     });
 
+    /// <summary>
+    /// <b>What breaks if this fails:</b> single player of a game that needs a server starts the game with nothing to join
+    /// (Matt, 2026-12-27: "If I click single player, I expect to connect to that as my server").
+    /// </summary>
+    [Fact]
+    public Task SinglePlayerOnAServerStartsBothAndStopsTheServerWithTheGame() => TestApp.Run(() =>
+    {
+        File.WriteAllText(Path.Combine(_folder, "netwatchr.json"), """{"singlePlayer":"server"}""");
+        using UiHarness ui = Start(_folder);
+        ui.ViewModel.Games.StaleBuild = _ => null;
+        ui.Click(ui.Named<RadioButton>("SinglePlayerChoice"));
+        ui.Click(ui.Named<Button>("StartButton"));
+        ui.Run(TimeSpan.FromSeconds(4));
+        ui.Games.Launched.Values.Select(each => each.Spec.Label).Should().Equal("server", "client1");
+        ShowGames(ui);
+        ui.Named<Button>("StartButton").IsEffectivelyEnabled.Should().BeFalse("one game at a time");
+
+        ui.Games.Stop(ui.Games.Launched.Keys.Max(), unregister: true);
+        ui.Run(TimeSpan.FromSeconds(4));
+        FakeGames.FakeProcess server = ui.Games.Launched.Values.First().Process;
+        (server.HasExited, server.Killed).Should().Be((true, false), "asked, it saved and quit");
+        ui.Named<Button>("StartButton").IsEffectivelyEnabled.Should().BeTrue();
+        ui.ViewModel.Games.Output.Last().Should().EndWith("The game closed, and its server with it.");
+    });
+
     [Fact]
     public Task AnUnrealGameSaysItsEngineAndBuildsFirstUnlessToldNotTo() => TestApp.Run(() =>
     {

@@ -36,10 +36,19 @@ public sealed class GameManifestTests
     [InlineData("""{"checks": "confirmed"}""", "checks must be a list")]
     [InlineData("""{"tooling": ""}""", "tooling must be a namespace")]
     [InlineData("""{"window": {"width": 10, "height": 900}}""", "window must be")]
+    [InlineData("""{"singlePlayer": "alone"}""", "singlePlayer can only be")]
+    [InlineData("""{"singlePlayer": true}""", "singlePlayer can only be")]
     [InlineData("[]", "must be one JSON object")]
     [InlineData("{", "isn't JSON")]
     public void AMistakeSaysWhatsWrong(string json, string said) =>
         GameManifest.Parse(json).Problem.Should().Contain(said);
+
+    [Fact]
+    public void AGameSaysItsSinglePlayerIsOnAServer()
+    {
+        GameManifest.Parse("""{"singlePlayer": "server"}""").Manifest!.SinglePlayerOnServer.Should().BeTrue();
+        GameManifest.Parse("{}").Manifest!.SinglePlayerOnServer.Should().BeFalse("other games run by themselves");
+    }
 
     [Fact]
     public void AGameReadsItsManifestAndItsToolingWinsOverTheAssemblies()

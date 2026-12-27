@@ -11,8 +11,12 @@ namespace NetWatchr.Core.Games;
 /// <param name="Checks">The gameplay check rules it turns on (<see cref="NetworkCheck.OptionalRules"/>).</param>
 /// <param name="Tooling">Its tooling namespace, when its assemblies can't say (<see cref="GameProject.Tooling"/>).</param>
 /// <param name="WindowWidth">A watched player's window size.</param>
+/// <param name="SinglePlayerOnServer">
+/// Whether its single player is a dedicated server and one client (<c>"singlePlayer": "server"</c>): a game that is only ever
+/// played on a server (Matt, 2026-12-27). Without it, the game is started by itself and does as it likes.
+/// </param>
 public sealed record GameManifest(IReadOnlySet<string> Checks, string? Tooling = null, int WindowWidth = GameManifest.DefaultWidth,
-    int WindowHeight = GameManifest.DefaultHeight)
+    int WindowHeight = GameManifest.DefaultHeight, bool SinglePlayerOnServer = false)
 {
     public const string FileName = "netwatchr.json";
     public const int DefaultWidth = 1600;
@@ -62,13 +66,21 @@ public sealed record GameManifest(IReadOnlySet<string> Checks, string? Tooling =
                     return (null, FileName + ": tooling must be a namespace, such as OddAcre.FireflyRow.Tooling");
             }
 
+            bool onServer = false;
+            if (root.TryGetProperty("singlePlayer", out JsonElement single))
+            {
+                onServer = single.ValueKind == JsonValueKind.String && single.GetString() == "server";
+                if (!onServer)
+                    return (null, FileName + ": singlePlayer can only be \"server\" (leave it out for a game that runs by itself)");
+            }
+
             int width = DefaultWidth, height = DefaultHeight;
             if (root.TryGetProperty("window", out JsonElement window))
             {
                 if (window.ValueKind != JsonValueKind.Object || !Size(window, "width", out width) || !Size(window, "height", out height))
                     return (null, FileName + ": window must be { \"width\": 640 to 7680, \"height\": 360 to 4320 }");
             }
-            return (new GameManifest(checks, tooling, width, height), null);
+            return (new GameManifest(checks, tooling, width, height, onServer), null);
         }
     }
 

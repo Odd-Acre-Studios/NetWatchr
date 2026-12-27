@@ -1,5 +1,7 @@
 using System.ComponentModel;
+using NetWatchr.Core.Diagnostics;
 using NetWatchr.Core.Games;
+using NetWatchr.Core.Sessions;
 using NetWatchr.Platform;
 using Spectre.Console;
 using Spectre.Console.Cli;
@@ -50,16 +52,28 @@ internal sealed class PlayCommand : Command<PlayCommand.Settings>
             AnsiConsole.MarkupLine("[red]" + Markup.Escape(settings.Folder + ": " + problem) + "[/]");
             return 1;
         }
+        bool onServer = game.Manifest.SinglePlayerOnServer;
+        if (onServer && (settings.Il2Cpp || settings.Fullscreen || settings.Seed is not null || settings.NoWait || settings.PlayerArguments.Length > 0))
+        {
+            AnsiConsole.MarkupLine("[red]" + Markup.Escape(game.Product + " is played on a server: only --skip-build and --headless apply.") + "[/]");
+            return 1;
+        }
         Backend backend = settings.Il2Cpp ? Backend.Il2Cpp : Backend.Mono;
         var plan = new PlayPlan { Backend = backend, Fullscreen = settings.Fullscreen, Seed = settings.Seed, Headless = settings.Headless, Extra = settings.PlayerArguments };
         var session = new PlaySession(new ProcessHost(), new PlayRecords(), TimeProvider.System);
+
+        DiagLog log = Cli.Log();
+        var containers = new ContainerRegistry();
+        using var monitor = new SessionMonitor(new SessionDirectory(SessionDirectory.Default, containers), new TcpTelemetryConnector(), null, TimeProvider.System, log);
+        var launcher = new Launcher(new ProcessHost(), new WindowArranger(), monitor, TimeProvider.System, log, containers, SessionDirectory.Default);
 
         return CliLoop.Run(async () =>
         {
             if (!settings.SkipBuild)
             {
-                BuildResult built = await new GameBuilder(new UnityWorkspace(), TimeProvider.System, Cli.Log())
-                    .BuildAsync(game, PlayRules.BuildFor(game, backend), new Progress(), cancellationToken);
+                var builder = new GameBuilder(new UnityWorkspace(), TimeProvider.System, log);
+                BuildResult built = onServer ? await builder.BuildForSessionsAsync(game, BuildKind.Development, new Progress(), cancellationToken)
+                    : await builder.BuildAsync(game, PlayRules.BuildFor(game, backend), new Progress(), cancellationToken);
                 if (!built.Succeeded)
                 {
                     AnsiConsole.MarkupLine("[red]" + Markup.Escape("Not starting the game: " + built.Message) + "[/]");
@@ -73,6 +87,20 @@ internal sealed class PlayCommand : Command<PlayCommand.Settings>
                 AnsiConsole.MarkupLine("[red]" + Markup.Escape("No build at " + output + " (leave out --skip-build).") + "[/]");
                 return 1;
             }
+            if (onServer)
+            {
+                try
+                {
+                    await launcher.PlayAsync(game, new LaunchPlan { Headless = settings.Headless }, folder => AnsiConsole.WriteLine("Playing. Session: " + folder), cancellationToken);
+                }
+                catch (LaunchRefusedException refused)
+                {
+                    AnsiConsole.MarkupLine("[red]" + Markup.Escape(refused.Message) + "[/]");
+                    return 1;
+                }
+                AnsiConsole.WriteLine("The game closed, and its server with it.");
+                return 0;
+            }
             AnsiConsole.WriteLine("Starting " + executable);
             var shown = new Shown();
             PlayResult result = await session.RunAsync(game, plan, wait: !settings.NoWait, shown, cancellationToken);
@@ -80,7 +108,7 @@ internal sealed class PlayCommand : Command<PlayCommand.Settings>
             if (result.SessionPath is { } saved)
                 AnsiConsole.WriteLine("The game closed (exit " + (result.ExitCode?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "?") + "). Session saved: " + saved);
             return 0;
-        }, () => { }, TimeSpan.FromSeconds(1));
+        }, monitor.Pump, TimeSpan.FromMilliseconds(100));
     }
 
     /// <summary>Gameplay lines as they happen; problems in red.</summary>

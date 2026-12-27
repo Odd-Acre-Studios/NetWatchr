@@ -159,6 +159,46 @@ public sealed class UnrealGameTests
         launcher.AnyRunning.Should().BeFalse();
     }
 
+    /// <summary>
+    /// <b>What breaks if this fails:</b> single player leaves its server running after the game, and the next one can't open
+    /// the world; or restarting the game from the Sessions page takes the server away.
+    /// </summary>
+    [Fact]
+    public async Task SinglePlayerOnAServerIsTheServerAndOneClientAndEndsWithTheGame()
+    {
+        var machine = new Machine();
+        (Launcher launcher, SessionMonitor monitor) = Create(machine);
+        string? session = null;
+        Task play = launcher.PlayAsync(Game, new LaunchPlan { Clients = 4 }, folder => session = folder, CancellationToken.None);
+        machine.Registered.Add(100);
+        Advance(monitor, 20);
+        machine.Started.Select(s => s.Label).Should().Equal("server", "client1");
+        machine.Started[1].Arguments.Should().Contain(["127.0.0.1:7990", "-ResX=1600", "-ResY=900"]);
+        session.Should().Be(Path.Combine("P", "2026-12-24_05-00-00-net"));
+
+        Task<LaunchedProcess?> restart = launcher.RestartAsync(101, CancellationToken.None);
+        Advance(monitor, 200);
+        (await restart)!.ProcessId.Should().Be(102);
+        (machine.Processes[100].HasExited, play.IsCompleted).Should().Be((false, false), "the game is back");
+
+        machine.Processes[102].HasExited = true;
+        Advance(monitor, 200);
+        await play;
+        machine.Processes[100].HasExited.Should().BeTrue("nobody is playing");
+        launcher.AnyRunning.Should().BeFalse();
+    }
+
+    /// <summary><b>What breaks if this fails:</b> two servers save the same world.</summary>
+    [Fact]
+    public async Task SinglePlayerIsRefusedWhileAServerOfTheGameRuns()
+    {
+        var machine = new Machine { Running = ["netwatchr-example-raid-server-7001"] };
+        (Launcher launcher, _) = Create(machine);
+        await FluentActions.Awaiting(() => launcher.PlayAsync(Game, new LaunchPlan(), null, CancellationToken.None))
+            .Should().ThrowAsync<LaunchRefusedException>().WithMessage("*already running*docker stop netwatchr-example-raid-server-7001");
+        machine.Started.Should().BeEmpty();
+    }
+
     private GameBuilder Builder(Workspace workspace) => new(workspace, _time, Log());
 
     private static DiagLog Log() => new(new NullSink(), new LogRedactor());
@@ -227,6 +267,8 @@ public sealed class UnrealGameTests
         public HashSet<int> Registered { get; } = [];
         public string? Docker { get; init; }
         public List<string> KilledContainers { get; } = [];
+        public IReadOnlyList<string> Running { get; init; } = [];
+        public IReadOnlyList<string> RunningContainers(string prefix) => Running.Where(name => name.StartsWith(prefix, StringComparison.Ordinal)).ToList();
 
         public IGameProcess Start(ProcessSpec spec)
         {

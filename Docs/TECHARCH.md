@@ -58,7 +58,7 @@ template's `OddAcre.Template.Tooling`. Builds run `<tooling>.Editor.BuildScript`
 **A game's manifest (0.18.0).** `netwatchr.json` at the project's root (`GameManifest`), every field optional:
 `checks` (the gameplay rules of the network check the game turns on: `same-world`, `confirmed`, `own-inventory`,
 `no-flip-flops`, `own-belongings`, `bound-items`, `others-see-swings`; rules 1, 2, 7 and 8 always run), `tooling`,
-and `window` (`width`, `height` of a watched player). A mistake in it (an unknown rule) makes the game unusable with
+`window` (`width`, `height` of a watched player), and `singlePlayer` (`"server"`: see Single player). A mistake in it (an unknown rule) makes the game unusable with
 the reason shown, never a rule silently skipped. Having one is what makes a project a game to `GameDiscovery`: the
 folders the listed games sit in, plus `GameRoots` in the settings, are looked in at start and on Reload; folders
 Matt removed (`RemovedGames`) are never added back.
@@ -189,6 +189,12 @@ folder with `-session` (it saves its screenshots there) and writes its log there
 networked game's background server writes `server.log` beside it), so everything of a session is in one place while it
 runs, and the newest 20 sessions are kept. Each session's heading has a Folder button that opens it. Headless
 (`--headless`) only starts it, logging to `<playtests>/player-headless.log`.
+
+**On a server** (0.21.0; Matt, 2026-12-27). A game that is only ever played on a server says `"singlePlayer": "server"` in
+its `netwatchr.json`. Single player is then its dedicated server and one client (`Launcher.PlayAsync`), started as
+multiplayer starts them, with the client in the game's own window size; the server is asked to quit once the game has
+closed. It is refused while any server container of the game runs, since both would save the same world. The game needs no
+code of its own for it. Without that line, the game is started by itself, as above.
 
 **Where sessions live** (0.15.0; Matt, 2026-12-20: "I should be able to blow away the repo, reclone it somewhere else on
 the machine, and NetWatchr shouldn't even notice"): `<playtests>` is NetWatchr's data folder,

@@ -236,6 +236,10 @@ public sealed class ProcessHost : IProcessHost
 
     public void KillContainer(string container) => Docker(TimeSpan.FromSeconds(15), "kill", container);
 
+    public IReadOnlyList<string> RunningContainers(string prefix) =>
+        Docker(TimeSpan.FromSeconds(15), "ps", "--filter", "name=^" + prefix, "--format", "{{.Names}}").Output
+            .Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+
     public bool FileExists(string path) => File.Exists(path);
 
     public void EnsureFolder(string path) => Directory.CreateDirectory(path);

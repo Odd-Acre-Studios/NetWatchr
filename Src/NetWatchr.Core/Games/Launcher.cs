@@ -40,6 +40,9 @@ public interface IProcessHost
     /// <summary>Stops a container now (<c>docker kill</c>): killing its attached <c>docker run</c> wouldn't.</summary>
     void KillContainer(string container);
 
+    /// <summary>The running containers whose names start like this.</summary>
+    IReadOnlyList<string> RunningContainers(string prefix) => [];
+
     bool FileExists(string path);
 
     /// <summary>Makes a folder if it isn't there (a container's mounts must exist before it starts).</summary>
@@ -99,6 +102,7 @@ public sealed class Launcher(IProcessHost host, IWindowArranger windows, Session
 
     private readonly List<LaunchedProcess> _launched = [];
     private readonly List<IGameProcess> _playing = [];
+    private readonly List<ProcessSpec> _restarting = [];
 
     /// <summary>Every process launched and not yet stopped.</summary>
     public IReadOnlyList<LaunchedProcess> Launched => _launched;
@@ -147,6 +151,31 @@ public sealed class Launcher(IProcessHost host, IWindowArranger windows, Session
             : LaunchRules.Client(game, n, port, plan, session, window), cancellationToken).ConfigureAwait(true);
         return session;
     }
+
+    /// <summary>
+    /// Single player of a game that is only played on a server (<see cref="GameManifest.SinglePlayerOnServer"/>): its
+    /// dedicated server and one client, as multiplayer starts them. The server is stopped once the game has been
+    /// closed, and only then does this return.
+    /// </summary>
+    /// <param name="started">Called with the session's folder once both are up.</param>
+    /// <param name="cancellationToken">Cancels the start; a game that is up is closed or stopped instead.</param>
+    public async Task PlayAsync(GameProject game, LaunchPlan plan, Action<string>? started, CancellationToken cancellationToken)
+    {
+        // One left behind by a NetWatchr that was closed counts too: both would save the same world.
+        if (host.RunningContainers(LaunchRules.ServerContainers(game)) is [var running, ..])
+            throw new LaunchRefusedException("A server of " + game.Product + " is already running, and two can't share its world. Stop all, or: docker stop " + running);
+        int before = _launched.Count;
+        string session = await StartAsync(game, plan with { SinglePlayer = true }, null, cancellationToken).ConfigureAwait(true);
+        List<ProcessSpec> ours = _launched.Skip(before).Select(p => p.Spec).ToList();
+        started?.Invoke(session);
+        while (ours.Any(spec => spec.Label != "server" && IsUp(spec)))
+            await Task.Delay(TimeSpan.FromMilliseconds(250), time, CancellationToken.None).ConfigureAwait(true);
+        foreach (int id in _launched.Where(p => ours.Any(spec => ReferenceEquals(spec, p.Spec))).OrderBy(p => p.Spec.Label == "server" ? 1 : 0).Select(p => p.ProcessId).ToList())
+            await StopAsync(id, CancellationToken.None).ConfigureAwait(true);
+    }
+
+    private bool IsUp(ProcessSpec spec) =>
+        _restarting.Contains(spec) || _launched.Any(p => ReferenceEquals(p.Spec, spec) && !p.Process.HasExited);
 
     /// <summary>Refuses a launch whose server couldn't run: no Docker, or no Linux build of it.</summary>
     private void CheckServer(GameProject game)
@@ -287,8 +316,17 @@ public sealed class Launcher(IProcessHost host, IWindowArranger windows, Session
     {
         if (Find(processId) is not { } launched)
             return null;
-        await StopAsync(processId, cancellationToken).ConfigureAwait(true);
-        LaunchedProcess again = Start(launched.Game, launched.Spec, launched.Window);
+        LaunchedProcess again;
+        _restarting.Add(launched.Spec);
+        try
+        {
+            await StopAsync(processId, cancellationToken).ConfigureAwait(true);
+            again = Start(launched.Game, launched.Spec, launched.Window);
+        }
+        finally
+        {
+            _restarting.Remove(launched.Spec);
+        }
         if (launched.Window is { } tile)
             await windows.PlaceAsync(again.ProcessId, tile, cancellationToken).ConfigureAwait(true);
         return again;

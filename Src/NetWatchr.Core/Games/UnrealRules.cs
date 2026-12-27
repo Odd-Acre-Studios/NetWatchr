@@ -14,7 +14,7 @@ public static partial class UnrealRules
     /// <summary>How long a server gets to load its map and register before the clients start anyway.</summary>
     public static readonly TimeSpan ServerWait = TimeSpan.FromMinutes(3);
 
-    /// <summary>A single-player session. The game starts its own server, which quits once the game has gone.</summary>
+    /// <summary>A single-player session of a game that runs by itself (not <see cref="GameManifest.SinglePlayerOnServer"/>).</summary>
     public static IReadOnlyList<string> Play(GameProject game, PlayPlan plan, string? log, string? sessionFolder)
     {
         List<string> arguments = [game.ProjectFile, "-game", .. Common];
@@ -80,7 +80,8 @@ public static partial class UnrealRules
         // The address comes straight after the project: the engine takes the first argument without a dash as where to go.
         List<string> arguments = [game.ProjectFile, "127.0.0.1:" + Text(port), "-game", .. Common, "-abslog=" + log, "-label=" + label,
             "-session=" + sessionFolder, "-telemetryLogs=" + Path.Combine(sessionFolder, label)];
-        arguments.AddRange(plan.Headless ? Headless : Window(window?.Width ?? 960, window?.Height ?? 540));
+        (int width, int height) = LaunchRules.ClientSize(game, plan, window);
+        arguments.AddRange(plan.Headless ? Headless : Window(width, height));
         if (plan.Bots)
             arguments.Add("-bot");
         if (plan.LatencyMs > 0)

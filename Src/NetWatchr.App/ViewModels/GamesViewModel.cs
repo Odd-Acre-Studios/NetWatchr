@@ -129,6 +129,7 @@ public sealed partial class GamesViewModel : ObservableObject
 
     [ObservableProperty]
     [NotifyCanExecuteChangedFor(nameof(RemoveGameCommand), nameof(BuildDevelopmentCommand), nameof(BuildReleaseCommand), nameof(LaunchCommand), nameof(RelaunchCommand), nameof(PlayCommand), nameof(StartCommand))]
+    [NotifyPropertyChangedFor(nameof(RunsByItself), nameof(SinglePlayerNote))]
     public partial GameRowViewModel? SelectedGame { get; set; }
 
     partial void OnSelectedGameChanged(GameRowViewModel? value) => ShowBuildFirst();
@@ -231,6 +232,13 @@ public sealed partial class GamesViewModel : ObservableObject
     [ObservableProperty]
     public partial int Seed { get; set; }
 
+    /// <summary>Whether single player is the game alone, rather than a server of it and one client: only then can its rolls be replayed.</summary>
+    public bool RunsByItself => SelectedGame?.Game?.Manifest.SinglePlayerOnServer != true;
+
+    public string SinglePlayerNote => RunsByItself
+        ? "Starts the game in a window. Its gameplay lines show in Output; its logs and screenshots go in the session's own folder (Sessions, Folder)."
+        : "Starts the game's dedicated server and one client that joins it. The server stops when you close the game. Logs and screenshots go in the session's own folder (Sessions, Folder).";
+
     private bool CanPlay() => !Busy && !Watching && SelectedGame?.Game is not null;
 
     /// <summary>
@@ -250,6 +258,11 @@ public sealed partial class GamesViewModel : ObservableObject
         }
         if (!BuildIsFreshOrWarned(game))
             return;
+        if (game.Manifest.SinglePlayerOnServer)
+        {
+            await PlayOnServer(game, cancel);
+            return;
+        }
         Say("Playing " + game.Product + ": its gameplay lines follow; the session is saved when you close the game.");
         // Once the game is up, the page is free and the Sessions page shows it (Matt, 2026-12-16: it stayed here with
         // Cancel lit); the lines keep coming here until it closes.
@@ -265,6 +278,53 @@ public sealed partial class GamesViewModel : ObservableObject
         Launching?.Invoke();
         _ = FinishWatching(watching);
     });
+
+    /// <summary>
+    /// Single player as a dedicated server and one client (Matt, 2026-12-27: "If I click single player, I expect to
+    /// connect to that as my server"). The page is free once both are up; the server goes when the game does.
+    /// </summary>
+    private async Task PlayOnServer(GameProject game, CancellationToken cancel)
+    {
+        Say("Starting a server of " + game.Product + ", then the game...");
+        Launching?.Invoke();
+        var up = new TaskCompletionSource();
+        Task playing = _host.Launcher.PlayAsync(game, new LaunchPlan(), session =>
+        {
+            Say("Playing. Logs: " + session);
+            up.TrySetResult();
+        }, cancel);
+        try
+        {
+            // Whatever stopped it from starting is thrown here.
+            await await Task.WhenAny(up.Task, playing);
+        }
+        catch (LaunchRefusedException refused)
+        {
+            _host.Log.UserAction("launch refused: " + refused.Message);
+            Say(refused.Message);
+            return;
+        }
+        Watching = true;
+        _ = FinishPlaying(playing);
+    }
+
+    private async Task FinishPlaying(Task playing)
+    {
+        try
+        {
+            await playing;
+            Say("The game closed, and its server with it.");
+        }
+        catch (Exception exception) when (exception is IOException or InvalidOperationException or System.ComponentModel.Win32Exception or UnauthorizedAccessException)
+        {
+            Say("Stopping the server failed: " + _host.Log.Redactor.Redact(exception.Message));
+            _host.Log.UiError("games", exception);
+        }
+        finally
+        {
+            Watching = false;
+        }
+    }
 
     /// <summary>A single-player game started from here is running, its lines still shown here (it doesn't hold the page).</summary>
     [ObservableProperty]

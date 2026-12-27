@@ -27,10 +27,13 @@ public sealed record LaunchPlan
     /// </summary>
     public bool ContainerClients { get; init; }
 
+    /// <summary>One client, in a window as large as the game's single player has (<see cref="Launcher.PlayAsync"/>).</summary>
+    public bool SinglePlayer { get; init; }
+
     /// <summary>The plan with every number in range.</summary>
     public LaunchPlan Valid() => this with
     {
-        Clients = Math.Clamp(Clients, 1, MostClients),
+        Clients = SinglePlayer ? 1 : Math.Clamp(Clients, 1, MostClients),
         LatencyMs = Math.Clamp(LatencyMs, 0, MostLatencyMs),
         LossPercent = Math.Clamp(LossPercent, 0, 100),
     };
@@ -74,8 +77,11 @@ public static class LaunchRules
     public const string ServerImage = "ubuntu:24.04";
 
     /// <summary>The container's name: the game, and the port it serves on (unique while it runs).</summary>
-    public static string ServerContainer(GameProject game, int port) =>
-        "netwatchr-" + new string(game.Product.ToLowerInvariant().Select(c => char.IsAsciiLetterOrDigit(c) ? c : '-').ToArray()).Trim('-') + "-server-" + Text(port);
+    public static string ServerContainer(GameProject game, int port) => ServerContainers(game) + Text(port);
+
+    /// <summary>What the names of all of a game's server containers start with.</summary>
+    public static string ServerContainers(GameProject game) =>
+        "netwatchr-" + new string(game.Product.ToLowerInvariant().Select(c => char.IsAsciiLetterOrDigit(c) ? c : '-').ToArray()).Trim('-') + "-server-";
 
     /// <summary>
     /// The dedicated server: the game's Linux build in a container (Matt, 2026-12-14: "I don't want to mess with
@@ -149,10 +155,11 @@ public static class LaunchRules
         string label = "client" + Text(number);
         string log = Path.Combine(sessionFolder, label + ".log");
         var arguments = new List<string> { "-client", "127.0.0.1:" + Text(port), "-logFile", log, "-label", label, "-session", sessionFolder };
+        (int width, int height) = ClientSize(game, plan, window);
         if (plan.Headless)
             arguments.AddRange(["-batchmode", "-nographics"]);
         else
-            arguments.AddRange(["-screen-fullscreen", "0", "-screen-width", Text(window?.Width ?? 960), "-screen-height", Text(window?.Height ?? 540)]);
+            arguments.AddRange(["-screen-fullscreen", "0", "-screen-width", Text(width), "-screen-height", Text(height)]);
         if (plan.Bots)
             arguments.Add("-bot");
         if (plan.LatencyMs > 0)
@@ -162,6 +169,10 @@ public static class LaunchRules
         arguments.AddRange(["--loadNetworkSimulatorJsonFile", SimulatorProfilePath(game), "-telemetryLogs", Path.Combine(sessionFolder, label)]);
         return new ProcessSpec(label, game.Executable, game.BuildFolder, arguments, log, Windowed: !plan.Headless);
     }
+
+    /// <summary>The size of a client's window: its tile's, or without one the game's own for single player, or a small one.</summary>
+    public static (int Width, int Height) ClientSize(GameProject game, LaunchPlan plan, WindowRect? window) =>
+        window is not null ? (window.Width, window.Height) : plan.SinglePlayer ? (game.Manifest.WindowWidth, game.Manifest.WindowHeight) : (960, 540);
 
     /// <summary>
     /// Client windows side by side on a monitor's working area: one row for up to three, then a grid, each the same
