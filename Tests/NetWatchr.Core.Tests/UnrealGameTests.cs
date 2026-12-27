@@ -199,6 +199,36 @@ public sealed class UnrealGameTests
         machine.Started.Should().BeEmpty();
     }
 
+    /// <summary><b>What breaks if this fails:</b> a compiler that broke fails a build that would have worked, or is run forever.</summary>
+    [Theory]
+    [InlineData(6, false, 1, "G\\Source\\A.cpp(3): fatal error C1001: Internal compiler error.")]
+    [InlineData(-1073741819, false, 1, "")]
+    [InlineData(6, false, 16, "")]
+    [InlineData(1, true, 1, "")]
+    public async Task ACompilerThatBrokeGetsOneMoreTry(int exitCode, bool timedOut, int gigabytes, string said)
+    {
+        var broke = new CompileRun(exitCode, timedOut, gigabytes * 1024L * 1024 * 1024);
+        var once = new Workspace { Compiles = new([broke]), Log = said };
+        BuildResult worked = await Builder(once).BuildAsync(Game, BuildKind.Development, null, CancellationToken.None);
+        worked.Succeeded.Should().BeTrue(worked.Message);
+        worked.Runs.Should().Be(2);
+
+        var always = new Workspace { Compiles = new([broke, broke, broke]), Log = said };
+        BuildResult failed = await Builder(always).BuildAsync(Game, BuildKind.Development, null, CancellationToken.None);
+        failed.Succeeded.Should().BeFalse();
+        failed.Message.Should().Contain("The compiler").And.Contain("tried twice");
+        always.Ran.Should().HaveCount(2);
+        always.Written.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task AMistakeInTheCodeIsNotTriedAgain()
+    {
+        var workspace = new Workspace { ExitCode = 6, Log = "G\\Source\\A.cpp(12): error C2065: 'x': undeclared identifier\n" };
+        (await Builder(workspace).BuildAsync(Game, BuildKind.Development, null, CancellationToken.None)).Runs.Should().Be(1);
+        workspace.Ran.Should().ContainSingle();
+    }
+
     private GameBuilder Builder(Workspace workspace) => new(workspace, _time, Log());
 
     private static DiagLog Log() => new(new NullSink(), new LogRedactor());
@@ -237,6 +267,15 @@ public sealed class UnrealGameTests
         {
             Ran.Add(arguments);
             return Task.FromResult(ExitCode);
+        }
+
+        /// <summary>How each compile ends, in order; once they're used up, <see cref="ExitCode"/>.</summary>
+        public Queue<CompileRun> Compiles { get; init; } = [];
+
+        public Task<CompileRun> CompileAsync(string tool, IReadOnlyList<string> arguments, CancellationToken cancellationToken)
+        {
+            Ran.Add(arguments);
+            return Task.FromResult(Compiles.TryDequeue(out CompileRun? run) ? run : new CompileRun(ExitCode, false, 0));
         }
 
         public string? ReadText(string path) => Log;

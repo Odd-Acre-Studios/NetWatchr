@@ -103,6 +103,11 @@ it's next touched, and take it off this list.
   (`ProcessState`), so an id can repeat anywhere. Also: a session ends even if another game now has one of its ids, and
   an ended process no longer shows the log, folder or Restart of the newer process with its id.
 
+- **0.22.0 (2026-12-27):** an Unreal compile can't take the machine with it (one cl.exe had held 245 GB; Matt: "I want to
+  make sure Netwatchr can't do that either"). The same limits as the games' own scripts: 16 GB for each process, 30 minutes,
+  one more try only when the compiler itself broke. A server's script keeps its own limits, since it prepares content too,
+  and Unity's builds have none: its editor compiles and prepares content in one process.
+
 - **0.21.0 (2026-12-27):** single player on a dedicated server (Matt: "If I click single player, I expect to connect to
   that as my server. It should use the same interface as multiplayer but the server is started alongside it"). A game asks
   for it in its `netwatchr.json` (`"singlePlayer": "server"`), so games that run by themselves are unchanged. NetWatchr

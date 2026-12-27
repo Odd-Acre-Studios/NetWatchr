@@ -182,6 +182,12 @@ internal sealed class FakeBuilds : IBuildWorkspace
         return Task.FromResult(ExitCode);
     }
 
+    public Task<CompileRun> CompileAsync(string tool, IReadOnlyList<string> arguments, CancellationToken cancellationToken)
+    {
+        Builds++;
+        return Task.FromResult(new CompileRun(ExitCode, false, 0));
+    }
+
     public string? ReadText(string path) => Log;
 
     public byte[]? ReadBytes(string path) => null;

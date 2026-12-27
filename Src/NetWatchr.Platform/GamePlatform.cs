@@ -131,6 +131,12 @@ public sealed class UnityWorkspace : IBuildWorkspace
         return process.ExitCode;
     }
 
+    public async Task<CompileRun> CompileAsync(string tool, IReadOnlyList<string> arguments, CancellationToken cancellationToken) =>
+        // Unreal's Build.bat is for Windows only, and so are the limits.
+        OperatingSystem.IsWindows()
+            ? await LimitedProcess.RunAsync(tool, arguments, CompileLimits.ProcessMemory, CompileLimits.Time, cancellationToken).ConfigureAwait(false)
+            : new CompileRun(await RunEditorAsync(tool, arguments, cancellationToken).ConfigureAwait(false), false, 0);
+
     public string? ReadText(string path)
     {
         try

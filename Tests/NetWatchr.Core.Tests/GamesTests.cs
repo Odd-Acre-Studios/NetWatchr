@@ -217,6 +217,9 @@ public sealed class GameBuilderTests
             return hung.Task;
         }
 
+        public Task<CompileRun> CompileAsync(string tool, IReadOnlyList<string> arguments, CancellationToken cancellationToken) =>
+            throw new InvalidOperationException("Unity compiles in its editor.");
+
         public string? ReadText(string path) => _log;
 
         public byte[]? ReadBytes(string path) => Bytes.TryGetValue(path, out byte[]? bytes) ? bytes : null;

@@ -10,6 +10,7 @@ namespace NetWatchr.Core.Games;
 /// <c>Build.bat</c>), which the clients run, and its Linux server with the game's own script
 /// (<see cref="GameProject.ServerBuildScript"/>). With nothing changed the first takes seconds. It leaves
 /// a file beside the modules (<see cref="GameProject.BuildOutput"/>), since the tool rewrites nothing that's current.
+/// The compile runs within <see cref="CompileLimits"/>. The server's script sets its own, since it prepares content too.
 /// </summary>
 public sealed partial class UnrealBuilder(IBuildWorkspace workspace, TimeProvider time, DiagLog log)
 {
@@ -34,18 +35,34 @@ public sealed partial class UnrealBuilder(IBuildWorkspace workspace, TimeProvide
         else
         {
             progress?.Report("Building " + game.Product + " with Unreal " + game.EngineVersion + "...");
-            log.BuildStarted(game.Product, kind.ToString(), 1);
-            int exitCode = await workspace.RunEditorAsync(tool, Arguments(game, logPath), cancellationToken).ConfigureAwait(true);
-            if (exitCode == 0)
+            CompileRun ended;
+            string? broke;
+            int run = 0;
+            do
+            {
+                run++;
+                log.BuildStarted(game.Product, kind.ToString(), run);
+                ended = await workspace.CompileAsync(tool, Arguments(game, logPath), cancellationToken).ConfigureAwait(true);
+                broke = CompileLimits.Broke(ended, workspace.ReadText(logPath) ?? "");
+                if (broke is null)
+                    continue;
+                double largest = ended.LargestProcess / (1024.0 * 1024 * 1024);
+                log.CompilerBroke(game.Product, broke, largest, run < CompileLimits.Runs);
+                broke = string.Create(CultureInfo.InvariantCulture, $"The compiler {broke} (its largest process had {largest:0.0} GB).");
+                if (run < CompileLimits.Runs)
+                    progress?.Report(broke + " Trying once more.");
+            }
+            while (broke is not null && run < CompileLimits.Runs);
+            if (ended.ExitCode == 0)
             {
                 workspace.WriteBytes(game.BuildOutput, Encoding.UTF8.GetBytes(time.GetUtcNow().UtcDateTime.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture) + " UTC\n"));
-                result = new BuildResult(true, 0, 1, logPath, "Build succeeded.", []);
+                result = new BuildResult(true, 0, run, logPath, "Build succeeded.", []);
             }
             else
             {
                 IReadOnlyList<string> errors = Errors(workspace.ReadText(logPath) ?? "");
-                result = Failed(1, "The build failed (exit " + exitCode.ToString(CultureInfo.InvariantCulture) + "). "
-                    + (errors.Count > 0 ? string.Join(" | ", errors) : "See the log.")) with { ExitCode = exitCode };
+                result = Failed(run, (broke is null ? "The build failed (exit " + ended.ExitCode.ToString(CultureInfo.InvariantCulture) + "). " : broke + " It was tried twice. ")
+                    + (errors.Count > 0 ? string.Join(" | ", errors) : "See the log.")) with { ExitCode = ended.ExitCode };
             }
         }
         log.BuildFinished(game.Product, result.Succeeded, result.Runs, 0);

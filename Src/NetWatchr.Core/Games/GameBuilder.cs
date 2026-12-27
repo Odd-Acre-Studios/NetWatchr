@@ -31,6 +31,9 @@ public interface IBuildWorkspace
     /// <summary>Runs the editor and returns its exit code (Unity writes its log to the path in the arguments).</summary>
     Task<int> RunEditorAsync(string editor, IReadOnlyList<string> arguments, CancellationToken cancellationToken);
 
+    /// <summary>Runs a compile within <see cref="CompileLimits"/>; when it ends, so has all it started.</summary>
+    Task<CompileRun> CompileAsync(string tool, IReadOnlyList<string> arguments, CancellationToken cancellationToken);
+
     string? ReadText(string path);
 
     byte[]? ReadBytes(string path);

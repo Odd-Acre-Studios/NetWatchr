@@ -130,7 +130,9 @@ All in Core, behind interfaces Platform implements; the app's Games page and the
   name and version `Config/DefaultGame.ini`'s, and its engine the one its `EngineAssociation` names (`UE_ROOT`, then
   the launcher's and the registered engines). Building is `Build.bat <Name>Editor Win64 Development`, logged to the
   game's `Logs/build-Win64-Unreal.log`; a build that worked leaves `Binaries/Win64/netwatchr-build.txt`, and the build
-  is stale when any source is newer. Then the game's own `scripts/build-server.ps1` puts its Linux dedicated server in
+  is stale when any source is newer. It compiles within `CompileLimits` (0.22.0): `LimitedProcess` runs it in a Windows job
+  where each process may commit 16 GB, all of it ends after 30 minutes or with NetWatchr, and it runs once more only if the
+  compiler itself broke. Then the game's own `scripts/build-server.ps1` puts its Linux dedicated server in
   `Build/LinuxServer`, since its content must be prepared for Linux and Epic's launcher engine can't compile servers.
   `UnrealEditor <uproject> -game` is a player. The server runs in a container as a Unity game's does, never as a
   Windows process: not as root (Unreal refuses to), each build copied once into a Docker volume (it starts in 3 seconds from there, in 80

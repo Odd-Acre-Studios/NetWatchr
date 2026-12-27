@@ -72,6 +72,9 @@ public sealed class DiagLog(IDiagSink sink, LogRedactor redactor)
     public void BuildStopped(string product, string kind, TimeSpan grace) =>
         Emit(DiagLevel.Warn, "Games", F($"{product} ({kind}) built, but Unity didn't exit within {grace.TotalSeconds:0} s; stopped it"));
 
+    public void CompilerBroke(string product, string why, double largestGb, bool again) =>
+        Emit(DiagLevel.Warn, "Games", F($"{product}'s compiler {why} (largest process {largestGb:0.0} GB); {(again ? "trying once more" : "giving up")}"));
+
     public void LaunchStarted(string product, int clients, bool headless, int port) =>
         Emit(DiagLevel.Info, "Games", F($"launching {product}: a server and {clients} {(headless ? "headless " : "")}client(s) on port {port}"));
 
