@@ -60,6 +60,24 @@ public sealed class LimitedProcessTests
         File.Delete(ping);
     }
 
+    /// <summary><b>What breaks if this fails:</b> a finished build ends Unity's license helper, which another open Unity is using.</summary>
+    [Fact]
+    public async Task WhatItLeavesBehindStaysWhenToldSo()
+    {
+        string name = "netwatchr-ping-" + Guid.NewGuid().ToString("N");
+        string ping = Path.Combine(Path.GetTempPath(), name + ".exe");
+        File.Copy(Path.Combine(Environment.SystemDirectory, "PING.EXE"), ping);
+        string code = "Start-Process -WindowStyle Hidden '" + ping + "' '-n 300 127.0.0.1'; exit 4";
+        CompileRun run = await LimitedProcess.RunAsync(s_powerShell, ["-NoProfile", "-EncodedCommand", Convert.ToBase64String(System.Text.Encoding.Unicode.GetBytes(code))],
+            1024 * Megabyte, Timeout.InfiniteTimeSpan, TestContext.Current.CancellationToken, endsAll: false);
+        run.ExitCode.Should().Be(4);
+        Process left = Process.GetProcessesByName(name).Should().ContainSingle().Subject;
+        left.Kill();
+        await left.WaitForExitAsync(TestContext.Current.CancellationToken);
+        await Task.Delay(500, TestContext.Current.CancellationToken);
+        File.Delete(ping);
+    }
+
     [Fact]
     public async Task ABatchFileInAFolderWithSpacesGetsItsArguments()
     {

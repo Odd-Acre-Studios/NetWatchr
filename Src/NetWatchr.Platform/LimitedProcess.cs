@@ -9,8 +9,8 @@ using NetWatchr.Core.Games;
 namespace NetWatchr.Platform;
 
 /// <summary>
-/// Runs a batch file or program and all it starts in one Windows job: each process may commit only so much memory, and
-/// none outlives the run, or NetWatchr. It gets no window, and what it prints is dropped: a compile writes its own log.
+/// Runs a batch file or program and all it starts in one Windows job: each process may commit only so much memory, and,
+/// unless told otherwise, none outlives the run, or NetWatchr. It gets no window, and what it prints is dropped: a compile writes its own log.
 /// </summary>
 internal static partial class LimitedProcess
 {
@@ -21,16 +21,17 @@ internal static partial class LimitedProcess
     private const uint UnicodeEnvironment = 0x400;
     private const uint NoWindow = 0x08000000;
 
-    public static async Task<CompileRun> RunAsync(string file, IReadOnlyList<string> arguments, long processMemory, TimeSpan time, CancellationToken cancellationToken)
+    public static async Task<CompileRun> RunAsync(string file, IReadOnlyList<string> arguments, long processMemory, TimeSpan time, CancellationToken cancellationToken,
+        bool endsAll = true)
     {
         cancellationToken.ThrowIfCancellationRequested();
         using SafeFileHandle job = CreateJobObject(0, 0);
         Must(!job.IsInvalid);
-        var limits = new Extended { Flags = LimitProcessMemory | KillOnClose, ProcessMemory = (nuint)processMemory };
+        var limits = new Extended { Flags = LimitProcessMemory | (endsAll ? KillOnClose : 0), ProcessMemory = (nuint)processMemory };
         Must(SetInformationJobObject(job, ExtendedLimits, ref limits, Marshal.SizeOf<Extended>()));
 
         // Suspended until it is in the job, so that nothing it starts can slip out.
-        Made made = Create(CommandLine(file, arguments), EnvironmentBlock());
+        Made made = Create(CommandLine(file, arguments), EnvironmentBlock(endsAll));
         using var handle = new SafeProcessHandle(made.Process, ownsHandle: true);
         using var thread = new SafeFileHandle(made.Thread, ownsHandle: true);
         Process process;
@@ -57,7 +58,10 @@ internal static partial class LimitedProcess
             }
             catch (OperationCanceledException)
             {
-                Must(TerminateJobObject(job, 1));
+                if (endsAll)
+                    Must(TerminateJobObject(job, 1));
+                else
+                    process.Kill(entireProcessTree: true);
                 await process.WaitForExitAsync(CancellationToken.None).ConfigureAwait(false);
                 cancellationToken.ThrowIfCancellationRequested();
                 timedOut = true;
@@ -77,16 +81,19 @@ internal static partial class LimitedProcess
     }
 
     /// <summary>
-    /// This process's environment, and no build helpers that stay behind for the next build: they would end with this
+    /// This process's environment and, when all of it ends together, no build helpers that stay behind for the next build: they would end with this
     /// job while another project's build may be using them.
     /// </summary>
-    private static string EnvironmentBlock()
+    private static string EnvironmentBlock(bool withoutHelpers)
     {
         var all = new SortedDictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         foreach (DictionaryEntry each in Environment.GetEnvironmentVariables())
             all[(string)each.Key] = (string?)each.Value ?? "";
-        all["MSBUILDDISABLENODEREUSE"] = "1";
-        all["UseSharedCompilation"] = "false";
+        if (withoutHelpers)
+        {
+            all["MSBUILDDISABLENODEREUSE"] = "1";
+            all["UseSharedCompilation"] = "false";
+        }
         var block = new StringBuilder();
         foreach ((string name, string value) in all)
             block.Append(name).Append('=').Append(value).Append('\0');

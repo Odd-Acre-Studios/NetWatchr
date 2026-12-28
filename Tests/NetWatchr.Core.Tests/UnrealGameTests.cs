@@ -263,7 +263,10 @@ public sealed class UnrealGameTests
         public List<string> Written { get; } = [];
         public string? EditorPath(string unityVersion) => throw new InvalidOperationException("Unity's editor isn't needed.");
 
-        public Task<int> RunEditorAsync(string editor, IReadOnlyList<string> arguments, CancellationToken cancellationToken)
+        public Task<CompileRun> RunUnityAsync(string editor, IReadOnlyList<string> arguments, CancellationToken cancellationToken) =>
+            throw new InvalidOperationException("Unity's editor isn't needed.");
+
+        public Task<int> RunScriptAsync(string shell, IReadOnlyList<string> arguments, CancellationToken cancellationToken)
         {
             Ran.Add(arguments);
             return Task.FromResult(ExitCode);

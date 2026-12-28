@@ -72,6 +72,9 @@ public sealed class DiagLog(IDiagSink sink, LogRedactor redactor)
     public void BuildStopped(string product, string kind, TimeSpan grace) =>
         Emit(DiagLevel.Warn, "Games", F($"{product} ({kind}) built, but Unity didn't exit within {grace.TotalSeconds:0} s; stopped it"));
 
+    public void EditorOutOfMemory(string product, string kind, double limitGb) =>
+        Emit(DiagLevel.Warn, "Games", F($"{product} ({kind}): Unity reached its limit of {limitGb:0} GB of memory and failed"));
+
     public void CompilerBroke(string product, string why, double largestGb, bool again) =>
         Emit(DiagLevel.Warn, "Games", F($"{product}'s compiler {why} (largest process {largestGb:0.0} GB); {(again ? "trying once more" : "giving up")}"));
 

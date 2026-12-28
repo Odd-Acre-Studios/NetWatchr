@@ -1,4 +1,5 @@
 using System.Diagnostics.CodeAnalysis;
+using System.Text;
 using Microsoft.Extensions.Time.Testing;
 using NetWatchr.Core.Diagnostics;
 using NetWatchr.Core.Games;
@@ -45,7 +46,7 @@ public sealed class GameProjectReaderTests
     [Fact]
     public void TheBuildRunsTheGamesOwnBuildScript() =>
         GameBuilder.Arguments(new GameProject("G", "Firefly Row", "Odd Acre Studios", "0.0.1", "6000.7.0f1", true, "OddAcre.FireflyRow.Tooling"),
-            BuildKind.Development, "b.log").Should().Contain("OddAcre.FireflyRow.Tooling.Editor.BuildScript.PerformDevelopmentBuild");
+            BuildKind.Development, "b.log", burst: true).Should().Contain("OddAcre.FireflyRow.Tooling.Editor.BuildScript.PerformDevelopmentBuild");
 
     [Fact]
     public void AFolderThatIsntAUnityProjectSaysSo() =>
@@ -150,6 +151,46 @@ public sealed class GameBuilderTests
         other.Message.Should().Contain("No Unity license was found");
     }
 
+    /// <summary><b>What breaks if this fails:</b> an editor that eats all the memory it may have is started again to do it twice, with nothing kept to say why.</summary>
+    [Fact]
+    public async Task AnEditorThatReachesItsMemoryLimitIsNotRunAgainAndItsLogIsKept()
+    {
+        _workspace.Runs.Enqueue((1, "Successfully resolved entitlement details\nBurst compiler failed running\n"));
+        _workspace.Largest = EditorLimits.ProcessMemory;
+        BuildResult result = await Builder().BuildAsync(Game, BuildKind.Development, null, CancellationToken.None);
+        result.Should().BeEquivalentTo(new { Succeeded = false, Runs = 1 });
+        result.Message.Should().Contain("the 40 GB of memory it may have");
+        _workspace.Copied.Select(each => each.To).Should().Contain(Path.Combine("G", "Logs", "memory-stops", "2026-12-13_05-00-00Z-build-Win64-Mono.log"));
+        _log.Should().Contain(line => line.Contains("limit of 40 GB", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task ABuildSaysTheMostMemoryUnityTook()
+    {
+        _workspace.Runs.Enqueue((0, "Build succeeded: x\n"));
+        _workspace.Files.Add(Telemetry);
+        _workspace.Largest = 5L * 512 * 1024 * 1024;
+        var said = new List<string>();
+        (await Builder().BuildAsync(Game, BuildKind.Development, new Said(said), CancellationToken.None)).Succeeded.Should().BeTrue();
+        said.Should().Contain("Unity took 2.5 GB of memory at most.");
+    }
+
+    /// <summary><b>What breaks if this fails:</b> a game that ships with Burst is built without it, or one that doesn't keeps crashing on it.</summary>
+    [Theory]
+    [InlineData(BuildKind.Development, "BurstAotSettings_StandaloneWindows.json", "false", true)]
+    [InlineData(BuildKind.LinuxServer, "BurstAotSettings_StandaloneLinux64.json", "false", true)]
+    [InlineData(BuildKind.LinuxServer, "BurstAotSettings_StandaloneWindows.json", "false", false)]
+    [InlineData(BuildKind.Release, "BurstAotSettings_StandaloneWindows.json", "true", false)]
+    [InlineData(BuildKind.Development, null, "false", false)]
+    public async Task TheEditorRunsWithoutBurstOnlyWhenThePlayerHasNone(BuildKind kind, string? file, string enabled, bool without)
+    {
+        if (file is not null)
+            _workspace.Bytes[Path.Combine("G", "ProjectSettings", file)] = Encoding.UTF8.GetBytes("{ \"MonoBehaviour\": { \"EnableBurstCompilation\": " + enabled + " } }");
+        _workspace.Runs.Enqueue((0, "Build succeeded: x\n"));
+        await Builder().BuildAsync(Game, kind, null, CancellationToken.None);
+        _workspace.Arguments.Single().Contains("--burst-disable-compilation").Should().Be(without);
+    }
+
     [Fact]
     public async Task AMissingEditorSaysWhich()
     {
@@ -200,15 +241,23 @@ public sealed class GameBuilderTests
 
         public bool Stopped { get; private set; }
 
-        public Task<int> RunEditorAsync(string editor, IReadOnlyList<string> arguments, CancellationToken cancellationToken)
+        public Task<int> RunScriptAsync(string shell, IReadOnlyList<string> arguments, CancellationToken cancellationToken) =>
+            throw new InvalidOperationException("Unity has no script.");
+
+        /// <summary>The most memory the editor took.</summary>
+        public long Largest { get; set; }
+
+        public List<(string From, string To)> Copied { get; } = [];
+
+        public Task<CompileRun> RunUnityAsync(string editor, IReadOnlyList<string> arguments, CancellationToken cancellationToken)
         {
             Arguments.Add(arguments);
             OnRun?.Invoke();
             (int exit, string log) = Runs.Dequeue();
             _log = log;
             if (!Hangs)
-                return Task.FromResult(exit);
-            var hung = new TaskCompletionSource<int>();
+                return Task.FromResult(new CompileRun(exit, false, Largest));
+            var hung = new TaskCompletionSource<CompileRun>();
             cancellationToken.Register(() =>
             {
                 Stopped = true;
@@ -233,9 +282,7 @@ public sealed class GameBuilderTests
 
         public void DeleteFolder(string path) => Deleted.Add(path);
 
-        public void CopyFile(string from, string to)
-        {
-        }
+        public void CopyFile(string from, string to) => Copied.Add((from, to));
 
         public bool FileExists(string path) => Files.Contains(path);
     }

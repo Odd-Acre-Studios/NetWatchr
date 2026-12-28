@@ -123,6 +123,8 @@ All in Core, behind interfaces Platform implements; the app's Games page and the
   in batch mode, logging to the game's `Logs/build-Win64-Mono.log`. The editor is found as the Unity Hub keeps them
   (`UNITY_ROOT`, the Hub's editors-folder setting, its default folder). The Burst crash (IN-163542) is retried up to
   twice with `Library/BurstCache` cleared, its log kept in `Logs/burst-crashes/` and `ProjectSettings.asset` put back;
+  a player whose settings have Burst off is built with it off in the editor too. The editor runs within `EditorLimits`
+  (0.23.0): 40 GB for each process, not run again when it reaches that, its log kept in `Logs/memory-stops/`;
   then NetWatchr's telemetry must be in a development build and in no other. The same rules as the template's
   `build.ps1`, in C#, until M5.
 - **Unreal games** (`UnrealProjectReader`, `UnrealRules`, `UnrealBuilder`; `UnrealEngines` in Platform): beside

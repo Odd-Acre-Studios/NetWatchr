@@ -113,9 +113,16 @@ public sealed class UnityWorkspace : IBuildWorkspace
         yield return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "Unity", "Hub", "Editor");
     }
 
-    public async Task<int> RunEditorAsync(string editor, IReadOnlyList<string> arguments, CancellationToken cancellationToken)
+    public async Task<CompileRun> RunUnityAsync(string editor, IReadOnlyList<string> arguments, CancellationToken cancellationToken) =>
+        // The limits are Windows' own; elsewhere the editor runs without them. What it leaves behind stays: Unity's license
+        // helper serves every Unity on the machine, other projects' included.
+        OperatingSystem.IsWindows()
+            ? await LimitedProcess.RunAsync(editor, arguments, EditorLimits.ProcessMemory, Timeout.InfiniteTimeSpan, cancellationToken, endsAll: false).ConfigureAwait(false)
+            : new CompileRun(await RunScriptAsync(editor, arguments, cancellationToken).ConfigureAwait(false), false, 0);
+
+    public async Task<int> RunScriptAsync(string shell, IReadOnlyList<string> arguments, CancellationToken cancellationToken)
     {
-        var start = new ProcessStartInfo(editor) { UseShellExecute = false, CreateNoWindow = true };
+        var start = new ProcessStartInfo(shell) { UseShellExecute = false, CreateNoWindow = true };
         foreach (string argument in arguments)
             start.ArgumentList.Add(argument);
         using Process process = Process.Start(start) ?? throw new InvalidOperationException("The engine didn't start.");
@@ -135,7 +142,7 @@ public sealed class UnityWorkspace : IBuildWorkspace
         // Unreal's Build.bat is for Windows only, and so are the limits.
         OperatingSystem.IsWindows()
             ? await LimitedProcess.RunAsync(tool, arguments, CompileLimits.ProcessMemory, CompileLimits.Time, cancellationToken).ConfigureAwait(false)
-            : new CompileRun(await RunEditorAsync(tool, arguments, cancellationToken).ConfigureAwait(false), false, 0);
+            : new CompileRun(await RunScriptAsync(tool, arguments, cancellationToken).ConfigureAwait(false), false, 0);
 
     public string? ReadText(string path)
     {

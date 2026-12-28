@@ -176,7 +176,10 @@ internal sealed class FakeBuilds : IBuildWorkspace
 
     public string? EditorPath(string unityVersion) => Installed ? "unity.exe" : null;
 
-    public Task<int> RunEditorAsync(string editor, IReadOnlyList<string> arguments, CancellationToken cancellationToken)
+    public Task<CompileRun> RunUnityAsync(string editor, IReadOnlyList<string> arguments, CancellationToken cancellationToken) =>
+        CompileAsync(editor, arguments, cancellationToken);
+
+    public Task<int> RunScriptAsync(string shell, IReadOnlyList<string> arguments, CancellationToken cancellationToken)
     {
         Builds++;
         return Task.FromResult(ExitCode);

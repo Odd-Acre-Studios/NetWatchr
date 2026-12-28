@@ -2,7 +2,7 @@ using System.Text.RegularExpressions;
 
 namespace NetWatchr.Core.Games;
 
-/// <summary>How one run of a compile ended: its exit code, whether it was stopped for taking too long, and its largest process.</summary>
+/// <summary>How one run of a compile, or of Unity's editor, ended: its exit code, whether it was stopped for taking too long, and its largest process.</summary>
 public sealed record CompileRun(int ExitCode, bool TimedOut, long LargestProcess);
 
 /// <summary>

@@ -83,7 +83,7 @@ public sealed partial class UnrealBuilder(IBuildWorkspace workspace, TimeProvide
         {
             progress?.Report("Building " + game.Product + "'s Linux server...");
             log.BuildStarted(game.Product, BuildKind.LinuxServer.ToString(), 1);
-            int exitCode = await workspace.RunEditorAsync("pwsh", ["-NoProfile", "-File", script], cancellationToken).ConfigureAwait(true);
+            int exitCode = await workspace.RunScriptAsync("pwsh", ["-NoProfile", "-File", script], cancellationToken).ConfigureAwait(true);
             result = new BuildResult(exitCode == 0, exitCode, 1, logPath, exitCode == 0 ? "The Linux server was built."
                 : "The Linux server didn't build (exit " + exitCode.ToString(CultureInfo.InvariantCulture) + "). Its logs: " + logPath, []);
         }

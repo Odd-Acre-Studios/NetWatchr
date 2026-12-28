@@ -28,8 +28,11 @@ public interface IBuildWorkspace
     /// <summary>The installed editor of that version, or null.</summary>
     string? EditorPath(string unityVersion);
 
-    /// <summary>Runs the editor and returns its exit code (Unity writes its log to the path in the arguments).</summary>
-    Task<int> RunEditorAsync(string editor, IReadOnlyList<string> arguments, CancellationToken cancellationToken);
+    /// <summary>Runs Unity's editor within <see cref="EditorLimits"/> (it writes its log to the path in the arguments).</summary>
+    Task<CompileRun> RunUnityAsync(string editor, IReadOnlyList<string> arguments, CancellationToken cancellationToken);
+
+    /// <summary>Runs a game's own build script, which sets its own limits, and returns its exit code.</summary>
+    Task<int> RunScriptAsync(string shell, IReadOnlyList<string> arguments, CancellationToken cancellationToken);
 
     /// <summary>Runs a compile within <see cref="CompileLimits"/>; when it ends, so has all it started.</summary>
     Task<CompileRun> CompileAsync(string tool, IReadOnlyList<string> arguments, CancellationToken cancellationToken);
@@ -58,9 +61,10 @@ public sealed partial class GameBuilder(IBuildWorkspace workspace, TimeProvider 
 {
     public const int Runs = 3;
 
-    public static IReadOnlyList<string> Arguments(GameProject game, BuildKind kind, string logPath) =>
+    public static IReadOnlyList<string> Arguments(GameProject game, BuildKind kind, string logPath, bool burst) =>
     [
         "-projectPath", game.Folder, "-batchmode", "-nographics", "-quit",
+        .. burst ? Array.Empty<string>() : ["--burst-disable-compilation"],
         // The editor opens on the build's target, so it doesn't switch to it (and reimport) mid-run.
         .. kind == BuildKind.LinuxServer ? new[] { "-buildTarget", "Linux64", "-standaloneBuildSubtarget", "Server" } : new[] { "-buildTarget", "Win64" },
         "-executeMethod", game.BuildScript + "." + kind switch
@@ -96,6 +100,16 @@ public sealed partial class GameBuilder(IBuildWorkspace workspace, TimeProvider 
             Message = server.Succeeded ? player.Message + " " + server.Message : server.Message };
     }
 
+    /// <summary>The project's own setting for whether this kind of player is compiled with Burst.</summary>
+    public static string BurstSettingsPath(GameProject game, BuildKind kind) =>
+        Path.Combine(game.Folder, "ProjectSettings", kind == BuildKind.LinuxServer ? "BurstAotSettings_StandaloneLinux64.json" : "BurstAotSettings_StandaloneWindows.json");
+
+    /// <summary>
+    /// Whether those settings turn Burst off for the player. The editor then builds without it too: it can only crash there
+    /// (IN-163542). A project that ships with Burst, or doesn't say, keeps it.
+    /// </summary>
+    public static bool PlayerHasBurst(string? settings) => settings is null || !BurstOff().IsMatch(settings);
+
     /// <summary>Whether a Unity log shows the Burst compiler's crash (build.ps1's Save-BurstCrashLog patterns).</summary>
     public static bool BurstCrashed(string log) => BurstCrash().IsMatch(log);
 
@@ -116,12 +130,12 @@ public sealed partial class GameBuilder(IBuildWorkspace workspace, TimeProvider 
 
     /// <summary>
     /// Runs the editor, watching its log: once the build succeeded, it gets <see cref="ExitGrace"/> to exit, then it's
-    /// stopped. Returns its exit code (0 when stopped after a success) and whether it had to be stopped.
+    /// stopped. Returns how it ended (exit code 0 when stopped after a success) and whether it had to be stopped.
     /// </summary>
-    private async Task<(int ExitCode, bool Stopped)> RunWatchedAsync(string editor, IReadOnlyList<string> arguments, string logPath, CancellationToken cancellationToken)
+    private async Task<(CompileRun Run, bool Stopped)> RunWatchedAsync(string editor, IReadOnlyList<string> arguments, string logPath, CancellationToken cancellationToken)
     {
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        Task<int> editorRun = workspace.RunEditorAsync(editor, arguments, stop.Token);
+        Task<CompileRun> editorRun = workspace.RunUnityAsync(editor, arguments, stop.Token);
         DateTimeOffset? succeededAt = null;
         while (!editorRun.IsCompleted)
         {
@@ -142,7 +156,7 @@ public sealed partial class GameBuilder(IBuildWorkspace workspace, TimeProvider 
                 {
                     // Stopped, as asked.
                 }
-                return (0, true);
+                return (new CompileRun(0, false, 0), true);
             }
         }
         return (await editorRun.ConfigureAwait(true), false);
@@ -165,7 +179,10 @@ public sealed partial class GameBuilder(IBuildWorkspace workspace, TimeProvider 
         string settingsPath = Path.Combine(game.Folder, "ProjectSettings", "ProjectSettings.asset");
         byte[]? settingsBefore = workspace.ReadBytes(settingsPath);
         var crashLogs = new List<string>();
+        byte[]? burstSettings = workspace.ReadBytes(BurstSettingsPath(game, kind));
+        bool burst = PlayerHasBurst(burstSettings is null ? null : System.Text.Encoding.UTF8.GetString(burstSettings));
         int exitCode = -1;
+        bool outOfMemory = false;
         int run = 0;
         string text = "";
         while (run < Runs)
@@ -173,7 +190,11 @@ public sealed partial class GameBuilder(IBuildWorkspace workspace, TimeProvider 
             run++;
             progress?.Report(F($"Building {game.Product} ({kind.ToString().ToLowerInvariant()}) with Unity {game.EngineVersion}, run {run}..."));
             log.BuildStarted(game.Product, kind.ToString(), run);
-            (exitCode, bool stopped) = await RunWatchedAsync(editor, Arguments(game, kind, logPath), logPath, cancellationToken).ConfigureAwait(true);
+            (CompileRun ended, bool stopped) = await RunWatchedAsync(editor, Arguments(game, kind, logPath, burst), logPath, cancellationToken).ConfigureAwait(true);
+            exitCode = ended.ExitCode;
+            outOfMemory = EditorLimits.Reached(ended);
+            if (ended.LargestProcess > 0)
+                progress?.Report(F($"Unity took {ended.LargestProcess / EditorLimits.Gigabyte:0.0} GB of memory at most."));
             text = workspace.ReadText(logPath) ?? "";
             if (stopped)
             {
@@ -187,10 +208,17 @@ public sealed partial class GameBuilder(IBuildWorkspace workspace, TimeProvider 
             bool crashed = BurstCrashed(text);
             if (crashed)
             {
-                crashLogs.Add(KeepCrashLog(game, logPath));
+                crashLogs.Add(KeepLog(game, logPath, "burst-crashes"));
                 byte[]? settingsAfter = workspace.ReadBytes(settingsPath);
                 if (settingsBefore is not null && (settingsAfter is null || !settingsAfter.AsSpan().SequenceEqual(settingsBefore)))
                     workspace.WriteBytes(settingsPath, settingsBefore);
+            }
+            if (outOfMemory)
+            {
+                // Not run again: whatever grew would only do it twice. The log has where Unity was when it was refused more.
+                log.EditorOutOfMemory(game.Product, kind.ToString(), EditorLimits.ProcessMemory / EditorLimits.Gigabyte);
+                KeepLog(game, logPath, "memory-stops");
+                break;
             }
             if (exitCode == 0 || !crashed)
                 break;
@@ -204,7 +232,8 @@ public sealed partial class GameBuilder(IBuildWorkspace workspace, TimeProvider 
         BuildResult result;
         if (exitCode != 0)
         {
-            string why = !Licensed(text) ? " No Unity license was found for this Windows account." : "";
+            string why = outOfMemory ? F($" It had taken the {EditorLimits.ProcessMemory / EditorLimits.Gigabyte:0} GB of memory it may have; its log is kept in Logs/memory-stops.")
+                : !Licensed(text) ? " No Unity license was found for this Windows account." : "";
             result = new BuildResult(false, exitCode, run, logPath, F($"The build failed (Unity exited with {exitCode}).{why} See the log."), crashLogs);
         }
         else
@@ -229,9 +258,9 @@ public sealed partial class GameBuilder(IBuildWorkspace workspace, TimeProvider 
     private static bool MetadataNames(string assembly, byte[]? metadata) =>
         metadata is not null && System.Text.Encoding.Latin1.GetString(metadata).Contains(assembly, StringComparison.Ordinal);
 
-    private string KeepCrashLog(GameProject game, string logPath)
+    private string KeepLog(GameProject game, string logPath, string folder)
     {
-        string copy = Path.Combine(game.LogsFolder, "burst-crashes",
+        string copy = Path.Combine(game.LogsFolder, folder,
             time.GetUtcNow().UtcDateTime.ToString("yyyy-MM-dd_HH-mm-ss", CultureInfo.InvariantCulture) + "Z-" + Path.GetFileName(logPath));
         workspace.CopyFile(logPath, copy);
         return copy;
@@ -241,6 +270,9 @@ public sealed partial class GameBuilder(IBuildWorkspace workspace, TimeProvider 
 
     [GeneratedRegex(@"Burst compiler failed|Burst compiler \(.*\) failed|Unexpected error in Burst compilation")]
     private static partial Regex BurstCrash();
+
+    [GeneratedRegex(@"""EnableBurstCompilation""\s*:\s*false")]
+    private static partial Regex BurstOff();
 
     [GeneratedRegex(@"^Build succeeded: .*$", RegexOptions.Multiline)]
     private static partial Regex SucceededLine();

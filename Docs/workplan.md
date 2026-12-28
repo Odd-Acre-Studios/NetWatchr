@@ -103,6 +103,13 @@ it's next touched, and take it off this list.
   (`ProcessState`), so an id can repeat anywhere. Also: a session ends even if another game now has one of its ids, and
   an ended process no longer shows the log, folder or Restart of the newer process with its id.
 
+- **0.23.0 (2026-12-28):** nor can a Unity build (a Unity test run had taken 207 GB; Matt: "If they both need it for Unity, add
+  it"). The editor, and each process it starts, may commit 40 GB (`EditorLimits`); one that reaches it isn't run again and
+  its log is kept in the game's `Logs/memory-stops/`. No time limit, since a first import takes long. What it leaves running
+  stays: Unity's license helper serves every Unity on the machine. A build says the most memory it took. And a game whose
+  player settings have Burst off is built with `--burst-disable-compilation`, since Burst can only crash there (IN-163542);
+  one that ships with Burst keeps it.
+
 - **0.22.0 (2026-12-27):** an Unreal compile can't take the machine with it (one cl.exe had held 245 GB; Matt: "I want to
   make sure Netwatchr can't do that either"). The same limits as the games' own scripts: 16 GB for each process, 30 minutes,
   one more try only when the compiler itself broke. A server's script keeps its own limits, since it prepares content too,
