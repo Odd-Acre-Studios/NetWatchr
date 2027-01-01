@@ -8,6 +8,29 @@ All dates in this file are UTC (YYYY-MM-DD).
   `gh release view` hides its output and treats every failure as "no such release". If GitHub can't be reached for a moment, the job builds
   a version that is already out. Carry on only when the error is "release not found"; for any other error, print it and stop. Keep the
   step's other rules, and check the file with actionlint.
+- [ ] **`pack.sh` fails on the CLI** (found 2027-01-01): it publishes a project with two target frameworks without naming one.
+- [ ] **A damaged settings file silently becomes the defaults** (found 2027-01-01), and the next save overwrites it. Keep the
+  broken file beside the new one and tell the user.
+
+## Open work
+
+From the handoff of 2027-01-01, when every project moved to new folders. `PLAN.md` has the plan these steps come from.
+
+- [ ] **Step 1 of the plan: folders.** One games folder and one apps folder in the settings, and Refresh finds everything in
+  them, new ones too; "Add folder..." goes away. The Unity template lives outside both, in the templates folder. Godot
+  projects are found too. Saved folders that no longer exist are dropped. A limit for playtest recordings.
+- [ ] **Never stop a running build for a newer one; a build that hasn't started is replaced** (Matt, 2027-01-01):
+  workflow-level `concurrency` in `ci.yml`, with the release job's own group kept.
+- [ ] **Write `HANDOFF.md`.**
+
+Later, only when Matt says so:
+
+- [ ] Steps 2 to 4 of the plan, one at a time.
+- [ ] Start builds by number (Matt).
+- [ ] Build queue, second half: a build that only waits for a free runner isn't replaced by GitHub. Another repo tries out a
+  first step that fixes this; copy it once it is proven there.
+- [ ] The shared app standard: everything in Matt's Avalonia standard that this app doesn't do yet. It waits for the shared
+  app template.
 
 ## Milestones
 
