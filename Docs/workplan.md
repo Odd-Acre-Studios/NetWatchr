@@ -2,6 +2,13 @@
 
 All dates in this file are UTC (YYYY-MM-DD).
 
+## Open bugs
+
+- [ ] **The release check takes any error for "not released yet"** (found 2027-01-01). In `.github/workflows/ci.yml`, the step that runs
+  `gh release view` hides its output and treats every failure as "no such release". If GitHub can't be reached for a moment, the job builds
+  a version that is already out. Carry on only when the error is "release not found"; for any other error, print it and stop. Keep the
+  step's other rules, and check the file with actionlint.
+
 ## Milestones
 
 | Milestone | What | Status |
