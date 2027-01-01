@@ -14,8 +14,8 @@ Later, only when Matt says so:
 
 - [ ] Steps 2 to 4 of the plan, one at a time.
 - [ ] Start builds by number (Matt).
-- [ ] Build queue, second half: a build that only waits for a free runner isn't replaced by GitHub. Another repo tries out a
-  first step that fixes this; copy it once it is proven there.
+- [ ] Build queue, second half: a build that only waits for a free runner isn't replaced by GitHub. A first step that fixes
+  this is proven (2027-01-01) and in the shared app template. It comes with the app standard below.
 - [ ] The shared app standard: everything in Matt's Avalonia standard that this app doesn't do yet. It waits for the shared
   app template.
 
