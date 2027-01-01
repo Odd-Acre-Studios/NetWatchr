@@ -2,7 +2,7 @@
   <!--
     Single source of truth for the app version. Inherited by every csproj in the repo.
     Bump with scripts/bump-version.sh. 0.0.0 is "nothing shippable yet": CI builds and tests it
-    but the release workflow never releases it.
+    but never releases it.
   -->
   <PropertyGroup>
     <VersionPrefix>0.23.0</VersionPrefix>

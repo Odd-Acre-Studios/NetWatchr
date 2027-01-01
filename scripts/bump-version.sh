@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Bumps <VersionPrefix> in Directory.Build.props: the app version.
 #
-# That value is the single source of truth. release.yml reads it on every push to main
-# and creates a release if none exists for that version yet, so there is no pipeline-side
+# That value is the single source of truth. CI (ci.yml) reads it on every push to main
+# and, once the tests pass, creates a release if none exists for that version yet, so there is no pipeline-side
 # commit. 0.0.0 never releases.
 #
 # Default bumps Patch. Pass Minor or Major to bump those instead; lower segments reset

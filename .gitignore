@@ -1,4 +1,4 @@
-# .NET packaging (Scripts/pack.sh, release.yml)
+# .NET packaging (Scripts/pack.sh, ci.yml)
 artifacts/
 publish/
 Releases/

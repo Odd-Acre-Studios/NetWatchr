@@ -1,13 +1,20 @@
 name: CI
 
-# Quality gate on every push and PR: gitleaks over the full history (secrets, plus the rules that keep
-# hosts, LAN addresses, user folders and emails out of this public repo), the shared US-English check, and
-# the .NET build and tests. The release pipeline (release.yml) is separate and only ships on version bumps.
+# Every push and PR: gitleaks over the full history (secrets, plus the rules that keep hosts, LAN addresses, user
+# folders and emails out of this public repo), the shared US-English check, and the .NET build and tests.
+#
+# Then, on main, if all of that passed and the current VersionPrefix has no release yet: the Velopack release, on this
+# repo's own GitHub releases. Flow: scripts/bump-version.sh -> commit -> push -> release. A push without a bump
+# releases nothing.
+#
+# 0.0.0 never releases. It also refuses to release while this repo is private, since installed copies read the
+# releases without a token.
 
 on:
   push:
     branches: [main]
   pull_request:
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -47,3 +54,107 @@ jobs:
         with:
           global-json-file: global.json
       - run: dotnet test --solution NetWatchr.slnx --configuration Release
+
+  # Only for a push to main or a manual run on main, and only once the jobs above have passed. One at a time: a second run
+  # waits, then finds the version released. The tag goes on the commit that was tested, not on whatever main is by then.
+  release:
+    needs: [secret-scan, dotnet]
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: windows-latest
+    permissions:
+      contents: write
+    concurrency: release
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Read version from Directory.Build.props
+        id: version
+        run: |
+          v=$(grep -oE '<VersionPrefix>[^<]+</VersionPrefix>' Directory.Build.props \
+              | sed -E 's|</?VersionPrefix>||g' \
+              | tr -d '[:space:]')
+          if [[ -z "$v" ]]; then
+              echo "Could not read VersionPrefix from Directory.Build.props" >&2
+              exit 1
+          fi
+          echo "VERSION=$v" >> "$GITHUB_OUTPUT"
+          echo "TAG=v$v"    >> "$GITHUB_OUTPUT"
+          echo "Version: $v"
+
+      - name: Decide whether to release
+        id: gate
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          tag="${{ steps.version.outputs.TAG }}"
+          if [[ "${{ steps.version.outputs.VERSION }}" == "0.0.0" ]]; then
+              echo "VersionPrefix is 0.0.0 (nothing shippable yet) - nothing to do."
+              echo "SKIP=true" >> "$GITHUB_OUTPUT"
+          elif gh release view "$tag" --json tagName >/dev/null 2>&1; then
+              echo "Release $tag already exists - nothing to do."
+              echo "SKIP=true" >> "$GITHUB_OUTPUT"
+          elif [[ "$(gh repo view "$GITHUB_REPOSITORY" --json visibility --jq .visibility)" != "PUBLIC" ]]; then
+              echo "This repo is private: installed copies could not read the release. Make it public first." >&2
+              exit 1
+          else
+              echo "SKIP=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/setup-dotnet@v6
+        if: steps.gate.outputs.SKIP == 'false'
+        with:
+          global-json-file: global.json
+
+      - name: Publish
+        if: steps.gate.outputs.SKIP == 'false'
+        run: |
+          dotnet publish Src/NetWatchr.App/NetWatchr.App.csproj \
+              --configuration Release \
+              --runtime win-x64 \
+              --self-contained true \
+              --output publish
+
+      # The CLI ships three ways: beside the app (so it updates with it, and the prototypes' netwatchr.ps1 finds it), as
+      # its own zip on the release, which the prototypes' CI downloads at a pinned version, and for Linux (the Linux
+      # runner's network check: the server and the bots in containers; 2026-12-15). It builds for Windows and for plain
+      # .NET, so each publish names its framework.
+      - name: Publish the CLI
+        if: steps.gate.outputs.SKIP == 'false'
+        run: |
+          windows=$(grep -oP '(?<=<NetWatchrWindowsTfm>)[^<]+' Directory.Build.props)
+          dotnet publish Src/NetWatchr.Cli/NetWatchr.Cli.csproj --configuration Release --framework "$windows" --runtime win-x64 --self-contained true --output publish
+          dotnet publish Src/NetWatchr.Cli/NetWatchr.Cli.csproj --configuration Release --framework "$windows" --runtime win-x64 --self-contained true --output cli
+          dotnet publish Src/NetWatchr.Cli/NetWatchr.Cli.csproj --configuration Release --framework net10.0 --runtime linux-x64 --self-contained true --output cli-linux
+          tar -czf netwatchr-cli-linux-x64.tar.gz -C cli-linux .
+
+      - name: Zip the CLI
+        if: steps.gate.outputs.SKIP == 'false'
+        shell: pwsh
+        run: Compress-Archive -Path cli/* -DestinationPath netwatchr-cli-win-x64.zip
+
+      - name: Install Velopack CLI
+        if: steps.gate.outputs.SKIP == 'false'
+        run: dotnet tool install -g vpk --version 1.2.161
+
+      - name: Pack with Velopack
+        if: steps.gate.outputs.SKIP == 'false'
+        run: |
+          vpk pack \
+              --packId NetWatchr \
+              --packVersion "${{ steps.version.outputs.VERSION }}" \
+              --packDir publish \
+              --mainExe NetWatchr.exe \
+              --runtime win-x64 \
+              --packTitle NetWatchr \
+              --icon Src/NetWatchr.App/Assets/icon.ico
+
+      - name: Create GitHub release
+        if: steps.gate.outputs.SKIP == 'false'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          tag="${{ steps.version.outputs.TAG }}"
+          gh release create "$tag" --target "$GITHUB_SHA" Releases/* netwatchr-cli-win-x64.zip netwatchr-cli-linux-x64.tar.gz --title "NetWatchr $tag" --notes ""

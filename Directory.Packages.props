@@ -21,7 +21,7 @@
     <!-- Command line (netwatchr.exe). Spectre.Console.Cli: MIT. -->
     <PackageVersion Include="Spectre.Console.Cli" Version="0.57.2" />
 
-    <!-- Installer and updates (MIT); vpk in release.yml and scripts/pack.sh must match. -->
+    <!-- Installer and updates (MIT); vpk in ci.yml and scripts/pack.sh must match. -->
     <PackageVersion Include="Velopack" Version="1.2.161" />
 
     <!-- Tests. AwesomeAssertions is the Apache-2.0 fork of FluentAssertions 7 (8 is commercial). -->

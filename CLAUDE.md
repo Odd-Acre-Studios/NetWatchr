@@ -119,8 +119,8 @@ Docs/                    DESIGN.md, TECHARCH.md, workplan.md
 
 ## Release
 
-`./scripts/bump-version.sh`, commit, push: `release.yml` publishes `v<version>` with the Velopack installer
-if that release does not exist yet. `0.0.0` never releases, and a private repo refuses to release.
+`./scripts/bump-version.sh`, commit, push: once the secret scan and tests pass, `ci.yml` publishes `v<version>` with the
+Velopack installer if that release does not exist yet. `0.0.0` never releases, and a private repo refuses to release.
 
 ## Commits
 

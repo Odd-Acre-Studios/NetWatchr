@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# Builds the Velopack installer locally, the way release.yml does, without publishing
+# Builds the Velopack installer locally, the way ci.yml does, without publishing
 # anything: for checking a packaging change before it ships.
 # Usage:  ./scripts/pack.sh [output folder]     (default: artifacts/)
 #

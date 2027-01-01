@@ -39,8 +39,8 @@ offers "Restart & install" in a banner. A copy that is not Velopack-installed is
 
 ## Release
 
-`release.yml` on every push to main: reads `VersionPrefix`, skips `0.0.0` and versions already released,
-refuses while the repo is private, tests, publishes win-x64 self-contained, packs with `vpk`, and creates the
+`ci.yml`'s last job, on `main` once the secret scan and tests have passed: reads `VersionPrefix`, skips `0.0.0` and
+versions already released, refuses while the repo is private, publishes win-x64 self-contained, packs with `vpk`, and creates the
 GitHub release `v<version>`.
 
 ## The game side (in every Odd Acre game, from the game template)
@@ -179,7 +179,7 @@ changed it and not yet run it.
   stats.clear), lets the session run, stops everything with app.quit, then judges the session folder's split logs and
   Unity logs with the ten rules (the ninth, own belongings, since 0.7.0; the tenth, Bound items, since 0.9.0). `--session` judges a saved folder (the live rule skipped). In GitHub Actions a
   failure copies the session to `RUNNER_TEMP/network-check` for upload and prints an `::error`.
-- **Shipping:** `release.yml` publishes `netwatchr-cli.exe` beside `NetWatchr.exe` (the installed copy has both) and
+- **Shipping:** `ci.yml`'s release job publishes `netwatchr-cli.exe` beside `NetWatchr.exe` (the installed copy has both) and
   attaches `netwatchr-cli-win-x64.zip` (self-contained) to the release.
 
 ## Single player (M5 part 2)
