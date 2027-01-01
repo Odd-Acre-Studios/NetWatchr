@@ -13,14 +13,19 @@ session.
   - CI: a running build isn't stopped by a newer push, one that hasn't started is replaced. The release check stops when
     GitHub can't answer.
   - `pack.sh` names the CLI's framework.
+  - `drive` in the CLI, piece A of "Driving a game" in `PLAN.md`: one player, Unreal, through the game's F1 commands. Tried
+    on the first Unreal game: nine pictures on one sheet, from the title to a fight and the menu. **It waits for Matt's word; the
+    next piece doesn't start before that.**
 - Not proven:
+  - `drive` on a packaged Unreal game, on a second Unreal game, and on anything but Windows. Unity is refused until piece B.
+  - That a game can be played: piece A's clicks go through F1 commands, and its output says so. Real input is piece B.
   - CI: a push during a run waited for it to finish (seen 2027-01-01). A waiting run being replaced by a third push wasn't seen.
   - `pack.sh` was run up to `vpk pack`. The `vpk` tool isn't installed on the PC it ran on, so the last step wasn't.
   - The Settings page was tested in the headless window, with the folder dialog replaced. Windows' own dialog wasn't opened.
 
 ## Next
 
-Only when Matt says so: steps 2 to 4 of the plan, one at a time, and the rest of "Later" in `workplan.md`. Step 2 starts
+Only when Matt says so: the next piece of "Driving a game" (B, real input), steps 2 to 4 of the plan, one at a time, and the rest of "Later" in `workplan.md`. Step 2 starts
 with a question: `run` already means a server and clients of a game, and games' CI calls it.
 
 ## Decisions to keep in mind
@@ -31,6 +36,11 @@ with a question: `run` already means a server and clients of a game, and games' 
   can be hidden.
 - The limit of 2 GB for playtests was Claude's choice, the same as for recordings.
 - Apps can't be listed or built before step 3, so the apps folder is only looked in for games.
+
+- Driving a game replaces the games' own scripts, in C#, and each game's session deletes its own afterward. Nothing in the games
+  changes from here. Scripts every game has a copy of come into NetWatchr too (steps 2 and 3 of the plan).
+- This repo is public: games that aren't already named in it are called by engine and number.
+- `drive` insists on `--saves`, because a game's hidden server may not be told `-UserDir` and would use the player's own world.
 
 ## Tried and failed
 

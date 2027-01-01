@@ -206,6 +206,13 @@ multiplayer starts them, with the client in the game's own window size; the serv
 closed. It is refused while any server container of the game runs, since both would save the same world. The game needs no
 code of its own for it. Without that line, the game is started by itself, as above.
 
+**Driving** (2027-01-01; the CLI's `drive`). `DriveScript` (Core) reads the steps, `DriveSession` (Core) starts the game and does
+them, `DrivePictures` (Platform, SkiaSharp) checks that a picture is finished and makes the sheet from `ContactSheet`'s layout.
+Steps go through the game's F1 table like `command`; `{run}` in an argument is the run's folder. An Unreal game runs with
+`-RenderOffscreen -nosound`, its own `-UserDir` and its own sessions folder inside `<playtests>/<UTC>-drive/`, which also holds the
+logs, `shots/` and `sheet.png`. A Windows job ends the game if NetWatchr is killed; processes the game started itself are left
+out of it, so a hidden server can save and close. `PlaytestCleanup.PruneDrives` keeps the newest 20 driven runs of a game.
+
 **How much is kept** (2027-01-01): `PlaytestCleanup` (Platform) deletes the oldest sessions past 2 GB for all games
 together (`PlaytestRetention`, Core), single player's and multiplayer's alike, but never one from the last day or one with a
 `pinned` file. It touches only folders named for a session's start (`PlayRules.StartedAt`), since games keep their own test

@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text.RegularExpressions;
+using NetWatchr.Core.Driving;
 
 namespace NetWatchr.Core.Games;
 
@@ -32,6 +33,20 @@ public static partial class UnrealRules
             arguments.Add("-seed=" + Text(seed));
         arguments.AddRange(plan.Extra);
         return arguments;
+    }
+
+    /// <summary>
+    /// A game that is driven (<see cref="DriveSession"/>): drawn where no window shows it, without sound. Its saves, settings and
+    /// logs are in the run's folder (<c>-UserDir</c>), so nothing of the person who plays it here is read or changed.
+    /// </summary>
+    public static ProcessSpec Driven(GameProject game, DrivePlan plan, string runFolder)
+    {
+        string log = Path.Combine(runFolder, DriveRules.Player + ".log");
+        List<string> arguments = [game.ProjectFile, "-game", .. Common, "-UserDir=" + Path.Combine(runFolder, "user"), "-abslog=" + log, "-label=" + DriveRules.Player,
+            "-session=" + runFolder, "-telemetryLogs=" + Path.Combine(runFolder, DriveRules.Player), "-telemetrySessions=" + DriveRules.SessionsFolder(runFolder),
+            "-RenderOffscreen", "-ForceRes", .. Window(plan.Width, plan.Height), "-nosound", "-unattended"];
+        arguments.AddRange(plan.Extra.Select(each => DriveRules.Filled(each, runFolder)));
+        return new ProcessSpec(DriveRules.Player, game.Executable, game.Folder, arguments, log, Windowed: false) { EndsWithNetWatchr = true };
     }
 
     /// <summary>

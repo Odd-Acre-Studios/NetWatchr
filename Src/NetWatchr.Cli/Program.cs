@@ -28,6 +28,8 @@ internal static class CliApp
                 .WithDescription("Run a server and clients of a game, watch them, then stop them cleanly.");
             config.AddCommand<Commands.PlayCommand>("play")
                 .WithDescription("A single-player playtest: build, start the game, show its gameplay lines live, save the session.");
+            config.AddCommand<Commands.DriveCommand>("drive")
+                .WithDescription("Play a game by a list of steps, off screen and without sound, and put its pictures on one sheet.");
             config.AddCommand<Commands.CheckCommand>("check")
                 .WithDescription("The network check: a headless server and bot clients, their logs and telemetry checked (what CI runs).");
             config.AddCommand<Commands.CommandCommand>("command")

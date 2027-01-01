@@ -52,6 +52,8 @@ dotnet run --project Src/NetWatchr.Cli -- run <game folder> [--build development
 dotnet run --project Src/NetWatchr.Cli -- command <process id or label> [name] [--arg name=value]...   # no name: list them
 dotnet run --project Src/NetWatchr.Cli -- play <game folder> [--skip-build] [--il2cpp] [--fullscreen] [--seed N] [--headless] [--no-wait]
     # Claude: only --headless, then read player-headless.log among the game's playtests and stop it with app.quit
+dotnet run --project Src/NetWatchr.Cli -- drive <game folder> ["steps"] [--file <steps file>] --saves=<player argument|none> [--size WxH]
+    # one Unreal player, off screen and silent: clicks, keys, waits, F1 commands, pictures on one sheet (Docs/PLAN.md, "Driving a game")
 dotnet run --project Src/NetWatchr.Cli -- check <game folder> [--build development] [--clients 2] [--seconds 45] [--session <folder>]
 dotnet run --project Src/NetWatchr.Cli -- build <game folder> [--release]
 dotnet run --project Src/NetWatchr.Cli -- run <game folder> [--build development|release] [--clients 2] [--headless] [--bot]

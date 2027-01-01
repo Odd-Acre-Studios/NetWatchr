@@ -21,19 +21,39 @@ public static class PlaytestCleanup
         IEnumerable<RecordingEntry> sessions = Sessions(root, "").Select(Entry).OfType<RecordingEntry>().ToList();
         foreach (RecordingEntry doomed in PlaytestRetention.ToDelete(sessions, (time ?? TimeProvider.System).GetUtcNow(), mostBytes))
         {
-            try
-            {
-                // Windows refuses to rename a folder with an open file in it, so one in use is left whole, not half deleted.
-                Directory.Move(doomed.Folder, doomed.Folder + Leaving);
-            }
-            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
-            {
-                continue;
-            }
-            TryDelete(doomed.Folder + Leaving);
-            deleted++;
+            if (TryRemove(doomed.Folder))
+                deleted++;
         }
         return deleted;
+    }
+
+    /// <summary>
+    /// Keeps the newest runs of one driven game, the one about to start included (<see cref="PlayRules.SessionsKept"/>). They are
+    /// quick to make and full of pictures, and would push out the playtests somebody played.
+    /// </summary>
+    public static void PruneDrives(string gamePlaytests)
+    {
+        if (!Directory.Exists(gamePlaytests))
+            return;
+        IEnumerable<string> runs = Directory.EnumerateDirectories(gamePlaytests, "*" + PlayRules.DriveSuffix).Select(Path.GetFileName).OfType<string>()
+            .Where(name => PlayRules.StartedAt(name) is not null && !File.Exists(Path.Combine(gamePlaytests, name, RecordingStore.PinnedMarker)));
+        foreach (string old in PlayRules.ToDelete(runs))
+            TryRemove(Path.Combine(gamePlaytests, old));
+    }
+
+    /// <summary>Deletes a session whole, or leaves it whole: Windows refuses to rename a folder with an open file in it.</summary>
+    private static bool TryRemove(string folder)
+    {
+        try
+        {
+            Directory.Move(folder, folder + Leaving);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
+        TryDelete(folder + Leaving);
+        return true;
     }
 
     /// <summary>The session folders of every game whose names end in <paramref name="suffix"/> after the session's own name.</summary>

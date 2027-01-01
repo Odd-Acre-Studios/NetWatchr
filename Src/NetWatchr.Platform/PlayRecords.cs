@@ -22,9 +22,9 @@ public sealed class PlayRecords : IPlayRecords
     {
         string playtests = PlayRules.PlaytestsOf(game);
         Directory.CreateDirectory(playtests);
-        // Single-player sessions only: a multiplayer session's folder ends in -net, and any other folder is a game's own.
+        // Single-player sessions only: multiplayer sessions and driven games have folders of their own kinds, and any other folder is a game's own.
         IEnumerable<string> sessions = Directory.EnumerateDirectories(playtests).Select(Path.GetFileName).OfType<string>()
-            .Where(name => !name.EndsWith("-net", StringComparison.Ordinal) && PlayRules.StartedAt(name) is not null);
+            .Where(PlayRules.IsSinglePlayer);
         foreach (string old in PlayRules.ToDelete(sessions))
         {
             try

@@ -27,9 +27,100 @@ build tool.
    `run`. Released for Windows, Linux and Mac. (`run` already means a server and clients of a game, which CI uses: settle
    what it means for an app before changing it. The program is `netwatchr-cli`, since `NetWatchr.exe` is the app.)
 3. **Apps and websites.** `netwatchr.json` says what kind of project it is, its commands, and which targets it has.
-   NetWatchr calls the repo's own scripts, so it never needs to know how a project is built. (Today the file only
+   NetWatchr calls an app's or website's own scripts, so it never needs to know how it is built. Games are different: see
+   "Scripts every game has a copy of". (Today the file only
    describes games: `checks`, `tooling`, `window`, `singlePlayer`. No app has one yet.)
 4. **The app on a Mac, then Linux.** Arranging windows side by side may stay Windows-only.
+5. **Drive a game.** (Started 2027-01-01, before step 2, because Matt asked for it.) `netwatchr-cli drive` plays a game by a
+   list of steps where nobody sees or hears it, and puts its pictures on one sheet. See "Driving a game" below.
+
+## Driving a game
+
+Matt, 2027-01-01: one tool for every game, in C#, with no Python. It replaces every script in the games that starts, drives,
+tests by playing or photographs one. Each game's own session deletes its scripts, once NetWatchr gives the same result.
+Nothing in the games changes before that. This repo is public, so the games are only called by engine and number here.
+
+**How it works.** A step is a click, a key, a wait, a picture or a command from the game's F1 table. What belongs to one
+game's content (places, enemies, gear) stays in its F1 commands.
+
+**Real input is the normal way, for every engine** (Matt's standard, 2027-01-01): a test presses the actual button, as the
+device sends it, never the method behind it. F1 commands are for setting up. It stays headless: devices that exist only
+inside the engine, or a hidden Windows desktop. Never Matt's own mouse or keyboard, no window on the screen, no sound. If
+an engine can't do both, tell Matt instead of dropping one. Piece A doesn't meet this yet: the first Unreal game's
+`screen.click` goes straight to the widget, so a drive with it says that it doesn't prove that the game can be played.
+
+The pieces, one at a time, each shown to Matt before the next:
+
+- [ ] **A. One player, Unreal**, through the game's F1 commands. Built 2027-01-01; waits for Matt's word on it.
+- [ ] **B. Real input, one player, Unity and Unreal:** mouse, keyboard and gamepad. Pressing buttons from inside the code once
+  passed every test while the real menu was dead.
+- [ ] **C. Players on a Linux server**, each with their own steps. The server runs in its container (`Launcher` does that already)
+  with a world of its own, never the project's. Steps for the server too, and players who wait for each other.
+- [ ] **D. Checks by playing:** say what has to be true (an event, with its values, so often, before a time), and stop, crash or
+  restart a process between steps. Exit code 0 only if everything held.
+- [ ] **E. A game that stays up between lists of steps**, for whoever decides the next step from the last picture.
+- [ ] **F. Measuring:** the same steps with different numbers, and a table of what the game measured.
+
+Two more that need B, and Matt's word before they start:
+
+- [ ] **A playthrough of the built game with device input only:** first start with no save, the opening screens, new game, move,
+  the main action, save, quit, continue. CI can require it before a release.
+- [ ] **A check that fails when a game's tests press by calling** (`onClick.Invoke`, `ExecuteEvents`, `SendEvent`,
+  `OnClicked.Broadcast`).
+
+What piece A needs in a game's F1 table: `screen.click` (x, y, button), `screen.press` (code, hold), `screen.shot`. The first
+Unreal game has all three. The second has none: its steps come from a file and the command line. Of the Unity games read, one
+has a picture command and presses by action. Each game adds what it lacks in its own session.
+
+**What each script does that NetWatchr can't do yet** (read 2027-01-01; the letter is the piece that brings it):
+
+| Game | Script | What is still missing |
+| --- | --- | --- |
+| Unreal 1 | `drive.ps1`, `drive.sh` | The packaged game instead of the editor's (A, later) |
+| Unreal 1 | `duo.ps1` and its helpers | Two players and a Linux server, starting from a saved world and keeping it (C) |
+| Unreal 1 | `botplay.ps1` | Nothing known: `--player-arg`, waits and pictures. Not tried yet |
+| Unreal 1 | `burst.py`, `duoburst.py` | Pictures at exact moments, milliseconds after a key, in slow motion (C) |
+| Unreal 1 | `check-solo.ps1` | Crashing the hidden server on purpose, restarting on the same world, checking events, no process left behind (D) |
+| Unreal 1 | `check-online.ps1` | Two bots on a Linux server that restarts under them, and its server on another computer in CI (C, D) |
+| Unreal 1 | `benchmark.ps1` | The same measurement for several amounts, as a table (F) |
+| Unreal 2 | `look.ps1` | Its steps as F1 commands, which the game has to add; a fixed time step (A, later) |
+| Unreal 2 | `play.ps1` | A game and server that stay up, standing still between lists of steps (C, E); keys held, the wheel, pictures in a row (B) |
+| Unreal 2 | `gate-check.ps1` | The game closed and started again on one server, the same character each time; the packaged game (C, D) |
+| Unreal 2 | `world-check.ps1` | Two sessions on one world that isn't the project's own, and comparing where characters were (C, D) |
+| Unreal 2 | `party-check.ps1`, `party-steps.txt` | Two bots and steps for the server, and its server on another computer in CI (C, D) |
+| Unity 1 | `offscreen.sh` | Starting a Unity game without a window (B), and keeping it up (E) |
+| Unity 1 | `drive.py` | Names instead of numbers for places and scenes: the game can send them as its arguments' options (B) |
+| Unity 1 | `click.py` | Real input on a hidden desktop, clicking a button by its words, waiting for a screen, the gamepad, release builds (B) |
+| Unity 2 | `puppet.ps1` | A game that stays up and takes orders (B, E) |
+| Unity 3 | `play-together.ps1` | A host and guests without a server (C) |
+| Unity 3 | `fights.ps1`, `fight-report.ps1` | Many bot games compared with last time, and a report from the logs the game wrote (F). Only the report's description was read |
+| Unity 4 | `measure-*.ps1`, `lib/Measurement.ps1` | A release server or player run with one amount after another, and its `measure.*` lines as a table (F). Only their descriptions were read |
+
+## Scripts every game has a copy of
+
+Matt, 2027-01-01: no one-off scripts for what all games should be doing. So steps 2 and 3 change for games: NetWatchr does this
+work itself, in C#, and what differs goes in the game's `netwatchr.json`. A game keeps a script only for something no other game
+needs. Apps and websites stay as step 3 says. Commands and exit codes stay stable, since CI pins a version. Secrets, such
+as the key for publishing, stay in CI's settings: never in NetWatchr or its output.
+
+The copies in the nine games and the Unity template were compared on 2027-01-01. "Versions" counts different files, and a
+version that differs only by the game's name needs no setting but that name.
+
+| Script | What it does | Copies / versions | Where they really differ | Step |
+| --- | --- | --- | --- | --- |
+| `test.ps1` | The checks, then the engine's tests | 10 / 7 | Unity: one can use the graphics card, and accepts a run Unity calls "Skipped" when tests passed and none failed; one runs plain .NET tests first and draws in play mode outside CI; the template checks its NetWatchr arguments too. Unreal: names only | 2 |
+| `check-us-english.ps1` | US spelling | 10 / 2 | The Unity copies have a list of names that can't be respelled; the Unreal ones lack it | 2 |
+| `check-architecture.ps1` | Which assembly may use which | 9 / 4 | Three sets of rules for Unity: modules, layers, and the template's, which also keeps what needs a display off the server. Unreal has its own. The rules belong in the game's file | 2 |
+| `build.ps1` | Builds with Unity | 8 / 8 | Most: names only. Others: a release server for measuring; a check that a release has no test hands in it; the template's Windows server, and putting back project settings that a server build changes. Two games have a build of their own | 2 |
+| `lib/UnityEditor.ps1` | Finds and runs the editor | 8 / 5 | Fixes that the oldest version lacks: a retry when one of Unity's own tools crashes (three games), a time limit (two), a memory limit and Burst off (one) | 2 |
+| `build-server.ps1`, `package.ps1` | The Unreal server and client | 2 / 2 each | One has a time limit for the packing step, which once hung. The other compiles its client with the engine made from source, and puts the server beside a development client | 2 |
+| `server/run.sh`, `check-build-limits.ps1`, `lib/Limits.ps1` | Starts the server in its container; compile limits | 2 / 2 each | Names only | 2 |
+| `lib/Unreal.ps1` | Finds and runs the engine | 2 / 2 | How often, and on what sign, a crashed editor is tried again; one starts test servers, the other stops games politely | 2 |
+| `netwatchr.ps1` | Calls this CLI | 7 / 6 | The pinned version, and a fix that four games lack: with declared parameters PowerShell takes `--arg` for its own. Stays until there is another way to pin a version | - |
+| `hand-over-build.ps1` | Gives a tested build to the release job, by hash | 8 / 1 | Nowhere | 2 |
+| `release-check.ps1`, `bump-version.ps1` | Whether a version needs releasing; raising it | 8 / 2 each | Only comments | 2 |
+| `publish-itch.ps1`, `setup-release.ps1` | Publishing, and its first setup | 8 / 8 each | Names only | 2 |
+| `import-art.ps1` | Copies listed art into the game | 6 / 1 | Nowhere | 2, last |
 
 ## What it can't do here
 

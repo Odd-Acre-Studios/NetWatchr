@@ -114,12 +114,25 @@ public static class PlayRules
 
     public static string Stamp(DateTimeOffset startedUtc) => startedUtc.UtcDateTime.ToString("yyyy-MM-dd_HH-mm-ss", CultureInfo.InvariantCulture);
 
-    /// <summary>When the session whose folder has this name started, single player's or a server's (<c>-net</c>); null for any other folder.</summary>
+    /// <summary>What the folder of a multiplayer session ends in.</summary>
+    public const string NetSuffix = "-net";
+
+    /// <summary>What the folder of a driven game ends in (<see cref="Driving.DriveSession"/>).</summary>
+    public const string DriveSuffix = "-drive";
+
+    /// <summary>Whether a folder is a single-player session's: only those count toward <see cref="SessionsKept"/>.</summary>
+    public static bool IsSinglePlayer(string folderName) =>
+        StartedAt(folderName) is not null && !folderName.EndsWith(NetSuffix, StringComparison.Ordinal) && !folderName.EndsWith(DriveSuffix, StringComparison.Ordinal);
+
+    /// <summary>When the session whose folder has this name started, whichever kind it is; null for any other folder.</summary>
     public static DateTimeOffset? StartedAt(string folderName) =>
-        DateTime.TryParseExact(folderName.EndsWith("-net", StringComparison.Ordinal) ? folderName[..^4] : folderName, "yyyy-MM-dd_HH-mm-ss", CultureInfo.InvariantCulture,
+        DateTime.TryParseExact(Unsuffixed(folderName), "yyyy-MM-dd_HH-mm-ss", CultureInfo.InvariantCulture,
             DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out DateTime started)
             ? new DateTimeOffset(started, TimeSpan.Zero)
             : null;
+
+    private static string Unsuffixed(string folderName) =>
+        new[] { NetSuffix, DriveSuffix }.FirstOrDefault(each => folderName.EndsWith(each, StringComparison.Ordinal)) is { } suffix ? folderName[..^suffix.Length] : folderName;
 
     public static string Header(GameProject game, DateTimeOffset startedUtc, string repository, string commit, bool dirty, Backend backend) =>
         "# Playtest of " + game.Product + ", started " + startedUtc.UtcDateTime.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture) + " UTC\n"

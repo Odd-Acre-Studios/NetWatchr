@@ -4,6 +4,7 @@ using System.Net;
 using System.Net.Sockets;
 using System.Text;
 using System.Text.Json;
+using Microsoft.Win32.SafeHandles;
 using NetWatchr.Core.Games;
 
 namespace NetWatchr.Platform;
@@ -199,6 +200,7 @@ public sealed class ProcessHost : IProcessHost
         foreach (string argument in spec.Arguments)
             start.ArgumentList.Add(argument);
         Process process = Process.Start(start) ?? throw new InvalidOperationException("The game didn't start: " + spec.Executable);
+        SafeFileHandle? tie = spec.EndsWithNetWatchr && OperatingSystem.IsWindows() ? LimitedProcess.EndWithNetWatchr(process) : null;
         // Its first lines are kept (a container that never started says why here); the rest is read and dropped.
         var first = new List<string>();
         void Keep(string? line)
@@ -215,7 +217,7 @@ public sealed class ProcessHost : IProcessHost
         process.ErrorDataReceived += (_, e) => Keep(e.Data);
         process.BeginOutputReadLine();
         process.BeginErrorReadLine();
-        return new GameProcess(process, first);
+        return new GameProcess(process, first, tie);
     }
 
     public void WriteText(string path, string text)
@@ -283,7 +285,7 @@ public sealed class ProcessHost : IProcessHost
         }
     }
 
-    private sealed class GameProcess(Process process, List<string>? first = null) : IGameProcess
+    private sealed class GameProcess(Process process, List<string>? first = null, SafeFileHandle? tie = null) : IGameProcess
     {
         public int Id { get; } = process.Id;
 
@@ -341,6 +343,10 @@ public sealed class ProcessHost : IProcessHost
             }
         }
 
-        public void Dispose() => process.Dispose();
+        public void Dispose()
+        {
+            tie?.Dispose();
+            process.Dispose();
+        }
     }
 }

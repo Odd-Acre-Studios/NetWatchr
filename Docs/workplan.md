@@ -108,6 +108,13 @@ it's next touched, and take it off this list.
 
 ## Decisions (newest first)
 
+- **2027-01-01 (not released):** `drive` in the CLI, piece A of "Driving a game" in `PLAN.md` (Matt: check in after one player
+  in Unreal). It starts a game off screen and silent, does a list of steps and puts the pictures on one sheet. Claude's
+  choices: every step is checked against the game's table before the first one; it stops at the first failure; exit 0 only
+  if every step worked. `--saves` is required, `none` included, so nobody's own world is used without a decision. The game
+  is tied to NetWatchr by a Windows job, since a game nobody sees would otherwise run on if NetWatchr were killed. The newest 20
+  driven runs of a game are kept. SkiaSharp draws the sheet: Avalonia already ships that version. Clicks go through the game's
+  F1 commands, so the output says that it doesn't prove the game can be played; real input is piece B.
 - **2027-01-01 (not released):** step 1 of `PLAN.md`, folders. The settings name one games folder and one apps folder, on a
   new Settings page; Refresh (was Reload) finds every game in them, and "Add folder..." is gone (Matt). Settings from before
   are moved over by themselves: the games folder is where most listed games sit, the apps folder is `apps` beside it. A

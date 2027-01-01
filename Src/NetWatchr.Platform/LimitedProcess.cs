@@ -17,6 +17,7 @@ internal static partial class LimitedProcess
     private const int ExtendedLimits = 9;
     private const uint LimitProcessMemory = 0x100;
     private const uint KillOnClose = 0x2000;
+    private const uint LeavesChildrenOut = 0x1000;
     private const uint Suspended = 0x4;
     private const uint UnicodeEnvironment = 0x400;
     private const uint NoWindow = 0x08000000;
@@ -70,6 +71,21 @@ internal static partial class LimitedProcess
             Must(GetExitCodeProcess(handle, out int exitCode));
             return new CompileRun(timedOut ? 1 : exitCode, timedOut, (long)used.PeakProcess);
         }
+    }
+
+    /// <summary>
+    /// Ends this process when what is returned is closed, which Windows does when NetWatchr is gone, killed or not. What it starts
+    /// itself is left out: an engine's helpers serve other projects too, and a game's hidden server saves and quits by itself.
+    /// </summary>
+    public static SafeFileHandle EndWithNetWatchr(Process process)
+    {
+        SafeFileHandle job = CreateJobObject(0, 0);
+        Must(!job.IsInvalid);
+        Extended limits = new() { Flags = KillOnClose | LeavesChildrenOut };
+        Must(SetInformationJobObject(job, ExtendedLimits, ref limits, Marshal.SizeOf<Extended>()));
+        using SafeProcessHandle handle = new(process.Handle, ownsHandle: false);
+        Must(AssignProcessToJobObject(job, handle));
+        return job;
     }
 
     /// <summary>Through cmd, which runs batch files and programs alike, with whatever holds more than plain characters quoted.</summary>

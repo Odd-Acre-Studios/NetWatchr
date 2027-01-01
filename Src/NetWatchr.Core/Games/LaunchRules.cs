@@ -44,6 +44,9 @@ public sealed record ProcessSpec(string Label, string Executable, string Working
 {
     /// <summary>The container it runs in, when it's a <c>docker run</c> (the server); null for a game process.</summary>
     public string? Container { get; init; }
+
+    /// <summary>Whether it ends when NetWatchr does, however that ends: for a game nobody can see, so nobody would find it.</summary>
+    public bool EndsWithNetWatchr { get; init; }
 }
 
 /// <summary>A window's place, in screen pixels.</summary>
@@ -69,7 +72,7 @@ public static class LaunchRules
 
     /// <summary>A multiplayer session's folder among the game's playtests (where Claude reads them), named for its UTC start.</summary>
     public static string SessionFolder(GameProject game, DateTimeOffset startedUtc) =>
-        Path.Combine(PlayRules.PlaytestsOf(game), startedUtc.UtcDateTime.ToString("yyyy-MM-dd_HH-mm-ss", CultureInfo.InvariantCulture) + "-net");
+        Path.Combine(PlayRules.PlaytestsOf(game), startedUtc.UtcDateTime.ToString("yyyy-MM-dd_HH-mm-ss", CultureInfo.InvariantCulture) + PlayRules.NetSuffix);
 
     public static string SimulatorProfilePath(GameProject game) => Path.Combine(game.LogsFolder, "network-simulator-off.json");
 

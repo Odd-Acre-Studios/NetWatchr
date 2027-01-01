@@ -21,6 +21,9 @@
     <!-- Command line (netwatchr.exe). Spectre.Console.Cli: MIT. -->
     <PackageVersion Include="Spectre.Console.Cli" Version="0.57.2" />
 
+    <!-- The sheet of pictures of a driven game. Already in the app through Avalonia, whose version this must match. SkiaSharp: MIT. Checked 2027-01-01. -->
+    <PackageVersion Include="SkiaSharp" Version="3.119.4" />
+
     <!-- Installer and updates (MIT); vpk in ci.yml and scripts/pack.sh must match. -->
     <PackageVersion Include="Velopack" Version="1.2.161" />
 
