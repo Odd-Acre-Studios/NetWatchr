@@ -114,6 +114,13 @@ public static class PlayRules
 
     public static string Stamp(DateTimeOffset startedUtc) => startedUtc.UtcDateTime.ToString("yyyy-MM-dd_HH-mm-ss", CultureInfo.InvariantCulture);
 
+    /// <summary>When the session whose folder has this name started, single player's or a server's (<c>-net</c>); null for any other folder.</summary>
+    public static DateTimeOffset? StartedAt(string folderName) =>
+        DateTime.TryParseExact(folderName.EndsWith("-net", StringComparison.Ordinal) ? folderName[..^4] : folderName, "yyyy-MM-dd_HH-mm-ss", CultureInfo.InvariantCulture,
+            DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out DateTime started)
+            ? new DateTimeOffset(started, TimeSpan.Zero)
+            : null;
+
     public static string Header(GameProject game, DateTimeOffset startedUtc, string repository, string commit, bool dirty, Backend backend) =>
         "# Playtest of " + game.Product + ", started " + startedUtc.UtcDateTime.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture) + " UTC\n"
         + "# Repo " + repository + " at " + commit + (dirty ? " (with uncommitted changes)" : "") + "; game version " + game.Version + "; "

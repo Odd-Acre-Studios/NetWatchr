@@ -56,6 +56,8 @@ public sealed class DiagLog(IDiagSink sink, LogRedactor redactor)
 
     public void RecordingsPruned(int count) => Emit(DiagLevel.Info, "Recording", F($"deleted {count} old recording(s) past the limits"));
 
+    public void PlaytestsPruned(int count) => Emit(DiagLevel.Info, "Recording", F($"deleted {count} old playtest session(s) past the limit"));
+
     public void RecordingFailed(string error) => Emit(DiagLevel.Warn, "Recording", "recording stopped: " + error);
 
     public void SettingsUnreadable(string? keptAs) => Emit(DiagLevel.Warn, "Settings", "the settings file can't be read; started with the defaults; "

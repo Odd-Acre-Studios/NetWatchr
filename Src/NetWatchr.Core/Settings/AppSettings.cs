@@ -6,7 +6,7 @@ namespace NetWatchr.Core.Settings;
 
 /// <summary>
 /// What NetWatchr remembers between runs (<c>settings.json</c>): where its window was, how its panes were sized, the
-/// game folders Matt added and how he last launched. Nothing about the games it watched is kept here; that's what
+/// folders with games and apps, the games found there and how Matt last launched. Nothing about the games it watched is kept here; that's what
 /// recordings are for.
 /// </summary>
 public sealed record AppSettings
@@ -23,23 +23,24 @@ public sealed record AppSettings
     /// <summary>The process list's width (the splitter).</summary>
     public double ProcessListWidth { get; init; } = DefaultProcessListWidth;
 
-    /// <summary>The game folders Matt added, in his order.</summary>
+    /// <summary>The one folder Matt's games are in, each in a folder of its own; null until it's known.</summary>
+    public string? GamesFolder { get; init; }
+
+    /// <summary>The one folder his apps are in; null until it's known.</summary>
+    public string? AppsFolder { get; init; }
+
+    /// <summary>The listed games' folders, in his order: those found, and any from before that sit elsewhere.</summary>
     public IReadOnlyList<string> GameFolders { get; init; } = [];
 
     /// <summary>
     /// Each game folder's product name when last read, so a game whose folder has gone (deleted, cloned again
-    /// elsewhere) still has its name, and adding its new folder can take its place (Matt, 2026-12-20).
+    /// elsewhere) is known again in its new folder and keeps its place (Matt, 2026-12-20).
     /// </summary>
     public IReadOnlyDictionary<string, string> GameNames { get; init; } = new Dictionary<string, string>();
 
-    /// <summary>
-    /// More folders to look for games in (<c>GameDiscovery</c>), beside the ones the listed games sit in, which are always
-    /// looked in.
-    /// </summary>
-    public IReadOnlyList<string> GameRoots { get; init; } = [];
-
-    /// <summary>Game folders Matt removed from the list: discovery never adds them back (adding one by hand does).</summary>
-    public IReadOnlyList<string> RemovedGames { get; init; } = [];
+    /// <summary>The listed games Matt hid. Saved under the name it had when they were removed instead.</summary>
+    [JsonPropertyName("removedGames")]
+    public IReadOnlyList<string> HiddenGames { get; init; } = [];
 
     /// <summary>How games were last launched (clients, headless, bots, latency, loss).</summary>
     public LaunchPlan Launch { get; init; } = new();
@@ -60,7 +61,7 @@ public sealed record AppSettings
     public bool Equals(AppSettings? other) =>
         other is not null && Window == other.Window && ProcessListWidth.Equals(other.ProcessListWidth)
         && GameFolders.SequenceEqual(other.GameFolders, StringComparer.OrdinalIgnoreCase)
-        && GameRoots.SequenceEqual(other.GameRoots, StringComparer.OrdinalIgnoreCase) && RemovedGames.SequenceEqual(other.RemovedGames, StringComparer.OrdinalIgnoreCase)
+        && GamesFolder == other.GamesFolder && AppsFolder == other.AppsFolder && HiddenGames.SequenceEqual(other.HiddenGames, StringComparer.OrdinalIgnoreCase)
         && Launch == other.Launch && TileMonitor == other.TileMonitor
         && Multiplayer == other.Multiplayer && BuildFirst.Count == other.BuildFirst.Count && GameNames.Count == other.GameNames.Count
         && GameNames.All(pair => other.GameNames.TryGetValue(pair.Key, out string? name) && name == pair.Value)
@@ -99,8 +100,9 @@ public sealed record AppSettings
             Window = WindowPlacementRules.Normalize(read.Window),
             ProcessListWidth = width,
             GameFolders = (read.GameFolders ?? []).Where(f => !string.IsNullOrWhiteSpace(f)).Distinct(StringComparer.OrdinalIgnoreCase).ToList(),
-            GameRoots = (read.GameRoots ?? []).Where(f => !string.IsNullOrWhiteSpace(f)).Distinct(StringComparer.OrdinalIgnoreCase).ToList(),
-            RemovedGames = (read.RemovedGames ?? []).Where(f => !string.IsNullOrWhiteSpace(f)).Distinct(StringComparer.OrdinalIgnoreCase).ToList(),
+            GamesFolder = string.IsNullOrWhiteSpace(read.GamesFolder) ? null : read.GamesFolder,
+            AppsFolder = string.IsNullOrWhiteSpace(read.AppsFolder) ? null : read.AppsFolder,
+            HiddenGames = (read.HiddenGames ?? []).Where(f => !string.IsNullOrWhiteSpace(f)).Distinct(StringComparer.OrdinalIgnoreCase).ToList(),
             Launch = (read.Launch ?? new LaunchPlan()).Valid(),
             TileMonitor = read.TileMonitor is >= 0 and < 16 ? read.TileMonitor : null,
             GameNames = (read.GameNames ?? new Dictionary<string, string>())

@@ -30,7 +30,7 @@ public sealed class ScreenshotTests : IDisposable
             Shoot(empty, folder, "1-sessions-empty");
         }
 
-        using UiHarness ui = UiHarness.Start(saved: new MemorySettings { Stored = new Core.Settings.AppSettings { GameFolders = games } });
+        using UiHarness ui = UiHarness.Start(saved: new MemorySettings { Stored = new Core.Settings.AppSettings { GameFolders = games, HiddenGames = [games[1]] } });
         ui.Games.Start(1, "server", "server", "Firefly Row");
         ui.Games.Start(2, "client", "client1", "Firefly Row");
         ui.Games.Start(3, "client", "client2", "Firefly Row");
@@ -57,6 +57,20 @@ public sealed class ScreenshotTests : IDisposable
         ui.Named<TabControl>("Tabs").SelectedIndex = 1;
         ui.Settle();
         Shoot(ui, folder, "4-games");
+        ui.Choose(ui.Named<ComboBox>("GameFilterChoice"), NetWatchr.Core.Presentation.GameFilter.All);
+        ui.RightClick(ui.Named<ListBox>("GameList").ContainerFromIndex(1)!);
+        Shoot(ui, folder, "4-games-all-menu");
+
+        ui.Click(ui.Named<TabItem>("SettingsTab"));
+        Shoot(ui, folder, "5-settings");
+
+        using UiHarness first = UiHarness.Start(saved: new MemorySettings { Problem = new Core.Settings.SettingsProblem("settings.json.unreadable-20270101-160905Z") });
+        first.Click(first.Named<TabItem>("GamesTab"));
+        Shoot(first, folder, "6-games-none-and-notice");
+        first.Click(first.Named<TabItem>("SettingsTab"));
+        first.Window.Width = first.Window.MinWidth;
+        first.Window.Height = first.Window.MinHeight;
+        Shoot(first, folder, "7-settings-none-smallest");
     });
 
     private string MakeGame(string product)
@@ -68,6 +82,7 @@ public sealed class ScreenshotTests : IDisposable
         File.WriteAllText(Path.Combine(folder, "ProjectSettings", "ProjectVersion.txt"), "m_EditorVersion: 6000.7.0f1\n");
         File.WriteAllText(Path.Combine(folder, "ProjectSettings", "ProjectSettings.asset"),
             "PlayerSettings:\n  companyName: Odd Acre Studios\n  productName: " + product + "\n  bundleVersion: 0.0.1\n");
+        File.WriteAllText(Path.Combine(folder, "netwatchr.json"), "{}");
         File.WriteAllText(Path.Combine(folder, "Packages", "manifest.json"), """{"dependencies":{"com.unity.netcode":"7.2.0"}}""");
         File.WriteAllText(Path.Combine(folder, "Build", "Win64", product + ".exe"), "");
         return folder;

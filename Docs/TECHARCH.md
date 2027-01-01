@@ -60,8 +60,9 @@ template's `OddAcre.Template.Tooling`. Builds run `<tooling>.Editor.BuildScript`
 `no-flip-flops`, `own-belongings`, `bound-items`, `others-see-swings`; rules 1, 2, 7 and 8 always run), `tooling`,
 `window` (`width`, `height` of a watched player), and `singlePlayer` (`"server"`: see Single player). A mistake in it (an unknown rule) makes the game unusable with
 the reason shown, never a rule silently skipped. Having one is what makes a project a game to `GameDiscovery`: the
-folders the listed games sit in, plus `GameRoots` in the settings, are looked in at start and on Reload; folders
-Matt removed (`RemovedGames`) are never added back.
+games folder and the apps folder in the settings are looked in at start and on Refresh; games Matt hid
+(`HiddenGames`, saved as `removedGames`, its older name) keep their place and show only under the Hidden and All filters
+(`GameFilter`).
 
 - **Finding a process:** it writes `%LOCALAPPDATA%\OddAcre\Telemetry\Sessions\<pid>.json` (protocol, pid, port,
   product, version, role, label, start time, its log folder) and deletes it when it stops. NetWatchr watches that
@@ -104,8 +105,9 @@ reconnected. Processes of one product running together are one `SessionGroup`, r
 
 ## Settings
 
-`AppSettings` (Core) in `settings.json` (`SettingsStore`, written whole and atomically): the main window's placement
-and the process list's width. Placement is StreamWall's (`WindowPlacementRules`: back where it was if its title bar is
+`AppSettings` (Core) in `settings.json` (`SettingsStore`, written whole and atomically): the games and apps folders
+(`GamesFolder`, `AppsFolder`, chosen on the Settings page), the games found and their order, the launch choices, the main
+window's placement and the process list's width. Placement is StreamWall's (`WindowPlacementRules`: back where it was if its title bar is
 still on a monitor, else centered on the primary; maximized keeps its normal bounds), saved half a second after a move
 or resize stops, and on close. A value out of range falls back to its default. A file that can't be
 read is moved to `settings.json.unreadable-<UTC time>` and the window says so; one that can't be moved is never saved over.
@@ -119,7 +121,10 @@ All in Core, behind interfaces Platform implements; the app's Games page and the
 
 - **Games** (`GameProject`, `GameProjectReader`; `GameProjectLoader` reads the files): product, company, version
   (`bundleVersion`), Unity version (`ProjectVersion.txt`) and whether it uses Unity Netcode, from the project itself.
-  The folders are Matt's, in `settings.json`.
+  They are found in the two folders the settings name. `GameDiscovery.IsGone` tells a deleted folder, which is dropped,
+  from one on a drive that isn't connected, which stays.
+- **Godot games** (`GodotProjectReader`, 2027-01-01): read from `project.godot` and listed. `GameProject.Unsupported` says
+  why one can't be built or started yet; the app turns its buttons off and the CLI refuses with the same sentence.
 - **Builds** (`GameBuilder`; `UnityWorkspace`): the template's `BuildScript.PerformDevelopmentBuild`/`PerformBuild`
   in batch mode, logging to the game's `Logs/build-Win64-Mono.log`. The editor is found as the Unity Hub keeps them
   (`UNITY_ROOT`, the Hub's editors-folder setting, its default folder). The Burst crash (IN-163542) is retried up to
@@ -192,7 +197,7 @@ run), and its `[play]` lines and anything that looks like an error are shown and
 folder, `<playtests>/<UTC>/session.log`, under a header (repository, commit, version, backend); the game is told the
 folder with `-session` (it saves its screenshots there) and writes its log there (`-logFile <session>/player.log`; a
 networked game's background server writes `server.log` beside it), so everything of a session is in one place while it
-runs, and the newest 20 sessions are kept. Each session's heading has a Folder button that opens it. Headless
+runs, and the newest 20 single-player sessions of a game are kept. Each session's heading has a Folder button that opens it. Headless
 (`--headless`) only starts it, logging to `<playtests>/player-headless.log`.
 
 **On a server** (0.21.0; Matt, 2026-12-27). A game that is only ever played on a server says `"singlePlayer": "server"` in
@@ -201,10 +206,16 @@ multiplayer starts them, with the client in the game's own window size; the serv
 closed. It is refused while any server container of the game runs, since both would save the same world. The game needs no
 code of its own for it. Without that line, the game is started by itself, as above.
 
+**How much is kept** (2027-01-01): `PlaytestCleanup` (Platform) deletes the oldest sessions past 2 GB for all games
+together (`PlaytestRetention`, Core), single player's and multiplayer's alike, but never one from the last day or one with a
+`pinned` file. It touches only folders named for a session's start (`PlayRules.StartedAt`), since games keep their own test
+results beside them. A folder is renamed before it's deleted: Windows refuses that while a file in it is open, so a session
+in use is never half deleted. The app runs it at start and hourly, the CLI before `play`, `run` and `check`.
+
 **Where sessions live** (0.15.0; Matt, 2026-12-20: "I should be able to blow away the repo, reclone it somewhere else on
 the machine, and NetWatchr shouldn't even notice"): `<playtests>` is NetWatchr's data folder,
 `%APPDATA%\NetWatchr\App\playtests\<product>\` (`AppPaths.Playtests`; `NETWATCHR_PLAYTESTS` puts it elsewhere, as
 CI does), never the game's project folder. The app, its dev copy and the CLI share it. Loading a game moves any sessions
 an older NetWatchr kept in `<project>/Logs/playtests` there, once (`PlaytestMigration`). The settings remember each
-game folder's product name (`GameNames`), so a game whose folder is gone keeps its name, and adding its new clone takes
-its place in the list.
+game folder's product name (`GameNames`), so when a game's folder is gone and Refresh finds it in a new one, it takes its
+old place in the list.

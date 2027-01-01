@@ -328,19 +328,29 @@
                 </DockPanel>
             </TabItem.Header>
             <Grid DataContext="{Binding Games}" x:DataType="vm:GamesViewModel" ColumnDefinitions="340,1,*">
-                <!-- Matt's game folders. -->
+                <!-- The games found. -->
                 <DockPanel Grid.Column="0" Margin="12,20,12,12">
                     <TextBlock DockPanel.Dock="Top" Text="GAMES" Classes="label" Margin="12,0,0,8" />
+                    <ComboBox x:Name="GameFilterChoice" DockPanel.Dock="Top" ItemsSource="{Binding Filters}" SelectedItem="{Binding Filter}"
+                              HorizontalAlignment="Stretch" Margin="4,0,4,8" AutomationProperties.Name="Which games to list"
+                              ToolTip.Tip="Which games to list. Right-click a game to hide it; choose Hidden to find it again." />
                     <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" Spacing="8" Margin="4,8,0,0">
-                        <Button x:Name="AddGameButton" Content="Add folder..." Command="{Binding AddGameCommand}" />
-                        <Button x:Name="RemoveGameButton" Content="Remove" Command="{Binding RemoveGameCommand}" />
-                        <Button x:Name="ReloadGamesButton" Content="Reload" Command="{Binding ReloadGamesCommand}" ToolTip.Tip="Read every project again (after a version bump or an engine upgrade)." />
+                        <Button x:Name="RefreshGamesButton" Content="Refresh" Command="{Binding RefreshGamesCommand}"
+                                ToolTip.Tip="Look through your games and apps folders again: new games are added, ones whose folder is gone are dropped, and every project is read again." />
                     </StackPanel>
                     <ListBox x:Name="GameList" ItemsSource="{Binding Games}" SelectedItem="{Binding SelectedGame}" Classes="picks">
+                        <ListBox.ContextMenu>
+                            <ContextMenu x:Name="GameMenu">
+                                <MenuItem x:Name="HideGameItem" Header="{Binding HideText}" Command="{Binding HideGameCommand}" />
+                            </ContextMenu>
+                        </ListBox.ContextMenu>
                         <ListBox.ItemTemplate>
                             <DataTemplate x:DataType="vm:GameRowViewModel">
                                 <StackPanel Spacing="2">
-                                    <TextBlock Text="{Binding Title}" FontWeight="SemiBold" />
+                                    <DockPanel>
+                                        <TextBlock DockPanel.Dock="Right" Text="Hidden" Classes="quiet" FontSize="12" IsVisible="{Binding Hidden}" />
+                                        <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                                    </DockPanel>
                                     <TextBlock Text="{Binding Detail}" Classes="quiet" FontSize="12" />
                                     <TextBlock Text="{Binding Folder}" Foreground="{StaticResource Muted}" Opacity="0.75" FontSize="11"
                                                TextTrimming="{x:Static TextTrimming.PrefixCharacterEllipsis}" ToolTip.Tip="{Binding Folder}" />
@@ -355,7 +365,7 @@
                 <!-- Building and launching the selected game. -->
                 <DockPanel Grid.Column="2" Margin="24,20,24,16">
                     <StackPanel DockPanel.Dock="Top" Spacing="12">
-                        <TextBlock Text="{Binding SelectedGame.Title, FallbackValue='Add a game folder to build and launch it.'}" Classes="title" />
+                        <TextBlock Text="{Binding Heading}" Classes="title" />
 
                         <!-- One way to start (Matt, 2026-12-16): choose single player or multiplayer, then that choice's options. -->
                         <Border Classes="card">
@@ -444,6 +454,59 @@
                     </Border>
                 </DockPanel>
             </Grid>
+        </TabItem>
+
+        <TabItem x:Name="SettingsTab" Classes="rail">
+            <TabItem.Header>
+                <DockPanel>
+                    <Viewbox Width="18" Height="18"><Canvas Width="24" Height="24"><Path Classes="icon" Data="M12 9a3 3 0 1 0 0 6a3 3 0 0 0 0-6zM12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.2 2.2M16.2 16.2l2.2 2.2M5.6 18.4l2.2-2.2M16.2 7.8l2.2-2.2" /></Canvas></Viewbox>
+                    <TextBlock Text="Settings" Margin="12,0,0,0" VerticalAlignment="Center" />
+                </DockPanel>
+            </TabItem.Header>
+            <ScrollViewer>
+                <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" MaxWidth="908" />
+                </Grid.ColumnDefinitions>
+                <StackPanel Margin="24,20,24,16" Spacing="12">
+                    <TextBlock Text="Settings" Classes="title" />
+                    <StackPanel DataContext="{Binding Settings}" x:DataType="vm:SettingsViewModel" Spacing="12">
+                        <Border Classes="card">
+                            <DockPanel>
+                                <Button x:Name="ChooseGamesFolderButton" DockPanel.Dock="Right" Content="Choose..." Command="{Binding ChooseGamesFolderCommand}" VerticalAlignment="Center" Margin="16,0,0,0"
+                                        ToolTip.Tip="Choose the folder that holds your games, each in a folder of its own. New ones in it show up on Refresh." />
+                                <StackPanel Spacing="4">
+                                    <TextBlock Text="Games folder" Classes="heading" />
+                                    <TextBlock x:Name="GamesFolder" Text="{Binding GamesFolder}" TextTrimming="{x:Static TextTrimming.PrefixCharacterEllipsis}" ToolTip.Tip="{Binding GamesFolder}" />
+                                    <TextBlock x:Name="GamesNote" Text="{Binding GamesNote}" Classes="quiet" FontSize="12" />
+                                </StackPanel>
+                            </DockPanel>
+                        </Border>
+                        <Border Classes="card">
+                            <DockPanel>
+                                <Button x:Name="ChooseAppsFolderButton" DockPanel.Dock="Right" Content="Choose..." Command="{Binding ChooseAppsFolderCommand}" VerticalAlignment="Center" Margin="16,0,0,0"
+                                        ToolTip.Tip="Choose the folder that holds your apps. NetWatchr only looks for games in it so far." />
+                                <StackPanel Spacing="4">
+                                    <TextBlock Text="Apps folder" Classes="heading" />
+                                    <TextBlock x:Name="AppsFolder" Text="{Binding AppsFolder}" TextTrimming="{x:Static TextTrimming.PrefixCharacterEllipsis}" ToolTip.Tip="{Binding AppsFolder}" />
+                                    <TextBlock x:Name="AppsNote" Text="{Binding AppsNote}" Classes="quiet" FontSize="12" />
+                                </StackPanel>
+                            </DockPanel>
+                        </Border>
+                    </StackPanel>
+                    <Border Classes="card">
+                        <DockPanel>
+                            <Button x:Name="OpenPlaytestsButton" DockPanel.Dock="Right" Content="Open folder" Command="{Binding OpenPlaytestsCommand}" VerticalAlignment="Center" Margin="16,0,0,0"
+                                    ToolTip.Tip="Open the folder with every game's playtest sessions: their logs and screenshots." />
+                            <StackPanel Spacing="4">
+                                <TextBlock Text="Playtest sessions" Classes="heading" />
+                                <TextBlock x:Name="PlaytestLimit" Text="{Binding PlaytestLimitText}" Classes="quiet" FontSize="12" />
+                            </StackPanel>
+                        </DockPanel>
+                    </Border>
+                </StackPanel>
+                </Grid>
+            </ScrollViewer>
         </TabItem>
     </TabControl>
 </Window>

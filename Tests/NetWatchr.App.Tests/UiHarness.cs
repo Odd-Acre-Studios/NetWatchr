@@ -101,13 +101,36 @@ internal sealed class UiHarness : IDisposable
     }
 
     /// <summary>A real left click on a control, as the mouse does it (press and release at its center), then settles.</summary>
-    public void Click(Control control)
+    public void Click(Control control) => Click(control, Avalonia.Input.MouseButton.Left);
+
+    public void RightClick(Control control) => Click(control, Avalonia.Input.MouseButton.Right);
+
+    /// <summary>Chooses from a drop-down as the mouse does: opens it, then clicks the choice.</summary>
+    public void Choose(ComboBox box, object choice)
+    {
+        Click(box);
+        ClickInPopup(box.ContainerFromItem(choice) ?? throw new InvalidOperationException("No choice " + choice));
+    }
+
+    /// <summary>A left click on something in an open menu or drop-down, which may be a window of its own.</summary>
+    public void ClickInPopup(Control control)
+    {
+        TopLevel top = TopLevel.GetTopLevel(control) ?? throw new InvalidOperationException("Not open");
+        Point at = control.TranslatePoint(new Point(control.Bounds.Width / 2, control.Bounds.Height / 2), top)
+            ?? throw new InvalidOperationException("Not open");
+        top.MouseMove(at, Avalonia.Input.RawInputModifiers.None);
+        top.MouseDown(at, Avalonia.Input.MouseButton.Left, Avalonia.Input.RawInputModifiers.None);
+        top.MouseUp(at, Avalonia.Input.MouseButton.Left, Avalonia.Input.RawInputModifiers.None);
+        Settle();
+    }
+
+    private void Click(Control control, Avalonia.Input.MouseButton button)
     {
         Point at = control.TranslatePoint(new Point(control.Bounds.Width / 2, control.Bounds.Height / 2), Window)
             ?? throw new InvalidOperationException("Not in the window");
         Window.MouseMove(at, Avalonia.Input.RawInputModifiers.None);
-        Window.MouseDown(at, Avalonia.Input.MouseButton.Left, Avalonia.Input.RawInputModifiers.None);
-        Window.MouseUp(at, Avalonia.Input.MouseButton.Left, Avalonia.Input.RawInputModifiers.None);
+        Window.MouseDown(at, button, Avalonia.Input.RawInputModifiers.None);
+        Window.MouseUp(at, button, Avalonia.Input.RawInputModifiers.None);
         Settle();
     }
 

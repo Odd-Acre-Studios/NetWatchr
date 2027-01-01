@@ -62,6 +62,7 @@ internal sealed class PlayCommand : Command<PlayCommand.Settings>
         var plan = new PlayPlan { Backend = backend, Fullscreen = settings.Fullscreen, Seed = settings.Seed, Headless = settings.Headless, Extra = settings.PlayerArguments };
         var session = new PlaySession(new ProcessHost(), new PlayRecords(), TimeProvider.System);
 
+        Cli.PrunePlaytests();
         DiagLog log = Cli.Log();
         var containers = new ContainerRegistry();
         using var monitor = new SessionMonitor(new SessionDirectory(SessionDirectory.Default, containers), new TcpTelemetryConnector(), null, TimeProvider.System, log);

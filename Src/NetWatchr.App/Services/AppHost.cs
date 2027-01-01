@@ -18,8 +18,9 @@ public sealed class AppHost : IDisposable
     public AppHost(IDiagSink sink, IUpdater updater, TimeProvider time, bool devCopy, ISessionDirectory sessions,
         ITelemetryConnector connector, IRecordingStore? recordings, string? recordingsFolder, ISettingsStore settings,
         IBuildWorkspace workspace, IProcessHost processes, IWindowArranger windows, IPlayRecords plays, ContainerRegistry? containers = null,
-        string? registrationsFolder = null)
+        string? registrationsFolder = null, Func<int>? prunePlaytests = null)
     {
+        _prunePlaytests = prunePlaytests;
         _settingsStore = settings;
         Settings = settings.Load();
         Sink = sink;
@@ -51,6 +52,27 @@ public sealed class AppHost : IDisposable
         typeof(AppHost).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion ?? "0.0.0";
 
     private readonly ISettingsStore _settingsStore;
+
+    /// <summary>Deletes the playtest sessions past the limit, saying how many; null leaves them alone (tests).</summary>
+    private readonly Func<int>? _prunePlaytests;
+
+    private ITimer? _pruning;
+
+    public static readonly TimeSpan PruneEvery = TimeSpan.FromHours(1);
+
+    private void PrunePlaytests()
+    {
+        try
+        {
+            if (_prunePlaytests!() is > 0 and int deleted)
+                Log.PlaytestsPruned(deleted);
+        }
+        catch (Exception exception)
+        {
+            // On a timer's thread, where anything uncaught would close the app.
+            Log.Crashed("playtest cleanup (the next one runs)", exception);
+        }
+    }
 
     public IDiagSink Sink { get; }
 
@@ -94,17 +116,20 @@ public sealed class AppHost : IDisposable
         return new AppHost(new FileDiagSink(paths.Logs), new VelopackUpdater(), TimeProvider.System, dev,
             new SessionDirectory(SessionDirectory.Default, containers), new TcpTelemetryConnector(), new RecordingStore(paths.Recordings), paths.Recordings,
             new SettingsStore(paths.Settings), new UnityWorkspace(), new ProcessHost(), new WindowArranger(), new PlayRecords(), containers,
-            SessionDirectory.Default);
+            SessionDirectory.Default, () => PlaytestCleanup.Prune(AppPaths.Playtests));
     }
 
     public void Start()
     {
         Log.AppStarted(Version, DevCopy);
         Updates.Start();
+        if (_prunePlaytests is not null)
+            _pruning = Time.CreateTimer(_ => PrunePlaytests(), null, TimeSpan.Zero, PruneEvery);
     }
 
     public void Dispose()
     {
+        _pruning?.Dispose();
         Monitor.Dispose();
         Updates.OnQuit();
         Updates.Dispose();

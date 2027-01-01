@@ -10,9 +10,6 @@ None known.
 
 From the handoff of 2027-01-01, when every project moved to new folders. `PLAN.md` has the plan these steps come from.
 
-- [ ] **Step 1 of the plan: folders.** One games folder and one apps folder in the settings, and Refresh finds everything in
-  them, new ones too; "Add folder..." goes away. The Unity template lives outside both, in the templates folder. Godot
-  projects are found too. Saved folders that no longer exist are dropped. A limit for playtest recordings.
 - [ ] **Write `HANDOFF.md`.**
 
 Later, only when Matt says so:
@@ -108,11 +105,25 @@ UI tests that still run a view model's command or set its properties for the ste
 the real control (CLAUDE.md, "Test what's clicked by clicking it"; Matt, 2026-12-14: project-wide). Convert each when
 it's next touched, and take it off this list.
 
-- `GamesUiTests.cs` (8 places)
+- `GamesUiTests.cs` (7 places)
 - `SessionsUiTests.cs` (10 places)
 
 ## Decisions (newest first)
 
+- **2027-01-01 (not released):** step 1 of `PLAN.md`, folders. The settings name one games folder and one apps folder, on a
+  new Settings page; Refresh (was Reload) finds every game in them, and "Add folder..." is gone (Matt). Settings from before
+  are moved over by themselves: the games folder is where most listed games sit, the apps folder is `apps` beside it. A
+  listed game elsewhere (the template) stays until its folder goes. Choosing another folder drops the old
+  one's games. Folders that are gone are dropped, unless their whole drive is missing; a game that moved keeps its place
+  and its Build first choice. A game is hidden, and shown again, by right-clicking it (Matt: "right click to
+  hide/unhide"; it was a Remove button), and the list filters by state: not hidden, networked, not networked, can't be
+  started, hidden, all. A hidden game keeps its place; the filter isn't remembered. Godot projects
+  with a `netwatchr.json` are listed but can't be built or started yet: that is step 2 or later. The apps folder is only
+  looked in for games until step 3.
+  **Playtests keep 2 GB, all games together** (Claude's number, the same as recordings): the oldest sessions go first, never
+  one from the last day or with a `pinned` file, checked at start, hourly, and by the CLI before it adds one. The cause of
+  the 3 GB: nothing limited multiplayer sessions. Only folders named for a session's start are counted or deleted. The
+  older limit of 20 single-player sessions per game counted every folder, a game's own test results too; now it doesn't.
 - **2027-01-01 (not released):** a settings file that can't be read is kept, as `settings.json.unreadable-<UTC time>` beside
   the new one, logged, and said in a bar in the window until it's closed. Before, NetWatchr started with the defaults
   without a word and the next save overwrote the file. One that can't be moved either (another program holds it open) is

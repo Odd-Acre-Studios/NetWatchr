@@ -7,10 +7,11 @@ public enum GameEngine
 {
     Unity,
     Unreal,
+    Godot,
 }
 
 /// <summary>
-/// A game NetWatchr can build and launch: a folder Matt added, read from its own project files (never from
+/// A game NetWatchr knows: a project's folder, read from its own project files (never from
 /// NetWatchr's settings, so a version bump or an engine upgrade shows at once).
 /// </summary>
 /// <param name="Folder">The project's root (where <c>ProjectSettings/</c> or the <c>.uproject</c> is).</param>
@@ -30,6 +31,9 @@ public sealed record GameProject(string Folder, string Product, string Company, 
     public const string TemplateTooling = "OddAcre.Template.Tooling";
 
     public GameEngine Engine { get; init; } = GameEngine.Unity;
+
+    /// <summary>Why NetWatchr can't build or start it, or null when it can: Godot games are only found so far (2027-01-01).</summary>
+    public string? Unsupported => Engine == GameEngine.Godot ? "NetWatchr can't build or start Godot games yet." : null;
 
     /// <summary>Unreal: where its engine is installed (empty when it isn't).</summary>
     public string EngineFolder { get; init; } = "";

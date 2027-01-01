@@ -54,6 +54,8 @@ public static class GameProjectLoader
             return UnrealProjectReader.Read(Path.GetFullPath(folder), name, Read(Path.GetFileName(unreal)) ?? "", Read("Config", "DefaultGame.ini"),
                 File.Exists(Path.Combine(folder, "Source", name + "Server.Target.cs")), Read(GameManifest.FileName), UnrealEngines.Find);
         }
+        if (Read(GodotProjectReader.FileName) is { } godot)
+            return GodotProjectReader.Read(Path.GetFullPath(folder), godot, Read(GameManifest.FileName));
         return GameProjectReader.Read(Path.GetFullPath(folder), Read("ProjectSettings", "ProjectVersion.txt"),
             Read("ProjectSettings", "ProjectSettings.asset"), Read("Packages", "manifest.json"), AssemblyNames(folder), Read(GameManifest.FileName));
     }

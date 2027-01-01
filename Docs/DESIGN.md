@@ -29,9 +29,9 @@ debugging that networked games need a single place.
   over 200 ms") reads one small file.
 - **Launcher (M3):** pick a game, build it (development or release), start a server and clients (windowed or
   headless, labels, bots, latency), tile the windows, stop or restart any of them, open its log.
-- **Games (0.18.0; Unreal since 0.19.0):** a game is a Unity or Unreal project with a `netwatchr.json` at its root. NetWatchr finds games on its
-  own, in the folders the listed games sit in and any others named in its settings; one removed from the list stays
-  removed. The file says which gameplay rules of the network check apply to the game (the generic ones always do),
+- **Games (0.18.0; Unreal since 0.19.0):** a game is a Unity, Unreal or Godot project with a `netwatchr.json` at its root.
+  NetWatchr finds games on its own, in the games folder and the apps folder named in its settings; one whose
+  folder is gone is dropped. Right-clicking a game hides or unhides it, and the list filters by state. Godot games are only listed so far. The file says which gameplay rules of the network check apply to the game (the generic ones always do),
   and can name its tooling namespace and its window size. `netwatchr-cli games` lists what it finds.
 - **Live controls (M4):** the game's command table (what F1 can do), each client's latency and loss, and
   diagnostic toggles, without a restart. Settings that need one (tick rate, development or release build)

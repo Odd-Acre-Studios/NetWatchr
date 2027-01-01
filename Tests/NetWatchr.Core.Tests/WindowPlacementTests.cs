@@ -143,6 +143,7 @@ public sealed class WindowPlacementTests
         AppSettings settings = new()
         {
             Window = new WindowPlacement(-1700, 100, 1200, 800, true), ProcessListWidth = 420, GameFolders = ["E:/code/Game"],
+            GamesFolder = "E:/code/games", AppsFolder = "E:/code/apps", HiddenGames = ["E:/code/Old"],
             GameNames = new Dictionary<string, string> { ["E:/code/Game"] = "A Game" },
         };
         AppSettings.FromJson(settings.ToJson()).Should().Be(settings);

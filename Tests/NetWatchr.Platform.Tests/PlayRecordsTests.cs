@@ -38,6 +38,7 @@ public sealed class PlayRecordsTests : IDisposable
             File.WriteAllText(Path.Combine(old, "session.log"), "old");
         }
         Directory.CreateDirectory(Path.Combine(playtests, "2026-10-01_10-00-00-net"));
+        Directory.CreateDirectory(Path.Combine(playtests, "2026-10-01-weapons"));
         string playerLog = Path.Combine(_root, "Player.log");
         string serverLog = Path.Combine(_root, "server.log");
         File.WriteAllText(playerLog, "full log");
@@ -54,7 +55,8 @@ public sealed class PlayRecordsTests : IDisposable
         File.ReadAllText(Path.Combine(session, "player.log")).Should().Be("full log");
         File.ReadAllText(Path.Combine(session, "server.log")).Should().Be("server log");
         Directory.Exists(Path.Combine(playtests, "2026-11-02_10-00-00")).Should().BeFalse("the oldest go, with everything in them (shots too)");
-        Directory.GetDirectories(playtests).Count(f => !f.EndsWith("-net", StringComparison.Ordinal)).Should().Be(20);
+        Directory.GetDirectories(playtests).Count(f => PlayRules.StartedAt(Path.GetFileName(f)) is not null && !f.EndsWith("-net", StringComparison.Ordinal)).Should().Be(20);
+        Directory.Exists(Path.Combine(playtests, "2026-10-01-weapons")).Should().BeTrue("a folder the game's own tests made isn't a session");
         Directory.Exists(Path.Combine(playtests, "2026-10-01_10-00-00-net")).Should().BeTrue("a multiplayer session isn't a single-player one");
         Directory.Exists(Path.Combine(_root, "Logs")).Should().BeFalse("nothing in the game's project folder");
     }

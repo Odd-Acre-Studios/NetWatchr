@@ -34,6 +34,7 @@ public sealed partial class MainWindow : Window
         PositionChanged += (_, _) => Moved();
         SizeChanged += (_, _) => Moved();
         Closing += (_, _) => SavePlacement();
+        GameList.AddHandler(ContextRequestedEvent, GameMenuAsked, RoutingStrategies.Tunnel);
         GameList.AddHandler(PointerPressedEvent, GamePressed, RoutingStrategies.Tunnel);
         GameList.AddHandler(PointerMovedEvent, GameDragged, RoutingStrategies.Tunnel);
         GameList.AddHandler(PointerReleasedEvent, GameReleased, RoutingStrategies.Tunnel);
@@ -51,6 +52,20 @@ public sealed partial class MainWindow : Window
         _pressedGame = e.GetCurrentPoint(GameList).Properties.IsLeftButtonPressed ? GameUnder(e.Source) : null;
         _pressedAt = e.GetPosition(GameList);
         _draggingGame = false;
+    }
+
+    // The menu is for the game under the pointer, or the selected one when the keyboard asks; empty space has none.
+    private void GameMenuAsked(object? sender, ContextRequestedEventArgs e)
+    {
+        if (DataContext is not MainWindowViewModel { Games: { } games })
+            return;
+        if (e.TryGetPosition(GameList, out _) && GameUnder(e.Source) is var row)
+        {
+            if (row is null)
+                e.Handled = true;
+            else
+                games.SelectedGame = row;
+        }
     }
 
     // Dragging a game over another moves it there, live, so the list shows where it'll land.
@@ -169,7 +184,7 @@ public sealed partial class MainWindow : Window
             FollowNewest(EventList, vm.Sessions.Events);
             FollowNewest(FlagList, vm.Sessions.Flags);
             FollowNewest(GameOutput, vm.Games.Output);
-            vm.Games.PickFolder = PickFolderAsync;
+            vm.Settings.PickFolder = PickFolderAsync;
             vm.Games.MonitorArea = MonitorArea;
             IReadOnlyList<Avalonia.Platform.Screen> screens = Screens.All;
             vm.Games.ShowMonitors(
@@ -178,11 +193,12 @@ public sealed partial class MainWindow : Window
         }
     }
 
-    /// <summary>A game's project folder, from Windows' folder picker.</summary>
-    private async Task<string?> PickFolderAsync()
+    /// <summary>A folder from Windows' folder picker, opened at <paramref name="start"/>.</summary>
+    private async Task<string?> PickFolderAsync(string title, string? start)
     {
+        IStorageFolder? from = Directory.Exists(start) ? await StorageProvider.TryGetFolderFromPathAsync(start) : null;
         IReadOnlyList<IStorageFolder> picked = await StorageProvider.OpenFolderPickerAsync(
-            new FolderPickerOpenOptions { Title = "Add a game: its Unity or Unreal project folder", AllowMultiple = false });
+            new FolderPickerOpenOptions { Title = title, AllowMultiple = false, SuggestedStartLocation = from });
         return picked.Count == 0 ? null : picked[0].TryGetLocalPath();
     }
 

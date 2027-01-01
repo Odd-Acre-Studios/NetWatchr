@@ -64,6 +64,28 @@ public sealed class CliTests
         }
     }
 
+    /// <summary><b>What breaks if this fails:</b> a Godot game is handed to Unity's builder, which fails with nonsense.</summary>
+    [Fact]
+    public void AGodotGameIsListedAndBuildingItIsRefusedWithTheReason()
+    {
+        string root = Path.Combine(Path.GetTempPath(), "NetWatchr.Tests", Guid.NewGuid().ToString("N"));
+        string game = Path.Combine(root, "garden");
+        Directory.CreateDirectory(game);
+        File.WriteAllText(Path.Combine(game, "project.godot"), "config/name=\"Garden\"\nconfig/features=PackedStringArray(\"4.7\")\n");
+        File.WriteAllText(Path.Combine(game, "netwatchr.json"), "{}");
+        try
+        {
+            Run("games", root).Output.Should().Contain("Garden ? (Godot 4.7");
+            (int exitCode, string output) = Run("build", game);
+            exitCode.Should().Be(1);
+            output.ReplaceLineEndings(" ").Should().Contain("can't build or start Godot games yet");
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
     [Fact]
     public void WithNoGameRunningSessionsSaysSo()
     {

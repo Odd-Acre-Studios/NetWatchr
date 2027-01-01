@@ -6,7 +6,7 @@ using NetWatchr.Core.Presentation;
 namespace NetWatchr.App.Tests;
 
 /// <summary>
-/// The Games page through the real window: a folder added, built and launched, the launched processes watched and
+/// The Games page through the real window: games found in their folder, built and launched, the launched processes watched and
 /// stopped. The game is a minimal Unity project on disk; its processes are simulated (FakeGames) and its builds too.
 /// </summary>
 public sealed class GamesUiTests : IDisposable
@@ -63,24 +63,97 @@ public sealed class GamesUiTests : IDisposable
 
     /// <summary>
     /// <b>What breaks if this fails:</b> a new game cloned beside the others has to be added by hand (Matt, 2026-12-21:
-    /// "autodiscovers games"), or a game Matt removed keeps coming back (0.18.0).
+    /// "autodiscovers games"), a game Matt hid comes back by itself, or there is no way to find it again (2027-01-01:
+    /// "right click to hide/unhide").
     /// </summary>
     [Fact]
-    public Task AGameBesideTheOthersIsFoundAndStaysGoneOnceRemoved() => TestApp.Run(() =>
+    public Task AFoundGameHidesAndUnhidesByRightClickAndKeepsItsPlace() => TestApp.Run(() =>
     {
-        string found = Path.Combine(Path.GetDirectoryName(_folder)!, "example-game");
+        string root = Path.GetDirectoryName(_folder)!;
+        string found = Path.Combine(root, "example-game");
+        string last = Path.Combine(root, "last-game");
         MakeGame(found, "Example Game", manifest: true);
-        using UiHarness ui = Start(_folder);
-        GamesViewModel games = ui.ViewModel.Games;
-        games.Games.Select(g => g.Title).Should().Equal(["Test Game", "Example Game"], "the game beside the listed one is found at start");
-        ui.LogText.Should().MatchRegex(@"found game Example Game in \S*example-game", "logged (the user folder redacted)");
+        MakeGame(last, "Last Game", manifest: true);
+        MemorySettings saved = Saved(new Core.Settings.AppSettings { GameFolders = [_folder] });
+        using (UiHarness ui = UiHarness.Start(saved: saved))
+        {
+            ShowGames(ui);
+            Titles(ui).Should().Equal(["Test Game", "Example Game", "Last Game"], "games beside the listed one are found at start");
+            ui.LogText.Should().MatchRegex(@"found game Example Game in \S*example-game", "logged (the user folder redacted)");
 
-        ui.Click(ui.Named<ListBox>("GameList").ContainerFromIndex(1)!);
-        ui.Click(ui.Named<Button>("RemoveGameButton"));
-        ui.Click(ui.Named<Button>("ReloadGamesButton"));
-        games.Games.Select(g => g.Title).Should().Equal(["Test Game"], "a removed game isn't found again");
-        ui.Settings.Stored.RemovedGames.Should().Equal(found);
+            RightClickChoose(ui, 1, "Hide");
+            ui.Click(ui.Named<Button>("RefreshGamesButton"));
+            Titles(ui).Should().Equal(["Test Game", "Last Game"], "Refresh doesn't bring a hidden game back");
+            ui.ViewModel.Games.SelectedGame!.Title.Should().Be("Last Game", "the next game takes the selection");
+            ui.Drag(ui.Named<ListBox>("GameList").ContainerFromIndex(1)!, ui.Named<ListBox>("GameList").ContainerFromIndex(0)!);
+        }
+
+        saved.Stored.HiddenGames.Should().Equal(found);
+        saved.Stored.GameFolders.Should().Equal([last, _folder, found], "a drag moves past the hidden game too");
+        using UiHarness again = UiHarness.Start(saved: saved);
+        ShowGames(again);
+        Titles(again).Should().Equal(["Last Game", "Test Game"], "hidden is remembered");
+
+        again.Choose(again.Named<ComboBox>("GameFilterChoice"), GameFilter.Hidden);
+        Titles(again).Should().Equal("Example Game");
+        RightClickChoose(again, 0, "Unhide");
+        Titles(again).Should().BeEmpty();
+        again.ViewModel.Games.Heading.Should().Be("No games match the filter.");
+        again.Choose(again.Named<ComboBox>("GameFilterChoice"), GameFilter.NotHidden);
+        Titles(again).Should().Equal("Last Game", "Test Game", "Example Game");
+        saved.Stored.HiddenGames.Should().BeEmpty();
     });
+
+    [Fact]
+    public Task TheListFiltersByState() => TestApp.Run(() =>
+    {
+        string root = Path.GetDirectoryName(_folder)!;
+        string alone = Path.Combine(root, "alone");
+        string broken = Path.Combine(root, "broken");
+        string hidden = Path.Combine(root, "hidden");
+        MakeGame(alone, "Alone Game");
+        File.WriteAllText(Path.Combine(alone, "Packages", "manifest.json"), """{"dependencies":{}}""");
+        Directory.CreateDirectory(broken);
+        MakeGame(hidden, "Hidden Game");
+        using UiHarness ui = UiHarness.Start(saved: Saved(new Core.Settings.AppSettings { GameFolders = [_folder, hidden, alone, broken], HiddenGames = [hidden] }));
+        ShowGames(ui);
+        ComboBox filter = ui.Named<ComboBox>("GameFilterChoice");
+        foreach ((GameFilter choice, string[] titles) in new (GameFilter, string[])[]
+        {
+            (GameFilter.Networked, ["Test Game"]),
+            (GameFilter.NotNetworked, ["Alone Game"]),
+            (GameFilter.CantStart, ["broken"]),
+            (GameFilter.Hidden, ["Hidden Game"]),
+            (GameFilter.All, ["Test Game", "Hidden Game", "Alone Game", "broken"]),
+            (GameFilter.NotHidden, ["Test Game", "Alone Game", "broken"]),
+        })
+        {
+            ui.Choose(filter, choice);
+            Titles(ui).Should().Equal(titles, choice.Name);
+            ui.Named<ListBox>("GameList").ItemCount.Should().Be(titles.Length);
+            ui.ViewModel.Games.SelectedGame.Should().NotBeNull("the page always shows a listed game");
+        }
+    });
+
+    [Fact]
+    public Task RightClickingEmptySpaceOpensNoMenu() => TestApp.Run(() =>
+    {
+        using UiHarness ui = Start(_folder);
+        ui.RightClick(ui.Named<ListBox>("GameList")); // one row at the top: the middle is empty
+        ui.Named<ListBox>("GameList").ContextMenu!.IsOpen.Should().BeFalse();
+    });
+
+    private static IEnumerable<string> Titles(UiHarness ui) => ui.ViewModel.Games.Games.Select(g => g.Title);
+
+    private static void RightClickChoose(UiHarness ui, int index, string text)
+    {
+        ListBox list = ui.Named<ListBox>("GameList");
+        ui.RightClick(list.ContainerFromIndex(index)!);
+        list.ContextMenu!.IsOpen.Should().BeTrue();
+        MenuItem item = list.ContextMenu.Items.OfType<MenuItem>().Single();
+        item.Header.Should().Be(text);
+        ui.ClickInPopup(item);
+    }
 
     private static UiHarness Start(string folder)
     {
@@ -96,20 +169,108 @@ public sealed class GamesUiTests : IDisposable
         ui.Settle();
     }
 
-    [Fact]
-    public Task AddingAFolderListsTheGameAndRemembersIt() => TestApp.Run(() =>
-    {
-        using UiHarness ui = UiHarness.Start();
-        ShowGames(ui);
-        GamesViewModel games = ui.ViewModel.Games;
-        games.PickFolder = () => Task.FromResult<string?>(_folder);
-        ui.Named<Button>("AddGameButton").Command!.Execute(null);
-        ui.Settle();
+    private static MemorySettings Saved(Core.Settings.AppSettings settings) => new() { Stored = settings };
 
-        GameRowViewModel row = games.Games.Single();
-        (row.Title, row.Detail).Should().Be(("Test Game", "v0.3.0  |  Unity 6000.7.0f1  |  networked"));
-        games.SelectedGame.Should().Be(row);
-        ui.Settings.Stored.GameFolders.Should().Equal(_folder);
+    /// <summary>
+    /// <b>What breaks if this fails:</b> there is no way to get a game into NetWatchr: "Add folder..." is gone, one games
+    /// folder holds them all (Matt, 2027-01-01).
+    /// </summary>
+    [Fact]
+    public Task ChoosingTheGamesFolderListsEveryGameInItAndAnotherFolderReplacesThem() => TestApp.Run(() =>
+    {
+        string root = Path.GetDirectoryName(_folder)!;
+        string games = Path.Combine(root, "games");
+        string others = Path.Combine(root, "others");
+        MakeGame(Path.Combine(games, "b"), "Second Game", manifest: true);
+        MakeGame(Path.Combine(games, "a"), "First Game", manifest: true);
+        MakeGame(Path.Combine(games, "old"), "Old Project");
+        MakeGame(Path.Combine(others, "c"), "Other Game", manifest: true);
+        using UiHarness ui = UiHarness.Start();
+        ui.Click(ui.Named<TabItem>("SettingsTab"));
+        ui.Named<TextBlock>("GamesFolder").Text.Should().Be("Not chosen");
+        ui.ViewModel.Settings.PickFolder = (_, _) => Task.FromResult<string?>(games);
+        ui.Click(ui.Named<Button>("ChooseGamesFolderButton"));
+
+        (ui.Named<TextBlock>("GamesFolder").Text, ui.Named<TextBlock>("GamesNote").Text).Should().Be((games, "2 games here."));
+        ui.ViewModel.Games.Games.Select(g => g.Title).Should().Equal(["First Game", "Second Game"], "only projects with a netwatchr.json");
+        ui.ViewModel.Games.SelectedGame!.Title.Should().Be("First Game");
+        ui.Settings.Stored.GamesFolder.Should().Be(games);
+
+        ui.ViewModel.Settings.PickFolder = (_, start) => Task.FromResult<string?>(start == games ? others : null);
+        ui.Click(ui.Named<Button>("ChooseGamesFolderButton"));
+        ui.ViewModel.Games.Games.Select(g => g.Title).Should().Equal("Other Game");
+
+        ui.ViewModel.Settings.PickFolder = (_, _) => Task.FromResult<string?>(null);
+        ui.Click(ui.Named<Button>("ChooseGamesFolderButton"));
+        ui.Settings.Stored.GamesFolder.Should().Be(others, "closing the picker changes nothing");
+    });
+
+    [Fact]
+    public Task TheAppsFolderIsKeptAndLookedInToo() => TestApp.Run(() =>
+    {
+        string apps = Path.Combine(Path.GetDirectoryName(_folder)!, "apps");
+        Directory.CreateDirectory(Path.Combine(apps, "an-app"));
+        using UiHarness ui = UiHarness.Start();
+        ui.Click(ui.Named<TabItem>("SettingsTab"));
+        ui.ViewModel.Settings.PickFolder = (_, _) => Task.FromResult<string?>(apps);
+        ui.Click(ui.Named<Button>("ChooseAppsFolderButton"));
+        ui.Settings.Stored.AppsFolder.Should().Be(apps);
+        ui.Named<TextBlock>("AppsNote").Text.Should().Contain("can't list or build apps yet");
+
+        MakeGame(Path.Combine(apps, "toy"), "Toy Game", manifest: true);
+        ShowGames(ui);
+        ui.Click(ui.Named<Button>("RefreshGamesButton"));
+        ui.ViewModel.Games.Games.Select(g => g.Title).Should().Equal("Toy Game");
+    });
+
+    /// <summary>
+    /// <b>What breaks if this fails:</b> settings from before 2027-01-01 list nothing new, or keep folders that are long gone,
+    /// or lose the template, which sits outside the games folder.
+    /// </summary>
+    [Fact]
+    public Task OldSettingsFindTheirFoldersKeepWhatExistsAndDropWhatIsGone() => TestApp.Run(() =>
+    {
+        string root = Path.GetDirectoryName(_folder)!;
+        string One(string name) => Path.Combine(root, "games", name);
+        string template = Path.Combine(root, "templates", "template");
+        string gone = Path.Combine(root, "gone");
+        MakeGame(One("one"), "One Game", manifest: true);
+        MakeGame(One("two"), "Two Game", manifest: true);
+        MakeGame(One("new"), "New Game", manifest: true);
+        MakeGame(template, "Template Game", manifest: true);
+        Directory.CreateDirectory(Path.Combine(root, "apps"));
+        MemorySettings saved = Saved(new Core.Settings.AppSettings
+        {
+            GameFolders = [One("two"), template, gone, One("one")],
+            GameNames = new Dictionary<string, string> { [gone] = "Gone Game" },
+            HiddenGames = [Path.Combine(root, "removed-and-gone")],
+            BuildFirst = new Dictionary<string, string> { [gone] = "development", [One("one")] = "development" },
+        });
+        using UiHarness ui = UiHarness.Start(saved: saved);
+
+        ui.ViewModel.Games.Games.Select(g => g.Title).Should().Equal("Two Game", "Template Game", "One Game", "New Game");
+        Core.Settings.AppSettings now = ui.Settings.Stored;
+        (now.GamesFolder, now.AppsFolder).Should().Be((Path.Combine(root, "games"), Path.Combine(root, "apps")));
+        now.GameFolders.Should().Equal(One("two"), template, One("one"), One("new"));
+        now.GameNames.Keys.Should().NotContain(gone);
+        now.HiddenGames.Should().BeEmpty();
+        now.BuildFirst.Keys.Should().Equal(One("one"));
+        ui.LogText.Should().Contain("dropped game Gone Game");
+    });
+
+    /// <summary><b>What breaks if this fails:</b> starting NetWatchr without the games' drive connected empties the list for good.</summary>
+    [Fact]
+    public Task AGameOnADriveThatIsntConnectedStaysWithItsName() => TestApp.Run(() =>
+    {
+        if (!OperatingSystem.IsWindows() || Enumerable.Range('D', 23).Select(letter => (char)letter + ":\\").FirstOrDefault(drive => !Directory.Exists(drive)) is not { } missing)
+            return; // only Windows has drives, and every letter may be taken
+        string away = missing + "games\\away";
+        using UiHarness ui = UiHarness.Start(saved: Saved(new Core.Settings.AppSettings
+        {
+            GamesFolder = missing + "games", GameFolders = [away], GameNames = new Dictionary<string, string> { [away] = "Away Game" },
+        }));
+        ui.ViewModel.Games.Games.Single().Title.Should().Be("Away Game");
+        ui.Settings.Stored.GameNames[away].Should().Be("Away Game");
     });
 
     /// <summary>
@@ -118,35 +279,44 @@ public sealed class GamesUiTests : IDisposable
     /// machine, and NetWatchr shouldn't even notice").
     /// </summary>
     [Fact]
-    public Task AGameClonedAgainElsewhereTakesItsOldPlaceWhenItsNewFolderIsAdded() => TestApp.Run(() =>
+    public Task AGameClonedAgainElsewhereTakesItsOldPlaceOnRefresh() => TestApp.Run(() =>
     {
         string root = Path.GetDirectoryName(_folder)!;
         string other = Path.Combine(root, "other-game");
-        string gone = Path.Combine(root, "test-game-old-clone");
-        string moved = Path.Combine(root, "elsewhere", "test-game");
+        string moved = Path.Combine(root, "test-game-again");
         MakeGame(other, "Other Game");
-        MakeGame(moved, "Test Game");
-        var saved = new MemorySettings
+        MemorySettings saved = Saved(new Core.Settings.AppSettings
         {
-            Stored = new Core.Settings.AppSettings
-            {
-                GameFolders = [gone, other],
-                GameNames = new Dictionary<string, string> { [gone] = "Test Game", [other] = "Other Game" },
-            },
-        };
+            GameFolders = [_folder, other], BuildFirst = new Dictionary<string, string> { [_folder] = "development" },
+        });
         using UiHarness ui = UiHarness.Start(saved: saved);
         ShowGames(ui);
+        Directory.Delete(_folder, recursive: true);
+        MakeGame(moved, "Test Game", manifest: true);
+        ui.Click(ui.Named<Button>("RefreshGamesButton"));
+
         GamesViewModel games = ui.ViewModel.Games;
-        games.Games.Select(g => g.Title).Should().Equal(["Test Game", "Other Game"], "a game whose folder is gone keeps its name");
-
-        games.PickFolder = () => Task.FromResult<string?>(moved);
-        ui.Click(ui.Named<Button>("AddGameButton"));
-        ui.Settle();
-
         games.Games.Select(g => g.Folder).Should().Equal([moved, other], "the new clone takes the old one's place, not a second row");
-        games.Games[0].Game.Should().NotBeNull();
+        games.SelectedGame.Should().Be(games.Games[0]);
+        ui.Named<ComboBox>("BuildFirstChoice").SelectedItem.Should().Be(BuildFirst.Development, "its choice comes with it");
         ui.Settings.Stored.GameFolders.Should().Equal(moved, other);
         ui.Settings.Stored.GameNames.Should().ContainKey(moved).WhoseValue.Should().Be("Test Game");
+    });
+
+    /// <summary><b>What breaks if this fails:</b> a Godot game isn't found, or offers a Start that can't work.</summary>
+    [Fact]
+    public Task AGodotGameIsListedButCantBeBuiltOrStartedYet() => TestApp.Run(() =>
+    {
+        string folder = Path.Combine(Path.GetDirectoryName(_folder)!, "godot-game");
+        Directory.CreateDirectory(folder);
+        File.WriteAllText(Path.Combine(folder, "project.godot"), "[application]\nconfig/name=\"Godot Game\"\nconfig/features=PackedStringArray(\"4.7\", \"C#\")\n");
+        File.WriteAllText(Path.Combine(folder, "netwatchr.json"), "{}");
+        using UiHarness ui = UiHarness.Start(saved: Saved(new Core.Settings.AppSettings { GamesFolder = Path.GetDirectoryName(_folder) }));
+        ShowGames(ui);
+        ui.ViewModel.Games.SelectedGame!.Detail.Should().Be("v?  |  Godot 4.7  |  can't be started from here yet");
+        foreach (string button in new[] { "StartButton", "BuildDevelopmentButton", "BuildReleaseButton" })
+            ui.Named<Button>(button).IsEffectivelyEnabled.Should().BeFalse(button);
+        ui.ViewModel.Games.SinglePlayerNote.Should().Be("NetWatchr can't build or start Godot games yet.");
     });
 
     [Fact]

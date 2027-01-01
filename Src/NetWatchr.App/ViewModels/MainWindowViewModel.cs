@@ -23,6 +23,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
         _host = host;
         Sessions = new SessionsViewModel(host.Monitor, host.Time, host.Launcher, host.Log);
         Games = new GamesViewModel(host);
+        Settings = new SettingsViewModel(host, Games);
         Games.Launching += () => SelectedTab = SessionsTab;
         RecordingText = host.RecordingsFolder is null ? "Not recording." : "Recording every session (the newest 50 or 2 GB are kept).";
         Notice = host.SettingsProblem is { } problem ? SettingsNotice.Text(problem) : null;
@@ -55,14 +56,28 @@ public sealed partial class MainWindowViewModel : ObservableObject
 
     public GamesViewModel Games { get; }
 
+    public SettingsViewModel Settings { get; }
+
     public const int SessionsTab = 0;
     public const int GamesTab = 1;
+    public const int SettingsTab = 2;
 
-    /// <summary>The page shown: Sessions or Games.</summary>
+    /// <summary>The page shown: Sessions, Games or Settings.</summary>
     [ObservableProperty]
     public partial int SelectedTab { get; set; }
 
     public string RecordingText { get; }
+
+    public string PlaytestLimitText { get; } = "All games together keep 2 GB of sessions. Past that the oldest are deleted, never one from the last day. "
+        + "To keep a session for good, put a file named " + NetWatchr.Platform.RecordingStore.PinnedMarker + " in its folder.";
+
+    [RelayCommand]
+    private void OpenPlaytests()
+    {
+        _host.Log.UserAction("open playtests");
+        Directory.CreateDirectory(NetWatchr.Platform.AppPaths.Playtests);
+        OpenFolder?.Invoke(NetWatchr.Platform.AppPaths.Playtests);
+    }
 
     public bool CanOpenRecordings => _host.RecordingsFolder is not null;
 

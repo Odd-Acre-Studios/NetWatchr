@@ -2,7 +2,7 @@ using NetWatchr.Core.Games;
 
 namespace NetWatchr.Platform.Tests;
 
-/// <summary>Finding games on disk (0.18.0): only Unity and Unreal projects that carry a netwatchr.json.</summary>
+/// <summary>Finding games on disk (0.18.0): only Unity, Unreal and Godot projects that carry a netwatchr.json.</summary>
 public sealed class GameDiscoveryTests : IDisposable
 {
     private readonly string _root = Path.Combine(Path.GetTempPath(), "NetWatchr.Tests", Guid.NewGuid().ToString("N"));
@@ -71,10 +71,36 @@ public sealed class GameDiscoveryTests : IDisposable
     }
 
     [Fact]
-    public void TheListedGamesOwnFoldersAreLookedIn()
+    public void AGodotProjectWithAManifestIsFoundAndRead()
     {
-        string listed = Path.Combine(_root, "game");
-        GameDiscovery.Roots(["D:/more"], [listed, listed + "\\"]).Should().Equal("D:/more", _root);
+        string folder = Path.Combine(_root, "garden");
+        Directory.CreateDirectory(folder);
+        File.WriteAllText(Path.Combine(folder, "project.godot"), "[application]\r\n\r\nconfig/name=\"The \\\"Garden\\\"\"\r\nconfig/version=\"0.2.0\"\r\nconfig/features=PackedStringArray(\"4.7\", \"C#\")\r\n");
+        GameDiscovery.IsGame(folder).Should().BeFalse("it hasn't asked to be found");
+        File.WriteAllText(Path.Combine(folder, "netwatchr.json"), "{}");
+        GameDiscovery.Find([_root]).Should().Equal(folder);
+
+        GameProject game = GameProjectLoader.Load(folder, Path.Combine(_root, "playtests")).Game!;
+        (game.Product, game.Version, game.Engine, game.EngineVersion, game.Networked).Should().Be(("The \"Garden\"", "0.2.0", GameEngine.Godot, "4.7", false));
+        game.Unsupported.Should().NotBeNull();
+
+        File.WriteAllText(Path.Combine(folder, "project.godot"), "config_version=5");
+        GameProjectLoader.Load(folder, Path.Combine(_root, "playtests")).Problem.Should().Contain("no name");
+    }
+
+    [Fact]
+    public void TheGamesFolderIsGuessedFromWhereMostExistingGamesSit()
+    {
+        string one = Project(Path.Combine("games", "one"), manifest: true);
+        string two = Project(Path.Combine("games", "two"), manifest: true);
+        string template = Project(Path.Combine("templates", "template"), manifest: true);
+        string games = Path.Combine(_root, "games");
+        GameDiscovery.GuessGamesFolder([Path.Combine(_root, "gone-1"), Path.Combine(_root, "gone-2"), Path.Combine(_root, "gone-3"), template, one, two + Path.DirectorySeparatorChar]).Should().Be(games);
+        GameDiscovery.GuessGamesFolder([]).Should().BeNull();
+        GameDiscovery.GuessAppsFolder(games).Should().BeNull("there's no apps folder beside it");
+        Directory.CreateDirectory(Path.Combine(_root, "apps"));
+        GameDiscovery.GuessAppsFolder(games).Should().Be(Path.Combine(_root, "apps"));
+        GameDiscovery.GuessAppsFolder(null).Should().BeNull();
     }
 
     public void Dispose()

@@ -4,6 +4,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using NetWatchr.App.Services;
 using NetWatchr.Core.Games;
+using NetWatchr.Core.Presentation;
 using NetWatchr.Platform;
 
 namespace NetWatchr.App.ViewModels;
@@ -11,6 +12,8 @@ namespace NetWatchr.App.ViewModels;
 /// <summary>A game folder in the list: what its project says, or why it isn't one.</summary>
 public sealed partial class GameRowViewModel(string folder, string? rememberedName = null) : ObservableObject
 {
+    private string? _lastName = rememberedName;
+
     public string Folder { get; } = folder;
 
     [ObservableProperty]
@@ -22,15 +25,20 @@ public sealed partial class GameRowViewModel(string folder, string? rememberedNa
     [ObservableProperty]
     public partial string Detail { get; private set; } = "";
 
+    /// <summary>Matt hid it: only the Hidden and All filters list it.</summary>
+    [ObservableProperty]
+    public partial bool Hidden { get; set; }
+
     /// <summary>Reads the project again (it may have been bumped, upgraded or moved).</summary>
     public void Reload(Func<string, (GameProject? Game, string? Problem)> load)
     {
         (GameProject? game, string? problem) = load(Folder);
         Game = game;
-        Title = game?.Product ?? rememberedName ?? Path.GetFileName(Folder.TrimEnd('\\', '/'));
+        _lastName = game?.Product ?? _lastName;
+        Title = _lastName ?? Path.GetFileName(Folder.TrimEnd('\\', '/'));
         Detail = game is null
             ? "Not usable: " + problem
-            : "v" + game.Version + "  |  " + game.Engine + " " + game.EngineVersion + "  |  " + (game.Networked ? "networked" : "not networked (nothing to launch)");
+            : "v" + game.Version + "  |  " + game.Engine + " " + game.EngineVersion + "  |  " + (game.Unsupported is not null ? "can't be started from here yet" : game.Networked ? "networked" : "not networked (nothing to launch)");
     }
 }
 
@@ -43,7 +51,7 @@ public enum BuildFirst
 }
 
 /// <summary>
-/// The Games page: Matt's game folders, and building and launching the selected one. Presentation only: building is
+/// The Games page: the games in Matt's games folder, and building and launching the selected one. Presentation only: building is
 /// <see cref="GameBuilder"/>'s and launching <see cref="Launcher"/>'s, the same the CLI runs.
 /// </summary>
 public sealed partial class GamesViewModel : ObservableObject
@@ -61,13 +69,11 @@ public sealed partial class GamesViewModel : ObservableObject
         _host = host;
         _load = load ?? GameProjectLoader.Load;
         _discover = discover ?? GameDiscovery.Find;
-        foreach (string folder in host.Settings.GameFolders)
-            Games.Add(Row(folder));
-        Discover();
-        // Remember the names of the games that read now, for any whose folder later goes.
-        if (Games.Any(g => g.Game is not null && !(host.Settings.GameNames.TryGetValue(g.Folder, out string? name) && name == g.Game.Product)))
-            SaveFolders();
-        SelectedGame = Games.FirstOrDefault();
+        string? gamesFolder = host.Settings.GamesFolder ?? GameDiscovery.GuessGamesFolder(host.Settings.GameFolders);
+        host.UpdateSettings(s => s with { GamesFolder = gamesFolder, AppsFolder = s.AppsFolder ?? GameDiscovery.GuessAppsFolder(gamesFolder) });
+        foreach (string folder in host.Settings.GameFolders.Union(host.Settings.HiddenGames, StringComparer.OrdinalIgnoreCase))
+            _all.Add(Row(folder));
+        FindGames();
         LaunchPlan plan = host.Settings.Launch;
         Clients = plan.Clients;
         Headless = plan.Headless;
@@ -87,7 +93,26 @@ public sealed partial class GamesViewModel : ObservableObject
     /// <summary>Set while the selected game's saved choice is shown, so showing it doesn't save it again.</summary>
     private bool _showingBuildFirst;
 
+    /// <summary>Every game in Matt's order, hidden ones in their places.</summary>
+    private readonly List<GameRowViewModel> _all = [];
+
+    /// <summary>The games the filter lists.</summary>
     public ObservableCollection<GameRowViewModel> Games { get; } = [];
+
+    public IReadOnlyList<GameFilter> Filters { get; } = GameFilter.Choices;
+
+    /// <summary>Which games are listed. Not remembered: NetWatchr always starts with every game that isn't hidden.</summary>
+    [ObservableProperty]
+    public partial GameFilter Filter { get; set; } = GameFilter.NotHidden;
+
+    partial void OnFilterChanged(GameFilter value) => ShowGames();
+
+    /// <summary>The selected game's name, or why there is none.</summary>
+    public string Heading => SelectedGame?.Title
+        ?? (_all.Count == 0 ? "No games yet. Choose your games folder in Settings." : "No games match the filter.");
+
+    /// <summary>What the list's right-click menu does to the selected game.</summary>
+    public string HideText => SelectedGame?.Hidden == true ? "Unhide" : "Hide";
 
     public ObservableCollection<string> Output { get; } = [];
 
@@ -96,8 +121,8 @@ public sealed partial class GamesViewModel : ObservableObject
     /// <summary>Raised as a launch starts its processes (the window shows the Sessions page).</summary>
     public event Action? Launching;
 
-    /// <summary>Asks for a folder (the window's folder picker; tests set their own).</summary>
-    public Func<Task<string?>>? PickFolder { get; set; }
+    /// <summary>Raised once the folders have been looked through again.</summary>
+    public event Action? Refreshed;
 
     /// <summary>A monitor's working area by its index (the window knows the monitors; null: don't place windows).</summary>
     public Func<int, WindowRect?>? MonitorArea { get; set; }
@@ -128,8 +153,8 @@ public sealed partial class GamesViewModel : ObservableObject
     private WindowRect? TileArea() => TileMonitor >= 0 ? MonitorArea?.Invoke(TileMonitor) : null;
 
     [ObservableProperty]
-    [NotifyCanExecuteChangedFor(nameof(RemoveGameCommand), nameof(BuildDevelopmentCommand), nameof(BuildReleaseCommand), nameof(LaunchCommand), nameof(RelaunchCommand), nameof(PlayCommand), nameof(StartCommand))]
-    [NotifyPropertyChangedFor(nameof(RunsByItself), nameof(SinglePlayerNote))]
+    [NotifyCanExecuteChangedFor(nameof(HideGameCommand), nameof(BuildDevelopmentCommand), nameof(BuildReleaseCommand), nameof(LaunchCommand), nameof(RelaunchCommand), nameof(PlayCommand), nameof(StartCommand))]
+    [NotifyPropertyChangedFor(nameof(RunsByItself), nameof(SinglePlayerNote), nameof(Heading), nameof(HideText))]
     public partial GameRowViewModel? SelectedGame { get; set; }
 
     partial void OnSelectedGameChanged(GameRowViewModel? value) => ShowBuildFirst();
@@ -235,11 +260,11 @@ public sealed partial class GamesViewModel : ObservableObject
     /// <summary>Whether single player is the game alone, rather than a server of it and one client: only then can its rolls be replayed.</summary>
     public bool RunsByItself => SelectedGame?.Game?.Manifest.SinglePlayerOnServer != true;
 
-    public string SinglePlayerNote => RunsByItself
+    public string SinglePlayerNote => SelectedGame?.Game?.Unsupported is { } unsupported ? unsupported : RunsByItself
         ? "Starts the game in a window. Its gameplay lines show in Output; its logs and screenshots go in the session's own folder (Sessions, Folder)."
         : "Starts the game's dedicated server and one client that joins it. The server stops when you close the game. Logs and screenshots go in the session's own folder (Sessions, Folder).";
 
-    private bool CanPlay() => !Busy && !Watching && SelectedGame?.Game is not null;
+    private bool CanPlay() => !Busy && !Watching && SelectedGame?.Game is { Unsupported: null };
 
     /// <summary>
     /// A single-player playtest (the template's play.ps1, as NetWatchr runs it): built as the page's Build first says,
@@ -351,17 +376,6 @@ public sealed partial class GamesViewModel : ObservableObject
 
     private LaunchPlan Plan => new LaunchPlan { Clients = Clients, Headless = Headless, Bots = Bots, LatencyMs = LatencyMs, LossPercent = LossPercent }.Valid();
 
-    [RelayCommand]
-    private async Task AddGame()
-    {
-        if (PickFolder is null || await PickFolder() is not { Length: > 0 } folder)
-            return;
-        _host.Log.UserAction("added game folder " + folder);
-        if (_host.Settings.RemovedGames.Contains(folder, StringComparer.OrdinalIgnoreCase))
-            _host.UpdateSettings(s => s with { RemovedGames = s.RemovedGames.Where(f => !string.Equals(f, folder, StringComparison.OrdinalIgnoreCase)).ToList() });
-        SelectedGame = Include(folder);
-    }
-
     /// <summary>
     /// A folder in the list: the row it already has, or a new row at the end, or in the place of the same game whose
     /// folder has gone (deleted and cloned again elsewhere: its sessions are kept under its product name, so nothing else
@@ -369,41 +383,77 @@ public sealed partial class GamesViewModel : ObservableObject
     /// </summary>
     private GameRowViewModel Include(string folder)
     {
-        GameRowViewModel? existing = Games.FirstOrDefault(g => string.Equals(g.Folder, folder, StringComparison.OrdinalIgnoreCase));
+        GameRowViewModel? existing = _all.FirstOrDefault(g => string.Equals(g.Folder, folder, StringComparison.OrdinalIgnoreCase));
         if (existing is not null)
             return existing;
         existing = Row(folder);
         GameRowViewModel? moved = existing.Game is { } game
-            ? Games.FirstOrDefault(g => !FolderExists(g.Folder) && string.Equals(g.Title, game.Product, StringComparison.Ordinal))
+            ? _all.FirstOrDefault(g => GameDiscovery.IsGone(g.Folder) && string.Equals(g.Title, game.Product, StringComparison.Ordinal))
             : null;
         if (moved is not null)
         {
             _host.Log.UserAction("game " + existing.Title + " moved from " + moved.Folder + " to " + folder);
-            Games[Games.IndexOf(moved)] = existing;
+            existing.Hidden = moved.Hidden;
+            _all[_all.IndexOf(moved)] = existing;
+            if (_host.Settings.BuildFirst.TryGetValue(moved.Folder, out string? choice))
+                _host.UpdateSettings(s => s with { BuildFirst = new Dictionary<string, string>(s.BuildFirst, StringComparer.OrdinalIgnoreCase) { [folder] = choice } });
         }
         else
         {
-            Games.Add(existing);
+            _all.Add(existing);
         }
-        SaveFolders();
         return existing;
     }
 
     /// <summary>
-    /// Adds the games found beside the listed ones and in the extra roots (<see cref="GameDiscovery"/>; Matt, 2026-12-21:
-    /// "autodiscovers games"), except those Matt removed. Runs at start and on Reload.
+    /// Makes the list match the disk: every game in the games and apps folders (<see cref="GameDiscovery"/>; Matt,
+    /// 2026-12-21: "autodiscovers games") hidden ones included, and nothing whose folder is gone (2027-01-01). Runs at
+    /// start and on Refresh.
     /// </summary>
-    private void Discover()
+    private void FindGames()
     {
-        IReadOnlyList<string> roots = GameDiscovery.Roots(_host.Settings.GameRoots, Games.Select(g => g.Folder));
-        HashSet<string> removed = new(_host.Settings.RemovedGames, StringComparer.OrdinalIgnoreCase);
+        IEnumerable<string> roots = new[] { _host.Settings.GamesFolder, _host.Settings.AppsFolder }.OfType<string>().Distinct(StringComparer.OrdinalIgnoreCase);
         foreach (string folder in _discover(roots))
         {
-            if (removed.Contains(folder) || Games.Any(g => string.Equals(g.Folder, folder, StringComparison.OrdinalIgnoreCase)))
+            if (_all.Any(g => string.Equals(g.Folder, folder, StringComparison.OrdinalIgnoreCase)))
                 continue;
             GameRowViewModel row = Include(folder);
             _host.Log.UserAction("found game " + row.Title + " in " + folder);
         }
+        foreach (GameRowViewModel gone in _all.Where(g => GameDiscovery.IsGone(g.Folder)).ToList())
+        {
+            _host.Log.UserAction("dropped game " + gone.Title + ": " + gone.Folder + " is gone");
+            _all.Remove(gone);
+        }
+        _host.UpdateSettings(s => s with
+        {
+            BuildFirst = s.BuildFirst.Where(pair => !GameDiscovery.IsGone(pair.Key)).ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.OrdinalIgnoreCase),
+        });
+        SaveFolders();
+        ShowGames();
+    }
+
+    /// <summary>
+    /// Lists what the filter shows, changing only the rows that differ. The selection stays, or goes to the game that took
+    /// its place.
+    /// </summary>
+    private void ShowGames()
+    {
+        GameRowViewModel? selected = SelectedGame;
+        int at = selected is null ? 0 : Games.IndexOf(selected);
+        List<GameRowViewModel> shown = _all.Where(g => Filter.Shows(g.Game, g.Hidden)).ToList();
+        foreach (GameRowViewModel row in Games.Except(shown).ToList())
+            Games.Remove(row);
+        for (int i = 0; i < shown.Count; i++)
+        {
+            int now = Games.IndexOf(shown[i]);
+            if (now < 0)
+                Games.Insert(i, shown[i]);
+            else if (now != i)
+                Games.Move(now, i);
+        }
+        SelectedGame = selected is not null && Games.Contains(selected) ? selected : Games.Count == 0 ? null : Games[Math.Clamp(at, 0, Games.Count - 1)];
+        OnPropertyChanged(nameof(Heading));
     }
 
     /// <summary>
@@ -415,6 +465,9 @@ public sealed partial class GamesViewModel : ObservableObject
         int from = Games.IndexOf(row);
         if (from < 0 || index < 0 || index >= Games.Count || from == index)
             return;
+        int to = _all.IndexOf(Games[index]);
+        _all.Remove(row);
+        _all.Insert(to, row);
         Games.Move(from, index);
         SelectedGame = row;
     }
@@ -426,33 +479,53 @@ public sealed partial class GamesViewModel : ObservableObject
         SaveFolders();
     }
 
-    private bool CanRemoveGame() => SelectedGame is not null;
+    private bool CanHideGame() => SelectedGame is not null;
 
-    [RelayCommand(CanExecute = nameof(CanRemoveGame))]
-    private void RemoveGame()
+    /// <summary>Hides the selected game, or shows it again. It keeps its place, and nothing on disk changes.</summary>
+    [RelayCommand(CanExecute = nameof(CanHideGame))]
+    private void HideGame()
     {
         if (SelectedGame is not { } row)
             return;
-        _host.Log.UserAction("removed game folder " + row.Folder);
-        int at = Games.IndexOf(row);
-        Games.Remove(row);
-        _host.UpdateSettings(s => s with { RemovedGames = [.. s.RemovedGames.Where(f => !string.Equals(f, row.Folder, StringComparison.OrdinalIgnoreCase)), row.Folder] });
+        row.Hidden = !row.Hidden;
+        _host.Log.UserAction((row.Hidden ? "hid game " : "unhid game ") + row.Title);
         SaveFolders();
-        SelectedGame = Games.Count == 0 ? null : Games[Math.Min(at, Games.Count - 1)];
+        ShowGames();
+        OnPropertyChanged(nameof(HideText));
     }
 
     [RelayCommand]
-    private void ReloadGames()
+    private void RefreshGames()
     {
-        _host.Log.UserAction("reloaded the game folders");
-        foreach (GameRowViewModel row in Games)
-            row.Reload(_load);
-        Discover();
-        BuildDevelopmentCommand.NotifyCanExecuteChanged();
-        LaunchCommand.NotifyCanExecuteChanged();
+        _host.Log.UserAction("refreshed the games");
+        Refresh();
     }
 
-    private bool CanBuild() => !Busy && SelectedGame?.Game is not null;
+    /// <summary>Takes a folder's games off the list, when another folder is chosen in its place (Refresh adds back any still in reach).</summary>
+    public void LeaveFolder(string? folder)
+    {
+        if (folder is null)
+            return;
+        string left = Path.TrimEndingDirectorySeparator(Path.GetFullPath(folder));
+        foreach (GameRowViewModel row in _all.Where(g => string.Equals(Path.GetDirectoryName(Path.GetFullPath(g.Folder)), left, StringComparison.OrdinalIgnoreCase)).ToList())
+            _all.Remove(row);
+    }
+
+    /// <summary>Reads every listed project again and looks through the folders again.</summary>
+    public void Refresh()
+    {
+        foreach (GameRowViewModel row in _all)
+            row.Reload(_load);
+        FindGames();
+        BuildDevelopmentCommand.NotifyCanExecuteChanged();
+        BuildReleaseCommand.NotifyCanExecuteChanged();
+        LaunchCommand.NotifyCanExecuteChanged();
+        RelaunchCommand.NotifyCanExecuteChanged();
+        StartCommand.NotifyCanExecuteChanged();
+        Refreshed?.Invoke();
+    }
+
+    private bool CanBuild() => !Busy && SelectedGame?.Game is { Unsupported: null };
 
     [RelayCommand(CanExecute = nameof(CanBuild))]
     private Task BuildDevelopment() => Run(async (game, cancel) =>
@@ -589,20 +662,23 @@ public sealed partial class GamesViewModel : ObservableObject
         Status = line;
     }
 
-    /// <summary>Whether a game's folder is still there (tests set their own).</summary>
-    public Func<string, bool> FolderExists { get; set; } = Directory.Exists;
-
     private GameRowViewModel Row(string folder)
     {
-        var row = new GameRowViewModel(folder, _host.Settings.GameNames.TryGetValue(folder, out string? name) ? name : null);
+        var row = new GameRowViewModel(folder, _host.Settings.GameNames.TryGetValue(folder, out string? name) ? name : null)
+        {
+            Hidden = _host.Settings.HiddenGames.Contains(folder, StringComparer.OrdinalIgnoreCase),
+        };
         row.Reload(_load);
         return row;
     }
 
     private void SaveFolders() => _host.UpdateSettings(s => s with
     {
-        GameFolders = Games.Select(g => g.Folder).ToList(),
-        GameNames = Games.Where(g => g.Game is not null).ToDictionary(g => g.Folder, g => g.Game!.Product, StringComparer.OrdinalIgnoreCase),
+        GameFolders = _all.Select(g => g.Folder).ToList(),
+        HiddenGames = _all.Where(g => g.Hidden).Select(g => g.Folder).ToList(),
+        // One that can't be read now (its drive isn't connected) keeps the name it had.
+        GameNames = _all.Select(g => (g.Folder, Name: g.Game?.Product ?? s.GameNames.GetValueOrDefault(g.Folder))).Where(g => g.Name is not null)
+            .ToDictionary(g => g.Folder, g => g.Name!, StringComparer.OrdinalIgnoreCase),
     });
 
     private static string F(FormattableString text) => text.ToString(CultureInfo.InvariantCulture);

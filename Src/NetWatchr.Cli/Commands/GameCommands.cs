@@ -19,8 +19,8 @@ internal class GameSettings : CommandSettings
     public GameProject? Load(out string? problem)
     {
         (GameProject? game, string? why) = GameProjectLoader.Load(Folder);
-        problem = why;
-        return game;
+        problem = why ?? game?.Unsupported;
+        return problem is null ? game : null;
     }
 }
 
@@ -108,6 +108,7 @@ internal sealed class RunCommand : Command<RunCommand.Settings>
             AnsiConsole.MarkupLine("[red]" + Markup.Escape(game.Product + " isn't networked: there's no server and clients to run.") + "[/]");
             return 1;
         }
+        Cli.PrunePlaytests();
         DiagLog log = Cli.Log();
         var containers = new ContainerRegistry();
         using var monitor = new SessionMonitor(new SessionDirectory(SessionDirectory.Default, containers), new TcpTelemetryConnector(),
@@ -172,6 +173,9 @@ internal static class Cli
     /// <summary>The CLI's log: none of its own (what it does is on the console); the app keeps the log file.</summary>
     public static DiagLog Log() => new(new NullSink(), new LogRedactor());
 
+    /// <summary>Keeps the playtests within their limit before a command adds a session, as the app does while it runs.</summary>
+    public static void PrunePlaytests() => PlaytestCleanup.Prune(AppPaths.Playtests);
+
     private sealed class NullSink : IDiagSink
     {
         public void Write(DiagLevel level, string scope, string message)
@@ -181,8 +185,8 @@ internal static class Cli
 }
 
 /// <summary>
-/// <c>netwatchr-cli games [ROOT...]</c>: the games found in the folders given (or the current one's), each a Unity
-/// or Unreal project with a <c>netwatchr.json</c>, as the app's Games page finds them (<see cref="GameDiscovery"/>).
+/// <c>netwatchr-cli games [ROOT...]</c>: the games found in the folders given (or the current one's), each a Unity,
+/// Unreal or Godot project with a <c>netwatchr.json</c>, as the app's Games page finds them (<see cref="GameDiscovery"/>).
 /// </summary>
 internal sealed class GamesCommand : Command<GamesCommand.Settings>
 {
@@ -199,7 +203,7 @@ internal sealed class GamesCommand : Command<GamesCommand.Settings>
         IReadOnlyList<string> found = GameDiscovery.Find(roots);
         if (found.Count == 0)
         {
-            AnsiConsole.WriteLine("No games found (a game is a Unity or Unreal project with a " + GameManifest.FileName + ").");
+            AnsiConsole.WriteLine("No games found (a game is a Unity, Unreal or Godot project with a " + GameManifest.FileName + ").");
             return 0;
         }
         foreach (string folder in found)

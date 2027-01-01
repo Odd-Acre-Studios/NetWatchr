@@ -61,6 +61,7 @@ internal sealed class CheckCommand : Command<CheckCommand.Settings>
             return Report(new CheckInput(clients, processes, null, null, [], Rules: game.Manifest.Checks), saved);
         }
 
+        Cli.PrunePlaytests();
         DiagLog log = Cli.Log();
         var containers = new ContainerRegistry();
         var directory = new SessionDirectory(SessionDirectory.Default, containers);
