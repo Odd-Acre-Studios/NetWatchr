@@ -108,6 +108,9 @@ it's next touched, and take it off this list.
 
 ## Decisions (newest first)
 
+- **2027-01-01:** games adapt to NetWatchr (Matt: "stable and extensible tooling", "no slop just to make a game not have to rework
+  anything"). Commands may change for safety or so that every engine works, and each game that breaks is told. Proposed from that, and not
+  built: one kit per engine, installed by NetWatchr, instead of each game's own telemetry and hands (`PLAN.md`, "The game kit").
 - **2027-01-01 (not released):** `drive` in the CLI, piece A of "Driving a game" in `PLAN.md` (Matt: check in after one player
   in Unreal). It starts a game off screen and silent, does a list of steps and puts the pictures on one sheet. Claude's
   choices: every step is checked against the game's table before the first one; it stops at the first failure; exit 0 only

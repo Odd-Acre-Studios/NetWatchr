@@ -14,8 +14,8 @@ session.
     GitHub can't answer.
   - `pack.sh` names the CLI's framework.
   - `drive` in the CLI, piece A of "Driving a game" in `PLAN.md`: one player, Unreal, through the game's F1 commands. Tried
-    on the first Unreal game: nine pictures on one sheet, from the title to a fight and the menu. **It waits for Matt's word; the
-    next piece doesn't start before that.**
+    on the first Unreal game: nine pictures on one sheet, from the title to a fight and the menu. Matt saw it. Next
+    is the game kit (B1), when he says so.
 - Not proven:
   - `drive` on a packaged Unreal game, on a second Unreal game, and on anything but Windows. Unity is refused until piece B.
   - That a game can be played: piece A's clicks go through F1 commands, and its output says so. Real input is piece B.
@@ -25,7 +25,7 @@ session.
 
 ## Next
 
-Only when Matt says so: the next piece of "Driving a game" (B, real input), steps 2 to 4 of the plan, one at a time, and the rest of "Later" in `workplan.md`. Step 2 starts
+Only when Matt says so: the next piece of "Driving a game" (B1, the kit for Unity with real input), steps 2 to 4 of the plan, one at a time, and the rest of "Later" in `workplan.md`. Step 2 starts
 with a question: `run` already means a server and clients of a game, and games' CI calls it.
 
 ## Decisions to keep in mind
@@ -37,6 +37,10 @@ with a question: `run` already means a server and clients of a game, and games' 
 - The limit of 2 GB for playtests was Claude's choice, the same as for recordings.
 - Apps can't be listed or built before step 3, so the apps folder is only looked in for games.
 
+- Games adapt to NetWatchr: one right way per job, no special case to save a game work, and every game a change breaks is told
+  (Matt, 2027-01-01).
+- No release has `drive` before B1 and B2 took out its F1 clicks and `--saves` (or it is left out of that release). Each game moves once, for
+  the kit and the shared scripts together.
 - Driving a game replaces the games' own scripts, in C#, and each game's session deletes its own afterward. Nothing in the games
   changes from here. Scripts every game has a copy of come into NetWatchr too (steps 2 and 3 of the plan).
 - This repo is public: games that aren't already named in it are called by engine and number.

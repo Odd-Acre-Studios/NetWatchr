@@ -49,11 +49,46 @@ inside the engine, or a hidden Windows desktop. Never Matt's own mouse or keyboa
 an engine can't do both, tell Matt instead of dropping one. Piece A doesn't meet this yet: the first Unreal game's
 `screen.click` goes straight to the widget, so a drive with it says that it doesn't prove that the game can be played.
 
+**The games adapt to NetWatchr, not the other way around** (Matt, 2027-01-01: "I want stable and extensible tooling. I am not
+just moving my tech debt around"). One right way per job: no option, fallback or special case that only saves a game some work.
+Changing a command is fine when it is safer or needed for every engine. Each break goes in the release notes and on the to-do list
+of every game it touches, with what to change. A game's CI keeps working meanwhile, since it pins a version; a game started by
+hand uses the installed NetWatchr, so its session hears about a break before that release is installed.
+
+**The game kit.** Everything NetWatchr needs inside a game is the same job in every game, so it is written once per engine, here,
+and not once per game. Found 2027-01-01: the eight Unity projects each hold a copy of the same five telemetry files, the two Unreal
+games each wrote their own, and there are three different kinds of "hands" that click.
+
+- The kit holds the telemetry, a mouse, keyboard and gamepad that exist only inside the game, finding a control by its words (shown, not
+  covered, enabled, on screen, or the click fails), pictures, holding the game still, and quitting.
+- The game supplies only its content: its own F1 commands and events, and one standard argument for the folder where it saves.
+  With that, `drive` no longer needs `--saves`.
+- At the start the kit says its version and what it can do. NetWatchr refuses what a game's kit lacks, in one plain sentence.
+- NetWatchr installs it: `netwatchr-cli kit install <game>` writes the files and `kit check` fails in CI when they were changed or are
+  too old. One way for all engines, since only Unity has packages that could do it.
+- One name per command. `drive` takes both `screen.shot` and `screenshot` today; the kit has `screen.shot` and the games change.
+- The same hands press in a game's own play tests, inside the engine's test runner. No game keeps hands of its own for tests.
+- **No release has `drive` with clicks through F1 commands, `--saves` or two names for a picture.** Nobody depends on them yet. They go before
+  the first release that has `drive`, so that waits for B1 and B2. If something else has to be released sooner, `drive` is left out of it.
+- The kit compiles only into development builds, as telemetry does now: a release opens no port and takes no orders. So the
+  playthrough before a release runs on a second build of the same commit with the same settings plus the kit, and the release build itself is
+  only started and watched for errors. To settle in B1: whether Windows can press keys in an untouched release build on a hidden desktop.
+  If it can, the playthrough moves to the release build.
+
 The pieces, one at a time, each shown to Matt before the next:
 
-- [ ] **A. One player, Unreal**, through the game's F1 commands. Built 2027-01-01; waits for Matt's word on it.
-- [ ] **B. Real input, one player, Unity and Unreal:** mouse, keyboard and gamepad. Pressing buttons from inside the code once
-  passed every test while the real menu was dead.
+- [x] **A. One player, Unreal**, through the game's F1 commands. Built 2027-01-01. Its steps, sheet and clean ending stay; its clicks don't.
+- [ ] **B1. The kit for Unity**, with real input. First on Unity 1, whose hands are nearest to this, then on the
+  Unity template for the older kind of interface (uGUI): four games and the template use that, three use UI Toolkit, and both must work.
+  The template's `Hands.cs` is replaced by the kit's, in its play tests too.
+- [ ] **B2. The kit for Unreal**, on both Unreal games. Pressing inside the engine, off screen, with the pointer really moving there.
+- [ ] **B3. The kit for Godot.** Nothing waits for it: there is no Godot game yet and that template is empty. It is proven on a small project in this repo's
+  tests, and again on the first real game.
+- [ ] **S. The scripts every game has a copy of**, in this order: building and running the editor, tests, the spelling and architecture
+  checks, then the release scripts. See the next section. This is step 2 of the plan, for games.
+- [ ] **B4. Every game moves over**, each in its own session: once, for the kit and the shared scripts
+  together: install the kit, delete its own telemetry, hands, and the scripts that B and S replace, and show one drive from its title screen into play. Done when all nine have.
+  Scripts that need C to F go when those pieces are there.
 - [ ] **C. Players on a Linux server**, each with their own steps. The server runs in its container (`Launcher` does that already)
   with a world of its own, never the project's. Steps for the server too, and players who wait for each other.
 - [ ] **D. Checks by playing:** say what has to be true (an event, with its values, so often, before a time), and stop, crash or
@@ -66,11 +101,7 @@ Two more that need B, and Matt's word before they start:
 - [ ] **A playthrough of the built game with device input only:** first start with no save, the opening screens, new game, move,
   the main action, save, quit, continue. CI can require it before a release.
 - [ ] **A check that fails when a game's tests press by calling** (`onClick.Invoke`, `ExecuteEvents`, `SendEvent`,
-  `OnClicked.Broadcast`).
-
-What piece A needs in a game's F1 table: `screen.click` (x, y, button), `screen.press` (code, hold), `screen.shot`. The first
-Unreal game has all three. The second has none: its steps come from a file and the command line. Of the Unity games read, one
-has a picture command and presses by action. Each game adds what it lacks in its own session.
+  `OnClicked.Broadcast`). The Unity template's own test hands do that today (`ExecuteEvents`), and games copied them, so B1 comes first.
 
 **What each script does that NetWatchr can't do yet** (read 2027-01-01; the letter is the piece that brings it):
 
@@ -100,8 +131,11 @@ has a picture command and presses by action. Each game adds what it lacks in its
 
 Matt, 2027-01-01: no one-off scripts for what all games should be doing. So steps 2 and 3 change for games: NetWatchr does this
 work itself, in C#, and what differs goes in the game's `netwatchr.json`. A game keeps a script only for something no other game
-needs. Apps and websites stay as step 3 says. Commands and exit codes stay stable, since CI pins a version. Secrets, such
+needs. Apps and websites stay as step 3 says. Commands and exit codes change only for a reason, and every game it breaks is told (above). Secrets, such
 as the key for publishing, stay in CI's settings: never in NetWatchr or its output.
+
+Where copies differ, NetWatchr takes the best version of each fix for everyone and no game gets a setting to keep its old way. Only what is
+truly the game's own (its name, modules, targets, limits) is a setting.
 
 The copies in the nine games and the Unity template were compared on 2027-01-01. "Versions" counts different files, and a
 version that differs only by the game's name needs no setting but that name.
@@ -116,7 +150,7 @@ version that differs only by the game's name needs no setting but that name.
 | `build-server.ps1`, `package.ps1` | The Unreal server and client | 2 / 2 each | One has a time limit for the packing step, which once hung. The other compiles its client with the engine made from source, and puts the server beside a development client | 2 |
 | `server/run.sh`, `check-build-limits.ps1`, `lib/Limits.ps1` | Starts the server in its container; compile limits | 2 / 2 each | Names only | 2 |
 | `lib/Unreal.ps1` | Finds and runs the engine | 2 / 2 | How often, and on what sign, a crashed editor is tried again; one starts test servers, the other stops games politely | 2 |
-| `netwatchr.ps1` | Calls this CLI | 7 / 6 | The pinned version, and a fix that four games lack: with declared parameters PowerShell takes `--arg` for its own. Stays until there is another way to pin a version | - |
+| `netwatchr.ps1` | Fetches and calls this CLI | 7 / 6 | The pinned version, and a fix that four games lack: with declared parameters PowerShell takes `--arg` for its own. Replaced by one way to pin and fetch the version, the same in CI and by hand. A game keeps only the version number and whatever has to run before NetWatchr is there; how small that can be is settled in S | 2 |
 | `hand-over-build.ps1` | Gives a tested build to the release job, by hash | 8 / 1 | Nowhere | 2 |
 | `release-check.ps1`, `bump-version.ps1` | Whether a version needs releasing; raising it | 8 / 2 each | Only comments | 2 |
 | `publish-itch.ps1`, `setup-release.ps1` | Publishing, and its first setup | 8 / 8 each | Names only | 2 |
