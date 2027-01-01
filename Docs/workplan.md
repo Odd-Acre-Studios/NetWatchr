@@ -8,9 +8,7 @@ None known.
 
 ## Open work
 
-From the handoff of 2027-01-01, when every project moved to new folders. `PLAN.md` has the plan these steps come from.
-
-- [ ] **Write `HANDOFF.md`.**
+Nothing is waiting. `PLAN.md` has the plan, `HANDOFF.md` where the work stands.
 
 Later, only when Matt says so:
 
