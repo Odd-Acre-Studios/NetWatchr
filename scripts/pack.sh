@@ -27,7 +27,10 @@ dotnet publish Src/NetWatchr.App/NetWatchr.App.csproj --configuration Release --
     --self-contained true --output "$OUT/publish"
 
 step "Publishing the CLI beside it"
-dotnet publish Src/NetWatchr.Cli/NetWatchr.Cli.csproj --configuration Release --runtime win-x64     --self-contained true --output "$OUT/publish"
+# It builds for Windows and for plain .NET, so the publish names its framework, as ci.yml's does.
+windows=$(sed -nE 's|.*<NetWatchrWindowsTfm>([^<]+)</NetWatchrWindowsTfm>.*|\1|p' Directory.Build.props)
+dotnet publish Src/NetWatchr.Cli/NetWatchr.Cli.csproj --configuration Release --framework "$windows" --runtime win-x64 \
+    --self-contained true --output "$OUT/publish"
 
 step "Packing $version"
 vpk pack --packId NetWatchr --packVersion "$version" --packDir "$OUT/publish" \

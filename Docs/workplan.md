@@ -4,11 +4,6 @@ All dates in this file are UTC (YYYY-MM-DD).
 
 ## Open bugs
 
-- [ ] **The release check takes any error for "not released yet"** (found 2027-01-01). In `.github/workflows/ci.yml`, the step that runs
-  `gh release view` hides its output and treats every failure as "no such release". If GitHub can't be reached for a moment, the job builds
-  a version that is already out. Carry on only when the error is "release not found"; for any other error, print it and stop. Keep the
-  step's other rules, and check the file with actionlint.
-- [ ] **`pack.sh` fails on the CLI** (found 2027-01-01): it publishes a project with two target frameworks without naming one.
 - [ ] **A damaged settings file silently becomes the defaults** (found 2027-01-01), and the next save overwrites it. Keep the
   broken file beside the new one and tell the user.
 
@@ -19,8 +14,6 @@ From the handoff of 2027-01-01, when every project moved to new folders. `PLAN.m
 - [ ] **Step 1 of the plan: folders.** One games folder and one apps folder in the settings, and Refresh finds everything in
   them, new ones too; "Add folder..." goes away. The Unity template lives outside both, in the templates folder. Godot
   projects are found too. Saved folders that no longer exist are dropped. A limit for playtest recordings.
-- [ ] **Never stop a running build for a newer one; a build that hasn't started is replaced** (Matt, 2027-01-01):
-  workflow-level `concurrency` in `ci.yml`, with the release job's own group kept.
 - [ ] **Write `HANDOFF.md`.**
 
 Later, only when Matt says so:
@@ -120,6 +113,11 @@ it's next touched, and take it off this list.
 - `SessionsUiTests.cs` (10 places)
 
 ## Decisions (newest first)
+
+- **2027-01-01 (not released):** a running CI build is never stopped for a newer push; one that hasn't started is replaced
+  (Matt). Before, every push ran in full. The release job keeps its own group. Also fixed: the release job took any error
+  from GitHub for "not released yet" and would have built a version already out (now only "release not found" counts),
+  and `pack.sh` stopped at the CLI with NETSDK1129, since it named no framework. `ReleaseConventionTests` guards all three.
 
 - **0.19.2 (2026-12-24):** sessions nobody started no longer show. A killed game can't delete its session file, so when
   Windows gave its id to some other program, NetWatchr listed that program as the game for as long as it ran. That is
