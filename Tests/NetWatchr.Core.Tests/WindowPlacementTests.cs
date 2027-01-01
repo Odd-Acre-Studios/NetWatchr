@@ -153,12 +153,12 @@ public sealed class WindowPlacementTests
     [InlineData("{")]
     [InlineData("[]")]
     [InlineData("null")]
-    public void UnreadableSettingsAreTheDefaults(string json) => AppSettings.FromJson(json).Should().Be(AppSettings.Default);
+    public void DamagedSettingsAreSaidToBeNotReplaced(string json) => AppSettings.FromJson(json).Should().BeNull("the store keeps the file and says so");
 
     [Fact]
     public void OutOfRangeValuesFallBackOrAreClamped()
     {
-        AppSettings read = AppSettings.FromJson("""{"window":{"x":1,"y":2,"width":0,"height":700},"processListWidth":5000}""");
+        AppSettings read = AppSettings.FromJson("""{"window":{"x":1,"y":2,"width":0,"height":700},"processListWidth":5000}""")!;
         read.Window.Should().BeNull("a zero-wide window is no placement");
         read.ProcessListWidth.Should().Be(AppSettings.MaximumProcessListWidth);
     }

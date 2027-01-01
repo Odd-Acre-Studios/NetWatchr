@@ -4,8 +4,7 @@ All dates in this file are UTC (YYYY-MM-DD).
 
 ## Open bugs
 
-- [ ] **A damaged settings file silently becomes the defaults** (found 2027-01-01), and the next save overwrites it. Keep the
-  broken file beside the new one and tell the user.
+None known.
 
 ## Open work
 
@@ -114,6 +113,10 @@ it's next touched, and take it off this list.
 
 ## Decisions (newest first)
 
+- **2027-01-01 (not released):** a settings file that can't be read is kept, as `settings.json.unreadable-<UTC time>` beside
+  the new one, logged, and said in a bar in the window until it's closed. Before, NetWatchr started with the defaults
+  without a word and the next save overwrote the file. One that can't be moved either (another program holds it open) is
+  never saved over: that run's changes aren't kept, and the bar says so.
 - **2027-01-01 (not released):** a running CI build is never stopped for a newer push; one that hasn't started is replaced
   (Matt). Before, every push ran in full. The release job keeps its own group. Also fixed: the release job took any error
   from GitHub for "not released yet" and would have built a version already out (now only "release not found" counts),

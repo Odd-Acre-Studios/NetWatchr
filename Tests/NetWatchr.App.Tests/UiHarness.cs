@@ -197,6 +197,8 @@ internal sealed class MemorySettings : NetWatchr.Core.Settings.ISettingsStore
 
     public int Saves { get; private set; }
 
+    public NetWatchr.Core.Settings.SettingsProblem? Problem { get; init; }
+
     public NetWatchr.Core.Settings.AppSettings Load() => Stored;
 
     public bool Save(NetWatchr.Core.Settings.AppSettings settings)

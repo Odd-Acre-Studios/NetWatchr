@@ -58,6 +58,9 @@ public sealed class DiagLog(IDiagSink sink, LogRedactor redactor)
 
     public void RecordingFailed(string error) => Emit(DiagLevel.Warn, "Recording", "recording stopped: " + error);
 
+    public void SettingsUnreadable(string? keptAs) => Emit(DiagLevel.Warn, "Settings", "the settings file can't be read; started with the defaults; "
+        + (keptAs is null ? "it couldn't be moved, so nothing is saved over it" : "kept it as " + keptAs));
+
     public void SettingsSaveFailed() => Emit(DiagLevel.Warn, "Settings", "settings could not be saved; keeping them for this run");
 
     // Games: builds and launches, by product and label.

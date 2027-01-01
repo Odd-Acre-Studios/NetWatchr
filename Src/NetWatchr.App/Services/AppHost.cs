@@ -27,6 +27,8 @@ public sealed class AppHost : IDisposable
         Time = time;
         RecordingsFolder = recordingsFolder;
         Log = new DiagLog(sink, new LogRedactor());
+        if (settings.Problem is { } problem)
+            Log.SettingsUnreadable(problem.KeptAs);
         Updates = new UpdateService(updater, time, Log);
         Monitor = new SessionMonitor(sessions, connector, recordings, time, Log);
         Builder = new GameBuilder(workspace, time, Log);
@@ -54,6 +56,9 @@ public sealed class AppHost : IDisposable
 
     /// <summary>What NetWatchr remembers between runs (window placement, pane sizes).</summary>
     public AppSettings Settings { get; private set; }
+
+    /// <summary>Why the settings started as the defaults though there was a file, or null.</summary>
+    public SettingsProblem? SettingsProblem => _settingsStore.Problem;
 
     /// <summary>Changes the settings and saves them, if anything changed.</summary>
     public void UpdateSettings(Func<AppSettings, AppSettings> change)

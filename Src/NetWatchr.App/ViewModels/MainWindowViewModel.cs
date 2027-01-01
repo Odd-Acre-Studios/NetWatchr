@@ -25,8 +25,30 @@ public sealed partial class MainWindowViewModel : ObservableObject
         Games = new GamesViewModel(host);
         Games.Launching += () => SelectedTab = SessionsTab;
         RecordingText = host.RecordingsFolder is null ? "Not recording." : "Recording every session (the newest 50 or 2 GB are kept).";
+        Notice = host.SettingsProblem is { } problem ? SettingsNotice.Text(problem) : null;
         host.Updates.StateChanged += Show;
         Show(host.Updates.State);
+    }
+
+    /// <summary>Something that went wrong at start and Matt should know, shown until he closes it; null hides it.</summary>
+    [ObservableProperty]
+    public partial string? Notice { get; private set; }
+
+    public bool CanShowKeptSettings => _host.SettingsProblem?.KeptAs is not null;
+
+    [RelayCommand]
+    private void ShowKeptSettings()
+    {
+        _host.Log.UserAction("open the settings folder");
+        if (Path.GetDirectoryName(_host.SettingsProblem?.KeptAs) is { Length: > 0 } folder)
+            OpenFolder?.Invoke(folder);
+    }
+
+    [RelayCommand]
+    private void CloseNotice()
+    {
+        _host.Log.UserAction("close the notice");
+        Notice = null;
     }
 
     public SessionsViewModel Sessions { get; }

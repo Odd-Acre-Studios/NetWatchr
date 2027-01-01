@@ -77,8 +77,8 @@ public sealed record AppSettings
 
     public string ToJson() => JsonSerializer.Serialize(this, Options);
 
-    /// <summary>The settings in a file's text; anything unreadable or out of range falls back to its default.</summary>
-    public static AppSettings FromJson(string json)
+    /// <summary>The settings in a file's text, or null when it's damaged; a value out of range falls back to its default.</summary>
+    public static AppSettings? FromJson(string json)
     {
         AppSettings? read;
         try
@@ -87,10 +87,10 @@ public sealed record AppSettings
         }
         catch (JsonException)
         {
-            return Default;
+            return null;
         }
         if (read is null)
-            return Default;
+            return null;
         double width = double.IsFinite(read.ProcessListWidth)
             ? Math.Clamp(read.ProcessListWidth, MinimumProcessListWidth, MaximumProcessListWidth)
             : DefaultProcessListWidth;
@@ -113,10 +113,17 @@ public sealed record AppSettings
     }
 }
 
+/// <summary>A settings file that couldn't be read.</summary>
+/// <param name="KeptAs">Where it was moved, or null when it couldn't be (then nothing is saved over it).</param>
+public sealed record SettingsProblem(string? KeptAs);
+
 /// <summary>Where settings live (a file in the app, memory in tests).</summary>
 public interface ISettingsStore
 {
     AppSettings Load();
+
+    /// <summary>Why <see cref="Load"/> gave the defaults though there was a file; null when all is well.</summary>
+    SettingsProblem? Problem { get; }
 
     /// <summary>False if they couldn't be written.</summary>
     bool Save(AppSettings settings);

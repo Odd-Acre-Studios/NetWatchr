@@ -11,7 +11,26 @@ public sealed class MainWindowUiTests
     {
         using UiHarness ui = UiHarness.Start();
         ui.Window.Title.Should().Be("NetWatchr v" + AppHost.Version);
+        ui.Named<Border>("Notice").IsVisible.Should().BeFalse("all is well");
         ui.Named<TextBlock>("EmptyTitle").Text.Should().Be("No game sessions yet");
+    });
+
+    /// <summary><b>What breaks if this fails:</b> Matt's settings are suddenly the defaults, and nothing says why.</summary>
+    [Fact]
+    public Task ADamagedSettingsFileIsSaidUntilClosed() => TestApp.Run(() =>
+    {
+        string kept = Path.Combine("data", "settings.json.unreadable-20270101-160905Z");
+        using UiHarness ui = UiHarness.Start(saved: new MemorySettings { Problem = new Core.Settings.SettingsProblem(kept) });
+        string? opened = null;
+        ui.ViewModel.OpenFolder = folder => opened = folder;
+        ui.Named<Border>("Notice").IsVisible.Should().BeTrue();
+        ui.Named<TextBlock>("NoticeText").Text.Should().Contain("damaged").And.Contain("settings.json.unreadable-20270101-160905Z");
+        ui.LogText.Should().Contain("Settings: the settings file can't be read");
+
+        ui.Click(ui.Named<Button>("ShowKeptSettingsButton"));
+        opened.Should().Be("data");
+        ui.Click(ui.Named<Button>("CloseNoticeButton"));
+        ui.Named<Border>("Notice").IsVisible.Should().BeFalse();
     });
 
     [Fact]
