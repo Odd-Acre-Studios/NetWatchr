@@ -620,7 +620,7 @@ public sealed class LauncherTests
 
         public IReadOnlyList<SessionRegistration> Scan() => _games.Values.Where(g => !g.Process.HasExited).Select(g => g.Registration).ToList();
 
-        public bool IsRegistered(int processId) => _games.TryGetValue(processId, out var game) && !game.Process.HasExited;
+        public bool IsRegistered(SessionRegistration registered) => _games.TryGetValue(registered.ProcessId, out var game) && !game.Process.HasExited;
 
         public bool IsAlive(int processId) => _games.TryGetValue(processId, out var game) && !game.Process.HasExited;
 

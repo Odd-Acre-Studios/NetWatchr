@@ -51,10 +51,22 @@ public sealed class SessionDirectory(string folder, ContainerRegistry? container
         return found;
     }
 
-    public bool IsRegistered(int processId) =>
-        File.Exists(Path.Combine(Folder, (containers is not null && containers.TryGetContainer(processId, out string container)
-            ? container
-            : processId.ToString(CultureInfo.InvariantCulture)) + ".json"));
+    public bool IsRegistered(SessionRegistration registration)
+    {
+        string file = Path.Combine(Folder, (registration.Container ?? registration.ProcessId.ToString(CultureInfo.InvariantCulture)) + ".json");
+        try
+        {
+            return File.Exists(file) && (SessionRegistration.Parse(File.ReadAllText(file)) is not { } there || there.StartedUtc == registration.StartedUtc);
+        }
+        catch (FileNotFoundException)
+        {
+            return false;
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            return true; // being written or deleted right now
+        }
+    }
 
     public bool IsAlive(int processId) => IsRunning(processId, default);
 

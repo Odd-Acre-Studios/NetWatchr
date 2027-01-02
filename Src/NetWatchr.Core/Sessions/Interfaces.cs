@@ -8,8 +8,11 @@ public interface ISessionDirectory
     /// <summary>Every registration whose process is still running.</summary>
     IReadOnlyList<SessionRegistration> Scan();
 
-    /// <summary>Whether the process's session file is still there (a process that stopped normally removed it).</summary>
-    bool IsRegistered(int processId);
+    /// <summary>
+    /// Whether this very registration is still there: a process that stopped normally removed it. A file with the same number may be another game's,
+    /// left when that one was killed.
+    /// </summary>
+    bool IsRegistered(SessionRegistration registration);
 
     bool IsAlive(int processId);
 }

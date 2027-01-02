@@ -198,7 +198,7 @@ public sealed class SessionMonitor : IDisposable
         }
         if (watched.ClosedAt is DateTimeOffset closed && now - closed >= UnregisterGrace)
         {
-            if (_directory.IsAlive(process.ProcessId) && _directory.IsRegistered(process.ProcessId))
+            if (_directory.IsAlive(process.ProcessId) && _directory.IsRegistered(process.Registration))
             {
                 // Still running: the socket dropped, not the game. Connect again on the next scan.
                 watched.Connection?.Dispose();
@@ -206,7 +206,7 @@ public sealed class SessionMonitor : IDisposable
                 watched.ClosedAt = null;
                 return changed;
             }
-            bool unregistered = !_directory.IsRegistered(process.ProcessId);
+            bool unregistered = !_directory.IsRegistered(process.Registration);
             foreach (Flag flag in process.Stop(unregistered, now))
                 Raise(watched.Session, flag);
             _log.ProcessEnded(process.Registration.Product, process.Name, process.ProcessId, unregistered);

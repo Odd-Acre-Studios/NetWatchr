@@ -30,22 +30,4 @@ public sealed class ContainerRegistry
         lock (_gate)
             return _byName.TryGetValue(container, out processId);
     }
-
-    /// <summary>The container a <c>docker run</c> process started, if it's one of these.</summary>
-    public bool TryGetContainer(int processId, out string container)
-    {
-        lock (_gate)
-        {
-            foreach ((string name, int id) in _byName)
-            {
-                if (id == processId)
-                {
-                    container = name;
-                    return true;
-                }
-            }
-        }
-        container = "";
-        return false;
-    }
 }

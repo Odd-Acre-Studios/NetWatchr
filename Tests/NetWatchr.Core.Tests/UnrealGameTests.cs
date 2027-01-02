@@ -345,7 +345,7 @@ public sealed class UnrealGameTests
         public WindowRect ClientArea(WindowRect outer) => outer;
         public Task<bool> PlaceAsync(int processId, WindowRect outer, CancellationToken cancellationToken) => Task.FromResult(true);
         public IReadOnlyList<SessionRegistration> Scan() => Registered.Select(id => new SessionRegistration(1, id, 9000 + id, Game.Product, "0.0.1", "server", "server", "l")).ToList();
-        public bool IsRegistered(int processId) => Registered.Contains(processId);
+        public bool IsRegistered(SessionRegistration registered) => Registered.Contains(registered.ProcessId);
         public bool IsAlive(int processId) => !Processes[processId].HasExited;
         public ITelemetryConnection? Connect(int port) => null;
     }

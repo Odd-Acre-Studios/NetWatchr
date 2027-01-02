@@ -119,7 +119,7 @@ internal sealed class CheckCommand : Command<CheckCommand.Settings>
                 return new ProbeFinding(s.Label, state?.Registration.Role ?? "", state?.Hello?.ProtocolVersion ?? 0,
                     state?.Hello?.Commands.Count ?? 0, state?.SampleCount ?? 0, asked.Outside, asked.Table);
             }).Where(f => f.Protocol != 0 || f.Role.Length > 0).ToList();
-            List<int> left = started.Where(s => directory.IsRegistered(s.Pid)).Select(s => s.Pid).ToList();
+            List<int> left = started.Where(s => monitor.Find(s.Pid) is { } seen && directory.IsRegistered(seen.Registration)).Select(s => s.Pid).ToList();
 
             var input = new CheckInput(settings.Clients, SessionReader.Read(session), findings,
                 stops.Select(s => (s.Label, s.Outcome.ToString().ToLowerInvariant())).ToList(), left, notes, game.Manifest.Checks);

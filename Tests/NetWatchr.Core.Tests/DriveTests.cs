@@ -423,7 +423,7 @@ public sealed class DriveSessionTests
 
         public IReadOnlyList<SessionRegistration> Scan() => _running.Keys.Select(id => new SessionRegistration(1, id, 9000 + id, "Example Farm", "0.0.1",
             id == Server ? "server" : "client", id == Server ? "server" : DriveRules.Player, "l")).ToList();
-        public bool IsRegistered(int processId) => _running.ContainsKey(processId);
+        public bool IsRegistered(SessionRegistration registered) => _running.ContainsKey(registered.ProcessId);
         public bool IsAlive(int processId) => _running.ContainsKey(processId);
         public ITelemetryConnection? Connect(int port) => _running.GetValueOrDefault(port - 9000);
 

@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Sockets;
 using System.Text;
+using NetWatchr.Core.Games;
 using NetWatchr.Core.Sessions;
 
 namespace NetWatchr.Platform.Tests;
@@ -25,7 +26,7 @@ public sealed class SessionDirectoryTests : IDisposable
 
         var directory = new SessionDirectory(_folder);
         directory.Scan().Select(r => r.ProcessId).Should().Equal(alive);
-        directory.IsRegistered(int.MaxValue - 7).Should().BeTrue();
+        directory.IsRegistered(Registration(int.MaxValue - 7)).Should().BeTrue();
         directory.IsAlive(int.MaxValue - 7).Should().BeFalse();
         File.Exists(Path.Combine(_folder, (int.MaxValue - 7) + ".json")).Should().BeTrue("a game's file is never deleted by NetWatchr");
     }
@@ -63,6 +64,33 @@ public sealed class SessionDirectoryTests : IDisposable
         Register(self.Id, startedUtc: began.AddSeconds(3));
         directory.Scan().Should().ContainSingle("a game registers once it's running");
     }
+
+    /// <summary>
+    /// <b>What breaks if these fail:</b> the network check fails a good game, because a game killed days ago left a file with the number that Windows now gave to
+    /// one of this session's processes (2027-01-02: 47824, a container's own command).
+    /// </summary>
+    [Fact]
+    public void AnotherGamesOldFileWithTheSameNumberIsNotThisProcesss()
+    {
+        DateTimeOffset now = new(2027, 1, 2, 2, 0, 0, TimeSpan.Zero);
+        Register(47824, startedUtc: now.AddDays(-2));
+        var directory = new SessionDirectory(_folder);
+        directory.IsRegistered(Registration(47824) with { StartedUtc = now }).Should().BeFalse();
+        directory.IsRegistered(Registration(47824) with { StartedUtc = now.AddDays(-2) }).Should().BeTrue("that game did leave it");
+    }
+
+    [Fact]
+    public void AStoppedContainerIsLookedForByItsOwnNameAndNotItsCommandsNumber()
+    {
+        Register(47824);
+        var directory = new SessionDirectory(_folder, new ContainerRegistry());
+        SessionRegistration server = Registration(47824) with { Container = "server-1" };
+        directory.IsRegistered(server).Should().BeFalse();
+        File.Move(Path.Combine(_folder, "47824.json"), Path.Combine(_folder, "server-1.json"));
+        directory.IsRegistered(server).Should().BeTrue("it didn't clean up");
+    }
+
+    private static SessionRegistration Registration(int processId) => new(1, processId, 5000, "Game", "0.1.0", "server", null, "");
 
     private static bool CanInspect(int processId)
     {

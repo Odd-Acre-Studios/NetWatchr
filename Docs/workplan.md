@@ -120,6 +120,11 @@ it's next touched, and take it off this list.
 
 ## Decisions (newest first)
 
+- **2027-01-02 (not released):** the network check no longer fails on another game's old registration (reported by the Unity template's agent). A killed game leaves
+  its file in `Sessions`, and Windows gives its number out again. Seen once: a file two days old, of another game, had the number of a container's own command. NetWatchr only asked
+  whether a file with that number was there. It now asks for the registration it saw itself, by its start time, and for a container by the container's name. So a server in a container that
+  really leaves its file behind is found now too, which it wasn't. The app's "lost" flag had the same fault. Files of killed games are still not deleted: they are the games'.
+
 - **2027-01-02 (not released):** `build` makes every program a game has, the third part of piece S. It replaces `build.ps1`, the rest of `lib/UnityEditor.ps1`,
   `build-server.ps1`, `package.ps1` and `server/run.sh`. `build <folder>` and `--release` mean what they did, and the exit code is 0 or 1 as before. New: `--only
   game|server|linux-client|package`, `--il2cpp`, and for Unreal `--release`. Proven on

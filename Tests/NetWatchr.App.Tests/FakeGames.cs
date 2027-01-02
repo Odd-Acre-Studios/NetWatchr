@@ -54,7 +54,7 @@ internal sealed class FakeGames : ISessionDirectory, ITelemetryConnector, IProce
 
     public IReadOnlyList<SessionRegistration> Scan() => _registered.Values.Where(r => _alive.Contains(r.ProcessId)).ToList();
 
-    public bool IsRegistered(int processId) => _registered.ContainsKey(processId);
+    public bool IsRegistered(SessionRegistration registered) => _registered.ContainsKey(registered.ProcessId);
 
     public bool IsAlive(int processId) => _alive.Contains(processId);
 

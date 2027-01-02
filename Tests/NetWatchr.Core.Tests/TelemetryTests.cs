@@ -300,7 +300,7 @@ public sealed class CommandTests
     {
         public IReadOnlyList<SessionRegistration> Scan() => [registration];
 
-        public bool IsRegistered(int processId) => processId == registration.ProcessId;
+        public bool IsRegistered(SessionRegistration registered) => registered.ProcessId == registration.ProcessId;
 
         public bool IsAlive(int processId) => processId == registration.ProcessId;
     }
