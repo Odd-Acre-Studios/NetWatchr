@@ -5,7 +5,8 @@ session.
 
 ## Where the work stands
 
-- v0.25.0 has everything below. It is released once Matt's commit of it is pushed and CI is done. `workplan.md` says what changes for games.
+- v0.25.0 was released on 2027-01-02 and has everything below that isn't marked "not released". Its CLI was tried on Windows and Linux from the published files. `workplan.md` says what
+  changes for games. The prompts for the template's and the games' agents are written; the template goes first, since six games take its parts.
 - Done 2027-01-01:
   - Step 1 of the plan: one games folder and one apps folder on a Settings page, Refresh, a filter by state,
     right-click to hide or unhide, Godot games listed, folders that are gone dropped, playtests limited to 2 GB.
@@ -31,6 +32,7 @@ session.
   - `test` in a real CI run (tried here with CI's variables set), on a real crash of Unity's own (only a pretend one), and on a game: games aren't run from here.
   - `build` of a real game (games aren't run from here) and in a real CI run (tried here with CI's variable set). Files of the games' last builds were read with the new checks.
   - `hand-over` and `release` in a real CI run, an upload by the real butler, and a key stored by the real `gh`. The first release of a game proves them.
+  - Installing 0.25.0, and updating to it from the app.
   - The packaged Unreal games weren't started. Both servers were, in their container.
   - `drive` on anything but Windows.
   - The kit in an IL2CPP development build, and `drive --release` on a real game.

@@ -103,7 +103,7 @@ The pieces, one at a time, each shown to Matt before the next:
   with a world of its own, never the project's. Steps for the server too, and players who wait for each other.
 - [ ] **D. Checks by playing:** say what has to be true (an event, with its values, so often, before a time), and stop, crash or
   restart a process between steps. Exit code 0 only if everything held.
-- [ ] **E. A game that stays up between lists of steps**, for whoever decides the next step from the last picture.
+- [x] **E. A game that stays up between lists of steps**, for whoever decides the next step from the last picture. Built 2027-01-02 (not released): `drive --stay`, `--more`, `--quit`.
 - [ ] **F. Measuring:** the same steps with different numbers, and a table of what the game measured.
 
 Two more that need B, and Matt's word before they start:
