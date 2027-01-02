@@ -15,7 +15,19 @@ public abstract record TelemetryMessage(double Seconds)
 
 /// <summary>Who the process is and what it can be asked to do (its F1 command table).</summary>
 public sealed record Hello(int ProtocolVersion, string Product, string Version, string Role, string? Label, int ProcessId,
-    DateTimeOffset StartedUtc, string LogsFolder, IReadOnlyList<CommandInfo> Commands) : TelemetryMessage(0);
+    DateTimeOffset StartedUtc, string LogsFolder, IReadOnlyList<CommandInfo> Commands) : TelemetryMessage(0)
+{
+    /// <summary>The kit in the game, or null for a game that still has telemetry of its own.</summary>
+    public KitInfo? Kit { get; init; }
+}
+
+/// <summary>NetWatchr's kit inside a game: its version, the folder the game saves in, and the steps its hands can do.</summary>
+public sealed record KitInfo(string Version, string SavesTo, IReadOnlyList<string> Can)
+{
+    /// <summary>The line asking the hands for a step. Answered with a <see cref="CommandResult"/> once it is done.</summary>
+    public static string Request(string requestId, string step, IReadOnlyDictionary<string, string> values) =>
+        JsonSerializer.Serialize(new { type = "hands", requestId, name = step, args = values });
+}
 
 /// <summary>
 /// One entry of the game's command table (what its F1 panel can do): where it runs (on the server, or in the process
@@ -38,7 +50,7 @@ public sealed record CommandInfo(string Name, string Description, bool RunsHere 
         return null;
     }
 
-    /// <summary>The line asking a game to run this command (the only kind of line NetWatchr sends).</summary>
+    /// <summary>The line asking a game to run this command.</summary>
     public string Request(string requestId, IReadOnlyDictionary<string, int> values)
     {
         using var buffer = new MemoryStream();
@@ -169,7 +181,11 @@ public static class TelemetryParser
         }
         return new Hello((int)(Number(root, "protocol") ?? 0), Text(root, "product") ?? "", Text(root, "version") ?? "",
             Text(root, "role") ?? "", Text(root, "label"), (int)(Number(root, "pid") ?? 0), Time(root, "startedUtc"),
-            Text(root, "logs") ?? "", commands);
+            Text(root, "logs") ?? "", commands)
+        {
+            Kit = root.TryGetProperty("kit", out JsonElement kit) && kit.ValueKind == JsonValueKind.Object
+                ? new KitInfo(Text(kit, "version") ?? "", Text(kit, "savesTo") ?? "", Texts(kit, "can")) : null,
+        };
     }
 
     private static Sample ReadSample(JsonElement root, double seconds)

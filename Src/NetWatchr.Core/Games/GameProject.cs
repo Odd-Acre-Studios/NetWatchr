@@ -49,7 +49,14 @@ public sealed record GameProject(string Folder, string Product, string Company, 
     public string BuildScript => Tooling + ".Editor.BuildScript";
 
     /// <summary>The assembly that is NetWatchr's telemetry: in a development build and in no other.</summary>
-    public string TelemetryAssembly => Tooling + ".Telemetry";
+    public string TelemetryAssembly => HasKit ? KitAssembly : Tooling + ".Telemetry";
+
+    /// <summary>The Unity kit's assembly, and its folder in a game.</summary>
+    public const string KitAssembly = "OddAcre.NetWatchr.Kit";
+    public const string KitFolder = "Packages/com.oddacre.netwatchr";
+
+    /// <summary>Whether NetWatchr's kit is installed in it (<c>netwatchr-cli kit install</c>).</summary>
+    public bool HasKit { get; init; }
 
     /// <summary>
     /// Where the Odd Acre build script puts the Windows player (BuildScript.OutputFolder), or Unreal its modules.

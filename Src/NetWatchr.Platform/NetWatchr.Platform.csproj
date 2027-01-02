@@ -20,6 +20,11 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- The kit every Unity game gets a copy of (KitFiles), so that one program brings everything. -->
+    <EmbeddedResource Include="..\..\Kits\Unity\com.oddacre.netwatchr\**" WithCulture="false" LogicalName="kit/unity/%(RecursiveDir)%(Filename)%(Extension)" />
+  </ItemGroup>
+
+  <ItemGroup>
     <InternalsVisibleTo Include="NetWatchr.Platform.Tests" />
   </ItemGroup>
 </Project>

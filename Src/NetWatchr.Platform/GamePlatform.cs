@@ -23,7 +23,7 @@ public static class GameProjectLoader
         (GameProject? game, string? problem) = Read(folder);
         if (game is null)
             return (null, problem);
-        game = game with { PlaytestsFolder = PlaytestsFolderFor(playtestsRoot, game.Product) };
+        game = game with { PlaytestsFolder = PlaytestsFolderFor(playtestsRoot, game.Product), HasKit = game.Engine == GameEngine.Unity && KitFiles.IsIn(folder) };
         PlaytestMigration.Move(game.Folder, game.PlaytestsFolder);
         return (game, null);
     }
@@ -187,6 +187,13 @@ public sealed class ProcessHost : IProcessHost
     public IGameProcess Start(ProcessSpec spec)
     {
         Directory.CreateDirectory(Path.GetDirectoryName(spec.LogPath)!);
+        if (spec.IsUnseen)
+        {
+            if (!OperatingSystem.IsWindows())
+                throw new PlatformNotSupportedException("Only Windows has a desktop nobody sees.");
+            (Process unseen, IDisposable holds) = LimitedProcess.StartUnseen(spec);
+            return new GameProcess(unseen, tie: holds);
+        }
         var start = new ProcessStartInfo(spec.Executable)
         {
             WorkingDirectory = spec.WorkingFolder,
@@ -285,7 +292,7 @@ public sealed class ProcessHost : IProcessHost
         }
     }
 
-    private sealed class GameProcess(Process process, List<string>? first = null, SafeFileHandle? tie = null) : IGameProcess
+    private sealed class GameProcess(Process process, List<string>? first = null, IDisposable? tie = null) : IGameProcess
     {
         public int Id { get; } = process.Id;
 

@@ -21,6 +21,7 @@ internal static partial class LimitedProcess
     private const uint Suspended = 0x4;
     private const uint UnicodeEnvironment = 0x400;
     private const uint NoWindow = 0x08000000;
+    private const uint AllAccess = 0x10000000;
 
     public static async Task<CompileRun> RunAsync(string file, IReadOnlyList<string> arguments, long processMemory, TimeSpan time, CancellationToken cancellationToken,
         bool endsAll = true)
@@ -32,7 +33,7 @@ internal static partial class LimitedProcess
         Must(SetInformationJobObject(job, ExtendedLimits, ref limits, Marshal.SizeOf<Extended>()));
 
         // Suspended until it is in the job, so that nothing it starts can slip out.
-        Made made = Create(CommandLine(file, arguments), EnvironmentBlock(endsAll));
+        Made made = Create(CommandLine(file, arguments), EnvironmentBlock(endsAll), null, null, Suspended | UnicodeEnvironment | NoWindow);
         using var handle = new SafeProcessHandle(made.Process, ownsHandle: true);
         using var thread = new SafeFileHandle(made.Thread, ownsHandle: true);
         Process process;
@@ -88,6 +89,73 @@ internal static partial class LimitedProcess
         return job;
     }
 
+    /// <summary>
+    /// Starts a game with a real window on a Windows desktop of its own. Windows sends the mouse and keyboard only to the desktop that
+    /// is shown, and this one never is. What is returned with it ends the game when it is closed, or when NetWatchr is gone.
+    /// </summary>
+    public static (Process Game, IDisposable Holds) StartUnseen(ProcessSpec spec)
+    {
+        string name = "NetWatchr-" + Guid.NewGuid().ToString("N");
+        nint desktop = CreateDesktop(name, 0, 0, 0, AllAccess, 0);
+        Must(desktop != 0);
+        Unseen holds = new(desktop);
+        try
+        {
+            string line = string.Join(' ', spec.Arguments.Prepend(spec.Executable).Select(Quoted));
+            Made made = Create(line, EnvironmentBlock(withoutHelpers: false), name, spec.WorkingFolder, Suspended | UnicodeEnvironment);
+            using SafeProcessHandle handle = new(made.Process, ownsHandle: true);
+            using SafeFileHandle thread = new(made.Thread, ownsHandle: true);
+            try
+            {
+                Process process = Process.GetProcessById(made.ProcessId);
+                holds.Job = EndWithNetWatchr(process);
+                Must(ResumeThread(thread) != uint.MaxValue);
+                return (process, holds);
+            }
+            catch
+            {
+                TerminateProcess(handle, 1);
+                throw;
+            }
+        }
+        catch
+        {
+            holds.Dispose();
+            throw;
+        }
+    }
+
+    /// <summary>One argument as Windows programs read it: quotes and the backslashes before them are escaped.</summary>
+    internal static string Quoted(string argument)
+    {
+        if (argument.Length > 0 && argument.AsSpan().IndexOfAny(" \t\"") < 0)
+            return argument;
+        StringBuilder quoted = new("\"");
+        int slashes = 0;
+        foreach (char each in argument)
+        {
+            if (each == '\\')
+            {
+                slashes++;
+                continue;
+            }
+            quoted.Append('\\', each == '"' ? slashes * 2 + 1 : slashes).Append(each);
+            slashes = 0;
+        }
+        return quoted.Append('\\', slashes * 2).Append('"').ToString();
+    }
+
+    private sealed class Unseen(nint desktop) : IDisposable
+    {
+        public SafeFileHandle? Job { get; set; }
+
+        public void Dispose()
+        {
+            Job?.Dispose();
+            CloseDesktop(desktop);
+        }
+    }
+
     /// <summary>Through cmd, which runs batch files and programs alike, with whatever holds more than plain characters quoted.</summary>
     internal static string CommandLine(string file, IReadOnlyList<string> arguments)
     {
@@ -116,15 +184,18 @@ internal static partial class LimitedProcess
         return block.Append('\0').ToString();
     }
 
-    private static unsafe Made Create(string commandLine, string environment)
+    private static unsafe Made Create(string commandLine, string environment, string? desktop, string? folder, uint flags)
     {
         var startup = new Startup { Size = Marshal.SizeOf<Startup>() };
         // Windows writes into the command line it's given.
         char[] line = [.. commandLine, '\0'];
         fixed (char* writable = line)
         fixed (char* block = environment)
+        fixed (char* where = desktop)
+        fixed (char* working = folder)
         {
-            Must(CreateProcess(0, writable, 0, 0, false, Suspended | UnicodeEnvironment | NoWindow, block, 0, ref startup, out Made made));
+            startup.Desktop = (nint)where;
+            Must(CreateProcess(0, writable, 0, 0, false, flags, block, (nint)working, ref startup, out Made made));
             return made;
         }
     }
@@ -193,6 +264,13 @@ internal static partial class LimitedProcess
         public int ProcessId;
         public int ThreadId;
     }
+
+    [LibraryImport("user32.dll", EntryPoint = "CreateDesktopW", SetLastError = true, StringMarshalling = StringMarshalling.Utf16)]
+    private static partial nint CreateDesktop(string name, nint device, nint mode, uint flags, uint access, nint security);
+
+    [LibraryImport("user32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool CloseDesktop(nint desktop);
 
     [LibraryImport("kernel32.dll", EntryPoint = "CreateJobObjectW", SetLastError = true)]
     private static partial SafeFileHandle CreateJobObject(nint security, nint name);

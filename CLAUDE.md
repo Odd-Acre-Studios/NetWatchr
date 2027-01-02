@@ -53,7 +53,9 @@ dotnet run --project Src/NetWatchr.Cli -- command <process id or label> [name] [
 dotnet run --project Src/NetWatchr.Cli -- play <game folder> [--skip-build] [--il2cpp] [--fullscreen] [--seed N] [--headless] [--no-wait]
     # Claude: only --headless, then read player-headless.log among the game's playtests and stop it with app.quit
 dotnet run --project Src/NetWatchr.Cli -- drive <game folder> ["steps"] [--file <steps file>] --saves=<player argument|none> [--size WxH]
-    # one Unreal player, off screen and silent: clicks, keys, waits, F1 commands, pictures on one sheet (Docs/PLAN.md, "Driving a game")
+    # one player where nobody sees or hears it: clicks, keys, waits, F1 commands, pictures on one sheet. --saves only for Unreal
+    # (Docs/PLAN.md, "Driving a game"; the steps are in Kits/Unity/README.md)
+dotnet run --project Src/NetWatchr.Cli -- kit install|check <game folder>   # NetWatchr's kit inside a Unity game
 dotnet run --project Src/NetWatchr.Cli -- check <game folder> [--build development] [--clients 2] [--seconds 45] [--session <folder>]
 dotnet run --project Src/NetWatchr.Cli -- build <game folder> [--release]
 dotnet run --project Src/NetWatchr.Cli -- run <game folder> [--build development|release] [--clients 2] [--headless] [--bot]
@@ -67,6 +69,11 @@ NETWATCHR_SHOTS=<folder> dotnet test --solution NetWatchr.slnx --filter-class Ne
 ./scripts/pack.sh [folder]                      # the Velopack installer, locally (vpk 1.2.161)
 ```
 
+**When the kit changes** (`Kits/Unity`), build the CLI, then `kit install Tests/UnityKit`, `build Tests/UnityKit` and `drive` both of its
+interfaces, and run its play tests (`Unity -batchmode -runTests -testPlatform PlayMode`, never `-nographics`). CI has no Unity. After a fresh clone, first
+run `-executeMethod OddAcre.KitGame.Editor.BuildScript.ImportFont` once. Unity makes the `.meta` files: a new kit file gets its own from the
+test project's copy, and it is committed with the file.
+
 Never start the app with a window to check it: the headless UI tests drive the real window.
 
 ## Layout
@@ -79,6 +86,8 @@ Src/NetWatchr.Platform   Windows: AppPaths, FileDiagSink (UTC), SingleInstance, 
                          (the sessions folder), TcpTelemetryConnector (loopback sockets), RecordingStore, ShellOpen
 Src/NetWatchr.App        Avalonia app -> NetWatchr.exe (views and thin view models)
 Src/NetWatchr.Cli        Spectre.Console.Cli -> netwatchr-cli.exe (CI and headless)
+Kits/Unity               the kit inside every Unity game (README.md there); NetWatchr.Platform carries its files
+Tests/UnityKit           the small Unity game the kit is tried on; its copy of the kit is ignored by git
 Tests/<project>.Tests    one test project per Src project (xunit.v3, AwesomeAssertions)
 conventions/             the shared Odd Acre US-English word list (append only)
 scripts/                 check-us-english.ps1 (shared, identical across Odd Acre repos), bump, pack, run, icons

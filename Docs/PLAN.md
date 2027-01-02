@@ -51,8 +51,8 @@ an engine can't do both, tell Matt instead of dropping one. Piece A doesn't meet
 
 **The games adapt to NetWatchr, not the other way around** (Matt, 2027-01-01: "I want stable and extensible tooling. I am not
 just moving my tech debt around"). One right way per job: no option, fallback or special case that only saves a game some work.
-Changing a command is fine when it is safer or needed for every engine. Each break goes in the release notes and on the to-do list
-of every game it touches, with what to change. A game's CI keeps working meanwhile, since it pins a version; a game started by
+Changing a command is fine when it is safer or needed for every engine. Each break goes in the release notes and in a prompt
+for the agent of every game it touches, with what to change. A game's CI keeps working meanwhile, since it pins a version; a game started by
 hand uses the installed NetWatchr, so its session hears about a break before that release is installed.
 
 **The game kit.** Everything NetWatchr needs inside a game is the same job in every game, so it is written once per engine, here,
@@ -66,28 +66,36 @@ games each wrote their own, and there are three different kinds of "hands" that 
 - At the start the kit says its version and what it can do. NetWatchr refuses what a game's kit lacks, in one plain sentence.
 - NetWatchr installs it: `netwatchr-cli kit install <game>` writes the files and `kit check` fails in CI when they were changed or are
   too old. One way for all engines, since only Unity has packages that could do it.
-- One name per command. `drive` takes both `screen.shot` and `screenshot` today; the kit has `screen.shot` and the games change.
+- One name per thing. A picture is the kit's step `shot`, not an F1 command any more, and `app.quit` is the kit's. Without the kit
+  `drive` only knows Unreal 1's `screen.shot`.
 - The same hands press in a game's own play tests, inside the engine's test runner. No game keeps hands of its own for tests.
 - **No release has `drive` with clicks through F1 commands, `--saves` or two names for a picture.** Nobody depends on them yet. They go before
   the first release that has `drive`, so that waits for B1 and B2. If something else has to be released sooner, `drive` is left out of it.
 - The kit compiles only into development builds, as telemetry does now: a release opens no port and takes no orders. So the
   playthrough before a release runs on a second build of the same commit with the same settings plus the kit, and the release build itself is
-  only started and watched for errors. To settle in B1: whether Windows can press keys in an untouched release build on a hidden desktop.
-  If it can, the playthrough moves to the release build.
+  only started and watched for errors. Not settled in B1's first version: whether Windows can press keys in an untouched release build on a hidden desktop.
+  If it can, the playthrough moves to the release build. Until then a game that can already do that keeps its own way for it.
+
+**Work on NetWatchr changes nothing in a game's repo or a template** (Matt, 2027-01-01): it may read their code, but edits, stages and
+installs nothing there. Matt gets a prompt for each game's own agent instead: how to get this build of the kit and install it, what
+to delete, what to prove, and where to report problems. What that agent finds wrong is fixed in the kit here, never worked around in
+the game. This has to work before a release, from a build made on this computer; `kit check` in a game's CI waits for the release.
 
 The pieces, one at a time, each shown to Matt before the next:
 
 - [x] **A. One player, Unreal**, through the game's F1 commands. Built 2027-01-01. Its steps, sheet and clean ending stay; its clicks don't.
-- [ ] **B1. The kit for Unity**, with real input. First on Unity 1, whose hands are nearest to this, then on the
-  Unity template for the older kind of interface (uGUI): four games and the template use that, three use UI Toolkit, and both must work.
-  The template's `Hands.cs` is replaced by the kit's, in its play tests too.
-- [ ] **B2. The kit for Unreal**, on both Unreal games. Pressing inside the engine, off screen, with the pointer really moving there.
+- [ ] **B1. The kit for Unity**, with real input (`Kits/Unity/README.md`). The first version was built and proven on 2027-01-02 on a small
+  Unity project here (`Tests/UnityKit`), with both kinds of interface: UI Toolkit (three games) and uGUI (four games and the template). It
+  is small, so that a real game tries it early. Still to do: Unity 1, by its own agent, then the Unity template, whose `Hands.cs` the kit's
+  hands replace, in its play tests too; and what the README lists as missing, when a game needs it.
+- [ ] **B2. The kit for Unreal**, the same way: a small Unreal project here, then Unreal 1, then Unreal 2. Pressing inside the engine, off
+  screen, with the pointer really moving there.
 - [ ] **B3. The kit for Godot.** Nothing waits for it: there is no Godot game yet and that template is empty. It is proven on a small project in this repo's
   tests, and again on the first real game.
 - [ ] **S. The scripts every game has a copy of**, in this order: building and running the editor, tests, the spelling and architecture
   checks, then the release scripts. See the next section. This is step 2 of the plan, for games.
-- [ ] **B4. Every game moves over**, each in its own session: once, for the kit and the shared scripts
-  together: install the kit, delete its own telemetry, hands, and the scripts that B and S replace, and show one drive from its title screen into play. Done when all nine have.
+- [ ] **B4. Every other game moves over**, each by its own agent with a prompt from here: once, for the kit and the shared scripts
+  together: install the kit, delete its own telemetry, hands, and the scripts that B and S replace, and show one drive from its title screen into play. Done when all nine games have.
   Scripts that need C to F go when those pieces are there.
 - [ ] **C. Players on a Linux server**, each with their own steps. The server runs in its container (`Launcher` does that already)
   with a world of its own, never the project's. Steps for the server too, and players who wait for each other.

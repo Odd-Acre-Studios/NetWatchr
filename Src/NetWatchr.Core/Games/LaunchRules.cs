@@ -47,6 +47,9 @@ public sealed record ProcessSpec(string Label, string Executable, string Working
 
     /// <summary>Whether it ends when NetWatchr does, however that ends: for a game nobody can see, so nobody would find it.</summary>
     public bool EndsWithNetWatchr { get; init; }
+
+    /// <summary>Whether its window opens on a Windows desktop of its own, which is never shown and which no real mouse or keyboard reaches.</summary>
+    public bool IsUnseen { get; init; }
 }
 
 /// <summary>A window's place, in screen pixels.</summary>

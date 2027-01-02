@@ -1,0 +1,6 @@
+{
+    "name": "OddAcre.KitGame.Editor",
+    "rootNamespace": "OddAcre.KitGame.Editor",
+    "references": [ "OddAcre.KitGame", "Unity.TextMeshPro" ],
+    "includePlatforms": [ "Editor" ]
+}

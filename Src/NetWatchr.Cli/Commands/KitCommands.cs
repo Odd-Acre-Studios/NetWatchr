@@ -1,0 +1,47 @@
+using NetWatchr.Core.Games;
+using NetWatchr.Platform;
+using Spectre.Console.Cli;
+
+namespace NetWatchr.Cli.Commands;
+
+/// <summary><c>netwatchr-cli kit install &lt;folder&gt;</c>: puts NetWatchr's kit in a game, or a newer one over it.</summary>
+internal sealed class KitInstallCommand : Command<GameSettings>
+{
+    public override int Execute(CommandContext context, GameSettings settings, CancellationToken cancellationToken)
+    {
+        if (KitText.Problem(settings) is { } cannot)
+            return KitText.Fail(cannot);
+        if (KitFiles.Install(settings.Folder) is { } problem)
+            return KitText.Fail(problem);
+        Console.Out.WriteLine("Kit " + KitFiles.Version + " is in " + KitFiles.FolderIn(settings.Folder) + ". Commit it with the game, and never change it there.");
+        return 0;
+    }
+}
+
+/// <summary><c>netwatchr-cli kit check &lt;folder&gt;</c>: whether a game has exactly this NetWatchr's kit, for its CI.</summary>
+internal sealed class KitCheckCommand : Command<GameSettings>
+{
+    public override int Execute(CommandContext context, GameSettings settings, CancellationToken cancellationToken)
+    {
+        if (KitText.Problem(settings) is { } cannot)
+            return KitText.Fail(cannot);
+        IReadOnlyList<string> problems = KitFiles.Problems(settings.Folder);
+        if (problems.Count > 0)
+            return KitText.Fail(string.Join(Environment.NewLine + "FAIL: ", problems));
+        Console.Out.WriteLine("Kit " + KitFiles.Version + ": OK.");
+        return 0;
+    }
+}
+
+internal static class KitText
+{
+    public static string? Problem(GameSettings settings) =>
+        settings.Load(out string? problem) is not { } game ? settings.Folder + ": " + problem
+            : game.Engine != GameEngine.Unity ? "There is only a kit for Unity so far." : null;
+
+    public static int Fail(string problem)
+    {
+        Console.Error.WriteLine("FAIL: " + problem);
+        return 1;
+    }
+}

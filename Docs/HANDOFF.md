@@ -1,6 +1,6 @@
 # Handoff
 
-Updated 2027-01-01 (UTC). `workplan.md` has the full record, `PLAN.md` the plan. This file is the short version for the next
+Updated 2027-01-02 (UTC). `workplan.md` has the full record, `PLAN.md` the plan. This file is the short version for the next
 session.
 
 ## Where the work stands
@@ -14,18 +14,22 @@ session.
     GitHub can't answer.
   - `pack.sh` names the CLI's framework.
   - `drive` in the CLI, piece A of "Driving a game" in `PLAN.md`: one player, Unreal, through the game's F1 commands. Tried
-    on the first Unreal game: nine pictures on one sheet, from the title to a fight and the menu. Matt saw it. Next
-    is the game kit (B1), when he says so.
+    on the first Unreal game: nine pictures on one sheet, from the title to a fight and the menu. Matt saw it.
+- Done 2027-01-02: the first Unity kit (B1; `Kits/Unity/README.md`), with `kit install`, `kit check` and `drive` for Unity. Proven on
+  `Tests/UnityKit` in a built game and in play tests, in uGUI and UI Toolkit: clicks by words, keys, typing, gamepad, pictures, its
+  own saves, silence, no window on the desktop, the game gone when NetWatchr is killed, a release without the kit. Matt has a prompt for
+  Unity 1's agent, which tries it first. What that agent finds wrong is fixed in the kit here.
 - Not proven:
-  - `drive` on a packaged Unreal game, on a second Unreal game, and on anything but Windows. Unity is refused until piece B.
-  - That a game can be played: piece A's clicks go through F1 commands, and its output says so. Real input is piece B.
+  - `drive` on a packaged Unreal game, on a second Unreal game, and on anything but Windows.
+  - The kit in a real game, in an IL2CPP development build, and pressing keys in an untouched release build on a hidden desktop.
+  - That a game can be played: piece A's clicks in Unreal go through F1 commands, and its output says so. Real input there is B2.
   - CI: a push during a run waited for it to finish (seen 2027-01-01). A waiting run being replaced by a third push wasn't seen.
   - `pack.sh` was run up to `vpk pack`. The `vpk` tool isn't installed on the PC it ran on, so the last step wasn't.
   - The Settings page was tested in the headless window, with the folder dialog replaced. Windows' own dialog wasn't opened.
 
 ## Next
 
-Only when Matt says so: the next piece of "Driving a game" (B1, the kit for Unity with real input), steps 2 to 4 of the plan, one at a time, and the rest of "Later" in `workplan.md`. Step 2 starts
+Only when Matt says so: what Unity 1's agent reports about the kit, then the Unity template, then B2 (the kit for Unreal), steps 2 to 4 of the plan, one at a time, and the rest of "Later" in `workplan.md`. Step 2 starts
 with a question: `run` already means a server and clients of a game, and games' CI calls it.
 
 ## Decisions to keep in mind
@@ -41,10 +45,11 @@ with a question: `run` already means a server and clients of a game, and games' 
   (Matt, 2027-01-01).
 - No release has `drive` before B1 and B2 took out its F1 clicks and `--saves` (or it is left out of that release). Each game moves once, for
   the kit and the shared scripts together.
+- Nothing is edited, staged or installed in a game's repo or a template from here. Matt gets a prompt for that game's agent (2027-01-01).
 - Driving a game replaces the games' own scripts, in C#, and each game's session deletes its own afterward. Nothing in the games
   changes from here. Scripts every game has a copy of come into NetWatchr too (steps 2 and 3 of the plan).
 - This repo is public: games that aren't already named in it are called by engine and number.
-- `drive` insists on `--saves`, because a game's hidden server may not be told `-UserDir` and would use the player's own world.
+- For Unreal `drive` insists on `--saves`, because a game's hidden server may not be told `-UserDir` and would use the player's own world.
 
 ## Tried and failed
 

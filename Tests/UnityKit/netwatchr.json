@@ -1,0 +1,5 @@
+{
+  // The game the Unity kit is tried on. Its build script is OddAcre.KitGame.Editor.BuildScript.
+  "tooling": "OddAcre.KitGame",
+  "window": { "width": 1280, "height": 720 }
+}

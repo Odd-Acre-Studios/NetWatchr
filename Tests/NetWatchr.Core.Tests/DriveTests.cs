@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Text.Json;
 using Microsoft.Extensions.Time.Testing;
 using NetWatchr.Core.Diagnostics;
@@ -11,12 +12,29 @@ namespace NetWatchr.Core.Tests;
 public sealed class DriveScriptTests
 {
     [Fact]
-    public void ClicksAndKeysBecomeTheGamesOwnCommands()
+    public void WithoutTheKitClicksAndKeysBecomeTheGamesOwnCommands()
     {
         IReadOnlyList<DriveStep> steps = DriveScript.Parse("click 500 300 right; point 10 20; key i\n# a note; with a semicolon\nkey escape 200;;type ab");
-        steps.Cast<CommandStep>().Select(each => each.Name + " " + string.Join(' ', each.Values.Select(value => value.Key + "=" + value.Value))).Should().Equal(
+        steps.Cast<HandsStep>().SelectMany(each => FirstUnrealHands.For(each)!).Select(each => each.Name + " " + string.Join(' ', each.Values.Select(value => value.Key + "=" + value.Value))).Should().Equal(
             "screen.click x=500 y=300 button=2", "screen.click x=10 y=20 button=0", "screen.press code=105 hold=0", "screen.press code=27 hold=200",
             "screen.press code=97 hold=0", "screen.press code=98 hold=0");
+    }
+
+    [Theory]
+    [InlineData("click \"Settings\"", "click words=Settings button=left")]
+    [InlineData("click \"Save; then quit\" right", "click words=Save; then quit button=right")]
+    [InlineData("click \"a \"b\" c\"", "click words=a \"b\" c button=left")]
+    [InlineData("click 5 10 middle", "click x=5 y=10 button=middle")]
+    [InlineData("key shift+w 500", "key key=shift+w ms=500")]
+    [InlineData("type two  words", "type text=two  words")]
+    [InlineData("pad a", "pad button=a")]
+    [InlineData("stick left -50 100 800", "stick stick=left x=-50 y=100 ms=800")]
+    [InlineData("see \"New game\"", "see words=New game ms=20000")]
+    [InlineData("gone \"Loading\" 1.5", "gone words=Loading ms=1500")]
+    public void WhatAPlayerDoesIsReadForTheKit(string text, string read)
+    {
+        HandsStep step = DriveScript.Parse(text).Should().ContainSingle().Which.Should().BeOfType<HandsStep>().Which;
+        (step.Name + string.Concat(step.Values.Select(each => " " + each.Key + "=" + each.Value))).Should().Be(read);
     }
 
     [Fact]
@@ -35,7 +53,14 @@ public sealed class DriveScriptTests
     [InlineData("click 500", "expected click")]
     [InlineData("click 1920 300", "thousandths")]
     [InlineData("click 5 5 north", "expected click")]
-    [InlineData("key nonsense", "the key is one character")]
+    [InlineData("click \"Settings\" north", "expected click")]
+    [InlineData("click Settings", "expected click")]
+    [InlineData("see Settings", "expected see")]
+    [InlineData("key", "expected key")]
+    [InlineData("stick up 1 1 1", "expected stick")]
+    [InlineData("stick left 1 101 1", "expected stick")]
+    [InlineData("type", "expected type")]
+    [InlineData("server see \"Play\"", "a server has no screen")]
     [InlineData("wait", "expected wait")]
     [InlineData("wait 1 2", "expected wait")]
     [InlineData("place.go room=two", "whole number")]
@@ -62,16 +87,38 @@ public sealed class DriveSessionTests
     private readonly FakeTimeProvider _time = new(new DateTimeOffset(2027, 1, 1, 5, 0, 0, TimeSpan.Zero));
     private readonly DrivenGame _game = new();
     private readonly List<string> _said = [];
+    private GameProject _project = Game;
 
+    /// <summary>
+    /// Without xUnit's own context each step goes on inside the tick that lets it. With it, a step waits for a free thread.
+    /// </summary>
     private DriveResult Drive(string steps, Action<int>? eachTick = null, TimeSpan? most = null, CancellationTokenSource? stop = null)
+    {
+        SynchronizationContext? context = SynchronizationContext.Current;
+        SynchronizationContext.SetSynchronizationContext(null);
+        try
+        {
+            return DriveHere(steps, eachTick, most, stop);
+        }
+        finally
+        {
+            SynchronizationContext.SetSynchronizationContext(context);
+        }
+    }
+
+    private DriveResult DriveHere(string steps, Action<int>? eachTick, TimeSpan? most, CancellationTokenSource? stop)
     {
         DiagLog log = new(new NullSink(), new LogRedactor());
         using SessionMonitor monitor = new(_game, _game, null, _time, log);
         Launcher launcher = new(_game, _game, monitor, _time, log, new ContainerRegistry(), "R");
         DriveSession session = new(_game, monitor, launcher, _game, new NoLogs(), _time);
-        Task<DriveResult> running = session.RunAsync(Game, new DrivePlan(DriveScript.Parse(steps)) { Most = most ?? TimeSpan.FromMinutes(5) }, Run, new Listed(_said), stop?.Token ?? TestContext.Current.CancellationToken);
-        for (int tick = 0; tick < 20000 && !running.IsCompleted; tick++)
+        Task<DriveResult> running = session.RunAsync(_project, new DrivePlan(DriveScript.Parse(steps)) { Most = most ?? TimeSpan.FromMinutes(5) }, Run, new Listed(_said), stop?.Token ?? TestContext.Current.CancellationToken);
+        Stopwatch real = Stopwatch.StartNew();
+        for (int tick = 0; !running.IsCompleted && real.Elapsed < TimeSpan.FromSeconds(30); tick++)
         {
+            // .NET goes on after a canceled wait on another thread, which a busy computer may not have at once.
+            if (tick > 5000 || stop?.IsCancellationRequested == true)
+                Thread.Sleep(1);
             eachTick?.Invoke(tick);
             _time.Advance(TimeSpan.FromMilliseconds(50));
             monitor.Pump();
@@ -197,9 +244,67 @@ public sealed class DriveSessionTests
     [Fact]
     public void ARunWithClicksOrKeysSaysThatItDoesntProveTheGameCanBePlayed()
     {
-        DriveRules.Unproven(DriveScript.Parse("wait 1; click 1 1")).Should().Contain("doesn't prove");
-        DriveRules.Unproven(DriveScript.Parse("key i")).Should().NotBeNull();
-        DriveRules.Unproven(DriveScript.Parse("shot; server place.go room=2")).Should().BeNull();
+        DriveRules.Unproven(Game, DriveScript.Parse("wait 1; click 1 1")).Should().Contain("doesn't prove");
+        DriveRules.Unproven(Game, DriveScript.Parse("key i")).Should().NotBeNull();
+        DriveRules.Unproven(Game, DriveScript.Parse("shot; server place.go room=2")).Should().BeNull();
+    }
+
+    private static readonly GameProject UnityGame = new("G", "Example Farm", "Odd Acre Studios", "0.0.1", "6000.0.0f1", Networked: false) { PlaytestsFolder = "P", HasKit = true };
+
+    private DriveResult DriveUnity(string steps, string can = "click,see,key,shot", string? savesTo = null)
+    {
+        _project = UnityGame;
+        _game.Kit = (savesTo ?? Path.Combine(Run, "saves"), can);
+        return Drive(steps);
+    }
+
+    /// <summary><b>What breaks if this fails:</b> a Unity game shows a window, or saves over somebody's own game.</summary>
+    [Fact]
+    public void AUnityGameIsStartedOnAHiddenDesktopWithItsOwnSaves()
+    {
+        ProcessSpec spec = UnityRules.Driven(UnityGame, new DrivePlan(DriveScript.Parse("wait 1")) { Width = 1280, Height = 720, Extra = ["-world={run}/w"] }, Run);
+        spec.IsUnseen.Should().BeTrue();
+        spec.EndsWithNetWatchr.Should().BeTrue();
+        spec.Arguments.Should().ContainInConsecutiveOrder("-netwatchrRun", Run, "-saveFolder", Path.Combine(Run, "saves"));
+        spec.Arguments.Should().ContainInConsecutiveOrder("-screen-fullscreen", "0", "-screen-width", "1280", "-screen-height", "720");
+        spec.Arguments.Should().EndWith("-world=" + Run.Replace('\\', '/') + "/w").And.NotContain(["-batchmode", "-nographics"]);
+    }
+
+    [Fact]
+    public void TheKitIsAskedForWhatAPlayerDoes()
+    {
+        DriveResult result = DriveUnity("see \"Play\"; click \"Play\"; key w 500; shot in the field; place.go room=2");
+        result.Problem.Should().BeNull();
+        _game.Asked.Should().Equal("hands see words=Play ms=20000", "hands click words=Play button=left", "hands key key=w ms=500", "hands shot", "place.go room=2", "app.quit");
+        result.Pictures.Should().ContainSingle();
+    }
+
+    /// <summary><b>What breaks if this fails:</b> a run plays in the saves of whoever uses this computer.</summary>
+    [Fact]
+    public void AGameThatSavesAnywhereElseIsntPlayed()
+    {
+        DriveUnity("click \"New game\"", savesTo: Path.Combine("C", "own saves")).Problem.Should().Contain("own saves").And.Contain("Nothing was done in it");
+        _game.Asked.Should().Equal("app.quit");
+    }
+
+    [Fact]
+    public void WhatTheKitRefusesEndsTheRunAtOnceAndWhatItLacksIsSaidFirst()
+    {
+        _game.Refusals = 1;
+        DriveUnity("click \"Play\"").Problem.Should().Be("\"click \"Play\"\": not now.", "the kit has waited by itself already");
+        _game.Asked.Clear();
+        DriveUnity("click \"Play\"; stick left 0 100 500").Problem.Should().Contain("the kit in this game (0.1.0) can't do that");
+        _game.Asked.Should().Equal("app.quit");
+    }
+
+    [Fact]
+    public void AGameWithoutTheKitIsRefusedOrOnlyAskedForWhatItsCommandsCan()
+    {
+        DriveRules.Problem(UnityGame with { HasKit = false }).Should().Contain("kit install");
+        DriveRules.Problem(UnityGame).Should().BeNull();
+        DriveRules.Unproven(UnityGame, DriveScript.Parse("click 1 1")).Should().BeNull("these are a player's hands");
+        Drive("see \"Play\"").Problem.Should().Contain("which Unreal games don't have yet");
+        _game.Asked.Should().Equal("app.quit");
     }
 
     [Fact]
@@ -252,6 +357,9 @@ public sealed class DriveSessionTests
         public string? Sheet { get; private set; }
         public bool Killed => _player!.Killed;
         public int Refusals { get; set; }
+
+        /// <summary>Where a game with the kit says it saves, and the steps its kit knows.</summary>
+        public (string SavesTo, string Can)? Kit { get; set; }
         public bool ServerQuits { get; set; } = true;
 
         /// <summary>Called with each command that isn't a quit; what it returns is logged as an event.</summary>
@@ -272,7 +380,8 @@ public sealed class DriveSessionTests
         {
             Connection connection = new(line => Answer(id, line));
             connection.Lines.Enqueue("""{"type":"hello","t":0,"protocol":1,"product":"Example Raid","version":"0.0.1","role":"ROLE","label":"LABEL","pid":1,"startedUtc":"2027-01-01T05:00:00Z","logs":"l","commands":"""
-                .Replace("ROLE", role, StringComparison.Ordinal).Replace("LABEL", label, StringComparison.Ordinal) + Commands + "}");
+                .Replace("ROLE", role, StringComparison.Ordinal).Replace("LABEL", label, StringComparison.Ordinal) + Commands
+                + (Kit is { } kit ? ",\"kit\":" + JsonSerializer.Serialize(new { version = "0.1.0", savesTo = kit.SavesTo, can = kit.Can.Split(',') }) : "") + "}");
             while (_early.TryDequeue(out string? line))
                 connection.Lines.Enqueue(line);
             _running[id] = connection;
@@ -283,7 +392,8 @@ public sealed class DriveSessionTests
             using JsonDocument document = JsonDocument.Parse(line);
             string name = document.RootElement.GetProperty("name").GetString()!;
             string values = string.Concat(document.RootElement.GetProperty("args").EnumerateObject().Select(each => " " + each.Name + "=" + each.Value));
-            Asked.Add((id == Server ? "server: " : "") + name + values);
+            bool isHands = document.RootElement.GetProperty("type").GetString() == "hands";
+            Asked.Add((id == Server ? "server: " : "") + (isHands ? "hands " : "") + name + values);
             if (name == "app.quit")
             {
                 if (id == Server && !ServerQuits)
@@ -297,7 +407,7 @@ public sealed class DriveSessionTests
             bool ran = Refusals == 0;
             if (!ran)
                 Refusals--;
-            else if (name == "screen.shot")
+            else if (name is "screen.shot" or "shot")
                 _pictures.Add("shot-" + (_pictures.Count + 1) + ".png");
             _running[id].Lines.Enqueue("""{"type":"result","t":1,"requestId":"ID","name":"n","ran":RAN,"message":"MESSAGE"}""".Replace("ID", document.RootElement.GetProperty("requestId").GetString(), StringComparison.Ordinal)
                 .Replace("RAN", ran ? "true" : "false", StringComparison.Ordinal).Replace("MESSAGE", ran ? "ran" : "not now", StringComparison.Ordinal));

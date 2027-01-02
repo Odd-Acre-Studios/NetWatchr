@@ -45,14 +45,15 @@ public sealed class DriveSession(IProcessHost host, SessionMonitor monitor, Laun
     public async Task<DriveResult> RunAsync(GameProject game, DrivePlan plan, string runFolder, IProgress<string>? said, CancellationToken cancellationToken)
     {
         host.EnsureFolder(DriveRules.SessionsFolder(runFolder));
-        ProcessSpec spec = UnrealRules.Driven(game, plan, runFolder);
+        ProcessSpec spec = game.Engine == GameEngine.Unity ? UnityRules.Driven(game, plan, runFolder) : UnrealRules.Driven(game, plan, runFolder);
         using IGameProcess process = host.Start(spec);
         launcher.Track(process);
-        said?.Report("Started " + game.Product + " off screen (process " + Text(process.Id) + ").");
+        said?.Report("Started " + game.Product + " where nobody sees it (process " + Text(process.Id) + ").");
         string? problem = null;
         try
         {
             ProcessState player = await ReadyAsync(process, cancellationToken).ConfigureAwait(true);
+            CheckSaves(player, runFolder);
             CheckSteps(plan.Steps, player);
             problem = await StepsAsync(plan, runFolder, process, player, said, cancellationToken).ConfigureAwait(true);
         }
@@ -86,8 +87,38 @@ public sealed class DriveSession(IProcessHost host, SessionMonitor monitor, Laun
     {
         foreach (CommandStep step in steps.OfType<CommandStep>().Where(each => !each.OnServer))
             CheckStep(step, player);
-        if (steps.OfType<PictureStep>().Any())
-            _ = PictureCommand(player);
+        foreach (HandsStep step in steps.OfType<HandsStep>())
+            CheckHands(step, player);
+        if (steps.OfType<PictureStep>().FirstOrDefault() is { } picture)
+            CheckHands(AsHands(picture), player);
+    }
+
+    /// <summary>A game with the kit says where it really saves: anywhere but in this run's folder is somebody's own.</summary>
+    private static void CheckSaves(ProcessState player, string runFolder)
+    {
+        if (player.Hello!.Kit is { } kit && !string.Equals(Path.TrimEndingDirectorySeparator(Path.GetFullPath(kit.SavesTo)),
+            Path.GetFullPath(DriveRules.SavesFolder(runFolder)), StringComparison.OrdinalIgnoreCase))
+            throw new DriveFailedException("The game saves in " + kit.SavesTo + " although it was started with -saveFolder " + DriveRules.SavesFolder(runFolder)
+                + ". Nothing was done in it.");
+    }
+
+    private static HandsStep AsHands(PictureStep step) => new(step.Text, "shot", new Dictionary<string, string>());
+
+    private static void CheckHands(HandsStep step, ProcessState player)
+    {
+        if (player.Hello!.Kit is { } kit)
+        {
+            if (!kit.Can.Contains(step.Name))
+                throw new DriveFailedException("\"" + step.Text + "\": the kit in this game (" + kit.Version + ") can't do that. Put in a newer one with netwatchr-cli kit install.");
+            return;
+        }
+        if (step.Name == "shot")
+        {
+            CheckStep(new CommandStep(step.Text, false, FirstUnrealHands.PictureCommand, new Dictionary<string, int>()), player);
+            return;
+        }
+        foreach (CommandStep command in FirstUnrealHands.For(step) ?? throw new DriveFailedException("\"" + step.Text + "\": this needs NetWatchr's kit, which Unreal games don't have yet."))
+            CheckStep(command, player);
     }
 
     private static void CheckStep(CommandStep step, ProcessState target)
@@ -97,10 +128,6 @@ public sealed class DriveSession(IProcessHost host, SessionMonitor monitor, Laun
         if (command.Check(step.Values) is { } wrong)
             throw new DriveFailedException("\"" + step.Text + "\": " + wrong + ".");
     }
-
-    private static string PictureCommand(ProcessState player) =>
-        DriveRules.PictureCommands.FirstOrDefault(name => player.Hello!.Commands.Any(each => each.Name == name))
-            ?? throw new DriveFailedException("The game has no command that takes a picture (" + string.Join(" or ", DriveRules.PictureCommands) + ").");
 
     /// <summary>Does the steps in order; returns why it ran out of time, or null.</summary>
     private async Task<string?> StepsAsync(DrivePlan plan, string runFolder, IGameProcess process, ProcessState player, IProgress<string>? said, CancellationToken cancellationToken)
@@ -144,14 +171,29 @@ public sealed class DriveSession(IProcessHost host, SessionMonitor monitor, Laun
                 return await PictureAsync(picture, runFolder, process, player, began, cancellationToken).ConfigureAwait(true);
             case CommandStep command:
                 CheckStep(command, target);
-                foreach (ProcessState each in Ours())
-                    _eventsBefore[each.ProcessId] = each.EventCount;
-                string answer = await AskAsync(step, target, command.Name, command.Values, process, cancellationToken).ConfigureAwait(true);
-                await Task.Delay(Settle, time, cancellationToken).ConfigureAwait(true);
-                return answer;
+                return await ActAsync(step, target, [() => monitor.SendCommand(target.ProcessId, command.Name, command.Values)], process, cancellationToken).ConfigureAwait(true);
+            case HandsStep { Name: "see" or "gone" } look:
+                return await AskAsync(step, target, () => monitor.SendHands(target.ProcessId, look.Name, look.Values), process, cancellationToken).ConfigureAwait(true);
+            case HandsStep hands:
+                return await ActAsync(step, target, target.Hello!.Kit is not null
+                    ? [() => monitor.SendHands(target.ProcessId, hands.Name, hands.Values)]
+                    : FirstUnrealHands.For(hands)!.Select(each => (Func<string?>)(() => monitor.SendCommand(target.ProcessId, each.Name, each.Values))).ToList(),
+                    process, cancellationToken).ConfigureAwait(true);
             default:
                 throw new InvalidOperationException("Unknown step: " + step.Text);
         }
+    }
+
+    /// <summary>Does something to the game: only what it logs from here on answers a later wait.</summary>
+    private async Task<string> ActAsync(DriveStep step, ProcessState target, IReadOnlyList<Func<string?>> sends, IGameProcess process, CancellationToken cancellationToken)
+    {
+        foreach (ProcessState each in Ours())
+            _eventsBefore[each.ProcessId] = each.EventCount;
+        string answer = "";
+        foreach (Func<string?> send in sends)
+            answer = await AskAsync(step, target, send, process, cancellationToken).ConfigureAwait(true);
+        await Task.Delay(Settle, time, cancellationToken).ConfigureAwait(true);
+        return answer;
     }
 
     private async Task<ProcessState> ServerAsync(DriveStep step, IGameProcess process, CancellationToken cancellationToken)
@@ -180,7 +222,8 @@ public sealed class DriveSession(IProcessHost host, SessionMonitor monitor, Laun
     {
         string folder = DriveRules.PicturesFolder(runFolder);
         HashSet<string> before = pictures.Finished(folder).ToHashSet(StringComparer.Ordinal);
-        await AskAsync(step, player, PictureCommand(player), new Dictionary<string, int>(), process, cancellationToken).ConfigureAwait(true);
+        await AskAsync(step, player, () => player.Hello!.Kit is null ? monitor.SendCommand(player.ProcessId, FirstUnrealHands.PictureCommand, new Dictionary<string, int>())
+            : monitor.SendHands(player.ProcessId, "shot", new Dictionary<string, string>()), process, cancellationToken).ConfigureAwait(true);
         string at = Seconds(time.GetUtcNow() - began);
         string? file = null;
         await UntilAsync(() => (file = pictures.Finished(folder).FirstOrDefault(each => !before.Contains(each))) is not null, PictureWait, process,
@@ -191,25 +234,28 @@ public sealed class DriveSession(IProcessHost host, SessionMonitor monitor, Laun
     }
 
     /// <summary>
-    /// Runs a command and returns the game's answer. Until the game has done one thing, a refusal only means it is still
-    /// loading, so it is asked again; a refused command did nothing, so asking twice does no harm.
+    /// Asks the game for something and returns its answer. Until a game without the kit has done one thing, a refusal only means
+    /// it is still loading, so it is asked again; a refused command did nothing, so asking twice does no harm. The kit waits by itself.
     /// </summary>
-    private async Task<string> AskAsync(DriveStep step, ProcessState target, string name, IReadOnlyDictionary<string, int> values, IGameProcess process, CancellationToken cancellationToken)
+    private async Task<string> AskAsync(DriveStep step, ProcessState target, Func<string?> send, IGameProcess process, CancellationToken cancellationToken)
     {
         DateTimeOffset loadingUntil = time.GetUtcNow() + AnswerWait;
+        // The kit answers when a step is done, and some take as long as they say.
+        TimeSpan most = AnswerWait + (step is HandsStep hands && hands.Values.TryGetValue("ms", out string? ms)
+            ? TimeSpan.FromMilliseconds(int.Parse(ms, CultureInfo.InvariantCulture)) : TimeSpan.Zero);
         while (true)
         {
-            string id = monitor.SendCommand(target.ProcessId, name, values) ?? throw new DriveFailedException("\"" + step.Text + "\": " + target.Name + " isn't connected.");
+            string id = send() ?? throw new DriveFailedException("\"" + step.Text + "\": " + target.Name + " isn't connected.");
             CommandResult? result = null;
-            await UntilAsync(() => (result = target.Results.FirstOrDefault(each => each.RequestId == id)) is not null, AnswerWait, process,
-                "\"" + step.Text + "\": no answer in " + Seconds(AnswerWait), cancellationToken).ConfigureAwait(true);
+            await UntilAsync(() => (result = target.Results.FirstOrDefault(each => each.RequestId == id)) is not null, most, process,
+                "\"" + step.Text + "\": no answer in " + Seconds(most), cancellationToken).ConfigureAwait(true);
             if (result!.Ran)
             {
                 _hasActed = true;
                 return result.Message;
             }
-            if (_hasActed || time.GetUtcNow() >= loadingUntil)
-                throw new DriveFailedException("\"" + step.Text + "\": refused, " + result.Message + ".");
+            if (_hasActed || target.Hello!.Kit is not null || time.GetUtcNow() >= loadingUntil)
+                throw new DriveFailedException("\"" + step.Text + "\": " + (target.Hello!.Kit is null ? "refused, " : "") + result.Message + ".");
             await Task.Delay(AskAgain, time, cancellationToken).ConfigureAwait(true);
         }
     }

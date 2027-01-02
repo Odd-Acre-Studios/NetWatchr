@@ -36,3 +36,19 @@ TestResults/
 bin/
 obj/
 *.user
+
+# The Unity kit's test project: only what is written by hand. Unity makes the rest again.
+/Tests/UnityKit/Library/
+/Tests/UnityKit/Temp/
+/Tests/UnityKit/Logs/
+/Tests/UnityKit/Build/
+/Tests/UnityKit/UserSettings/
+/Tests/UnityKit/*.csproj
+/Tests/UnityKit/*.sln*
+/Tests/UnityKit/Packages/packages-lock.json
+/Tests/UnityKit/Packages/com.oddacre.netwatchr/
+/Tests/UnityKit/ProjectSettings/*
+!/Tests/UnityKit/ProjectSettings/ProjectSettings.asset
+!/Tests/UnityKit/ProjectSettings/ProjectVersion.txt
+/Tests/UnityKit/Assets/TextMesh Pro*
+/Tests/UnityKit/Assets/Game/Empty.unity*

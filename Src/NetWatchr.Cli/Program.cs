@@ -30,6 +30,14 @@ internal static class CliApp
                 .WithDescription("A single-player playtest: build, start the game, show its gameplay lines live, save the session.");
             config.AddCommand<Commands.DriveCommand>("drive")
                 .WithDescription("Play a game by a list of steps, off screen and without sound, and put its pictures on one sheet.");
+            config.AddBranch("kit", kit =>
+            {
+                kit.SetDescription("NetWatchr's kit inside a game: telemetry, a player's hands and pictures.");
+                kit.AddCommand<Commands.KitInstallCommand>("install")
+                    .WithDescription("Put the kit in a Unity game, or this NetWatchr's over an older one.");
+                kit.AddCommand<Commands.KitCheckCommand>("check")
+                    .WithDescription("Fail when a game's kit was changed or isn't this NetWatchr's (for CI).");
+            });
             config.AddCommand<Commands.CheckCommand>("check")
                 .WithDescription("The network check: a headless server and bot clients, their logs and telemetry checked (what CI runs).");
             config.AddCommand<Commands.CommandCommand>("command")

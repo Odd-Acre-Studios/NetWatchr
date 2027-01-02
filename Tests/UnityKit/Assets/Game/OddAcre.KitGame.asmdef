@@ -1,0 +1,5 @@
+{
+    "name": "OddAcre.KitGame",
+    "rootNamespace": "OddAcre.KitGame",
+    "references": [ "OddAcre.NetWatchr.Kit", "Unity.InputSystem", "Unity.TextMeshPro", "UnityEngine.UI" ]
+}

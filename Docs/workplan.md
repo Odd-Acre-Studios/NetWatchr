@@ -108,6 +108,15 @@ it's next touched, and take it off this list.
 
 ## Decisions (newest first)
 
+- **2027-01-02 (not released):** the first Unity kit, piece B1 of "Driving a game" (Matt: only in NetWatchr's repo, proven on a small Unity
+  project here, then a prompt for the first game's agent). Claude's choices: the kit is a package inside the game's `Packages` folder, copied
+  by `kit install` from the CLI, which carries the files; a game's copy is exactly the same or wrong. A driven game gets a real window on a
+  hidden Windows desktop instead of `-batchmode`, so that it gets its mouse and keyboard from Windows as a player's does. The kit presses by
+  events on those devices, and sends typed letters to the game's own window, since Unity's text fields read nothing else. The
+  game says where it really saves, and isn't played if that isn't the run's folder; so a game with the kit has no `--saves`. Only
+  a run that `drive` started can be played by steps: a person's game refuses. Words that are covered, disabled or on two buttons fail.
+- **2027-01-02:** to look at later: `command <label>` takes the newest process with that label from any game, so two sessions that both
+  drive a "local" game can quit each other's. Process ids are safe.
 - **2027-01-01:** games adapt to NetWatchr (Matt: "stable and extensible tooling", "no slop just to make a game not have to rework
   anything"). Commands may change for safety or so that every engine works, and each game that breaks is told. Proposed from that, and not
   built: one kit per engine, installed by NetWatchr, instead of each game's own telemetry and hands (`PLAN.md`, "The game kit").

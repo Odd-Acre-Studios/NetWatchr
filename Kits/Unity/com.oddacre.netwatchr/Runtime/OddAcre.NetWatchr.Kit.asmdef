@@ -1,0 +1,9 @@
+{
+    "name": "OddAcre.NetWatchr.Kit",
+    "rootNamespace": "OddAcre.NetWatchr",
+    "references": [ "Unity.InputSystem", "Unity.TextMeshPro", "UnityEngine.UI" ],
+    "overrideReferences": true,
+    "precompiledReferences": [ "Newtonsoft.Json.dll" ],
+    "autoReferenced": false,
+    "defineConstraints": [ "UNITY_EDITOR || DEVELOPMENT_BUILD" ]
+}

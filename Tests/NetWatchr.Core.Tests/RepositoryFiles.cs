@@ -14,7 +14,7 @@ internal static class RepositoryFiles
     ];
 
     /// <summary>Where to look. The repository root itself is walked for the root-level files.</summary>
-    public static readonly string[] AuthoredRoots = ["Src", "Tests", "Docs", "scripts", "conventions", ".github", ".githooks"];
+    public static readonly string[] AuthoredRoots = ["Src", "Kits", "Tests", "Docs", "scripts", "conventions", ".github", ".githooks"];
 
     /// <summary>Every authored file, skipping build output.</summary>
     public static IEnumerable<string> Authored()
@@ -58,11 +58,16 @@ internal static class RepositoryFiles
         return Authored().Where(file => file.StartsWith(src, StringComparison.OrdinalIgnoreCase));
     }
 
+    /// <summary>What Unity makes in the kit's test project, which git ignores.</summary>
+    private static readonly string[] MadeByUnity =
+        ["Library", "Temp", "Logs", "Build", "UserSettings", "ProjectSettings", "Packages", Path.Combine("Assets", "TextMesh Pro")];
+
     private static bool Generated(string file)
     {
         string separator = Path.DirectorySeparatorChar.ToString();
 
         return file.Contains(separator + "obj" + separator, StringComparison.Ordinal)
-            || file.Contains(separator + "bin" + separator, StringComparison.Ordinal);
+            || file.Contains(separator + "bin" + separator, StringComparison.Ordinal)
+            || MadeByUnity.Any(each => file.Contains(separator + "UnityKit" + separator + each + separator, StringComparison.Ordinal));
     }
 }

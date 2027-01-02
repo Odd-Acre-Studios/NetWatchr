@@ -208,10 +208,19 @@ code of its own for it. Without that line, the game is started by itself, as abo
 
 **Driving** (2027-01-01; the CLI's `drive`). `DriveScript` (Core) reads the steps, `DriveSession` (Core) starts the game and does
 them, `DrivePictures` (Platform, SkiaSharp) checks that a picture is finished and makes the sheet from `ContactSheet`'s layout.
-Steps go through the game's F1 table like `command`; `{run}` in an argument is the run's folder. An Unreal game runs with
+What a player does is a `HandsStep`, which the kit in a Unity game does (`KitInfo.Request`, one `hands` line on the telemetry socket,
+answered when it is done). `FirstUnrealHands` turns it into F1 commands for Unreal until that kit is there (B2). Other steps go through the
+game's F1 table like `command`; `{run}` in an argument is the run's folder. A Unity game (`UnityRules`) gets a window on a hidden Windows
+desktop (`LimitedProcess.StartUnseen`) and `-netwatchrRun`, which switches on the kit's hands, pictures and silence, and `-saveFolder`,
+which the game obeys and reports back in its `hello`. An Unreal game runs with
 `-RenderOffscreen -nosound`, its own `-UserDir` and its own sessions folder inside `<playtests>/<UTC>-drive/`, which also holds the
 logs, `shots/` and `sheet.png`. A Windows job ends the game if NetWatchr is killed; processes the game started itself are left
 out of it, so a hidden server can save and close. `PlaytestCleanup.PruneDrives` keeps the newest 20 driven runs of a game.
+
+**The kit** (2027-01-02; `Kits/Unity/com.oddacre.netwatchr`, guide in `Kits/Unity/README.md`). `NetWatchr.Platform` carries its files as
+resources and `KitFiles` installs and checks them in a game. A game that has it is checked for `OddAcre.NetWatchr.Kit` in its development builds and
+against it in its releases, instead of for its own telemetry assembly (`GameProject.TelemetryAssembly`). `Tests/UnityKit` is the
+Unity project it is tried on. It isn't part of `dotnet test` or CI, which have no Unity: run it when the kit changes (`CLAUDE.md`).
 
 **How much is kept** (2027-01-01): `PlaytestCleanup` (Platform) deletes the oldest sessions past 2 GB for all games
 together (`PlaytestRetention`, Core), single player's and multiplayer's alike, but never one from the last day or one with a

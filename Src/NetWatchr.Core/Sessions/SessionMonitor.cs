@@ -115,6 +115,13 @@ public sealed class SessionMonitor : IDisposable
         return requestId;
     }
 
+    /// <summary>Asks the kit in a game for a step with a player's hands; the request's id, or null if it isn't connected.</summary>
+    public string? SendHands(int processId, string step, IReadOnlyDictionary<string, string> values)
+    {
+        string requestId = "nw-" + (++_requests).ToString(CultureInfo.InvariantCulture);
+        return Send(processId, KitInfo.Request(requestId, step, values)) ? requestId : null;
+    }
+
     /// <summary>Sends a line to a process; false if it isn't connected.</summary>
     public bool Send(int processId, string line) =>
         _watched.TryGetValue(processId, out Watched? watched) && watched.Connection is { IsOpen: true } connection && connection.Send(line);

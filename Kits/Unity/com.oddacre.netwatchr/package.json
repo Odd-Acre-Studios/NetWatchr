@@ -1,0 +1,17 @@
+{
+  "name": "com.oddacre.netwatchr",
+  "version": "0.1.0",
+  "displayName": "NetWatchr kit",
+  "description": "What NetWatchr needs inside a game: telemetry, a player's hands and pictures. Installed by netwatchr-cli; never edit it in a game.",
+  "unity": "6000.0",
+  "author": { "name": "Odd Acre Studios" },
+  "dependencies": {
+    "com.unity.inputsystem": "6.7.0",
+    "com.unity.nuget.newtonsoft-json": "3.2.2",
+    "com.unity.ugui": "2.7.0",
+    "com.unity.modules.audio": "1.0.0",
+    "com.unity.modules.imageconversion": "1.0.0",
+    "com.unity.modules.screencapture": "1.0.0",
+    "com.unity.modules.uielements": "1.0.0"
+  }
+}
