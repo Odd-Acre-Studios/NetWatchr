@@ -50,7 +50,7 @@ public static class PlayRules
 
     /// <summary>What a playtest builds: a development build for a networked game (its F1 latency needs one), else the normal one.</summary>
     public static BuildKind BuildFor(GameProject game, Backend backend) =>
-        backend == Backend.Il2Cpp ? BuildKind.Il2Cpp : game.Networked ? BuildKind.Development : BuildKind.Release;
+        backend == Backend.Il2Cpp ? BuildKind.Il2Cpp : game.Networked || game.Engine == GameEngine.Unreal ? BuildKind.Development : BuildKind.Release;
 
     /// <param name="sessionFolder">The session's own folder, passed to the game as <c>-session</c> (not for a headless check).</param>
     public static IReadOnlyList<string> Arguments(GameProject game, PlayPlan plan, string? headlessLog, string? sessionFolder = null)

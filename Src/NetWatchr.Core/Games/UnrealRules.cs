@@ -40,7 +40,7 @@ public static partial class UnrealRules
     /// slow: an Unreal server took 80 seconds to start from one, and takes 3 from Docker's own storage. So each build is copied
     /// there once, and the two used last are kept. Unreal refuses to run as root.
     /// </summary>
-    private const string ServerScript =
+    internal const string ServerScript =
         "set -e; build=$(find /server -type f -printf '%s %T@ %P\\n' | sort | md5sum | cut -c1-12); " +
         "if [ ! -d /builds/$build ]; then copy=/builds/copy-$(hostname); cp -r /server $copy; " +
         "mv -T $copy /builds/$build 2>/dev/null || rm -rf $copy; fi; " +

@@ -78,11 +78,11 @@ public sealed record GameProject(string Folder, string Product, string Company, 
     /// <summary>The server's executable, inside its folder, as the container runs it.</summary>
     public string ServerExecutableName => Engine == GameEngine.Unreal ? ProjectName + "/Binaries/Linux/" + ProjectName + "Server" : Product + ".x86_64";
 
-    /// <summary>
-    /// Unreal: the game's own script that puts its Linux server in <see cref="ServerBuildFolder"/>. Its content has to be
-    /// prepared for Linux and its code compiled by an engine made from source, which each project knows how to do.
-    /// </summary>
-    public string ServerBuildScript => Path.Combine(Folder, "scripts", "build-server.ps1");
+    /// <summary>Where the release's server goes: with Unity into the game's folder, for people who run one.</summary>
+    public string ShippedServerFolder => Engine == GameEngine.Unreal ? Path.Combine(Folder, "Build", "LinuxServer-Release") : Path.Combine(BuildFolder, "LinuxServer");
+
+    /// <summary>Unreal: where its packaged Windows game goes, a development one and what ships.</summary>
+    public string PackageFolder(bool release) => Path.Combine(Folder, "Build", release ? "Release" : "WindowsClient");
 
     /// <summary>
     /// Where a networked game's Linux client goes (BuildScript.LinuxClientOutputFolder): the bots of a check on Linux,

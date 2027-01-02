@@ -52,6 +52,17 @@ public static partial class ArchitectureCheck
 
     private sealed record Found(string Name, string Path, IReadOnlyList<string> References);
 
+    /// <summary>The assemblies that are only the server's and only the client's, as the game declares them. None when it isn't split, or can't be read.</summary>
+    public static (IReadOnlyList<string> Server, IReadOnlyList<string> Client) Sides(string declaration)
+    {
+        List<string> problems = [];
+        using JsonDocument? document = Parse(FileName, declaration, problems);
+        if (document is null)
+            return ([], []);
+        Dictionary<string, Part> declared = Declared(document.RootElement, "assemblies", problems);
+        return ([.. declared.Values.Where(each => each.Role == Server).Select(each => each.Name)], [.. declared.Values.Where(each => each.Role == Client).Select(each => each.Name)]);
+    }
+
     /// <summary>Checks a Unity game: every assembly it has is declared, and uses only what it may.</summary>
     public static ArchitectureResult Unity(string declaration, IReadOnlyList<CodeFile> files)
     {

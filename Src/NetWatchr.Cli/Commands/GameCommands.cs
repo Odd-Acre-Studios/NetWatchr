@@ -32,6 +32,30 @@ internal sealed class BuildCommand : Command<BuildCommand.Settings>
         [CommandOption("--release")]
         [Description("A release build (no network emulation, no telemetry) instead of a development one.")]
         public bool Release { get; init; }
+
+        [CommandOption("--only <WHAT>")]
+        [Description("One program: game (Windows), server (Linux), linux-client (Unity) or package (Unreal: the game as players get it). Without it, all that a session runs.")]
+        public string? Only { get; init; }
+
+        [CommandOption("--il2cpp")]
+        [Description("Unity: whether the game also builds with IL2CPP, as a release, into its own folder.")]
+        public bool Il2Cpp { get; init; }
+
+        public override ValidationResult Validate() =>
+            Only is not (null or "game" or "server" or "linux-client" or "package") ? ValidationResult.Error("--only is game, server, linux-client or package.")
+            : Il2Cpp && (Release || Only is not null) ? ValidationResult.Error("--il2cpp goes alone: it is a release of the Windows game.")
+            : Release && Only is ("linux-client" or "package") ? ValidationResult.Error("--only " + Only + " is always a development build.")
+            : ValidationResult.Success();
+
+        /// <summary>The one kind asked for, or null for all that a session runs.</summary>
+        public BuildKind? Kind => Il2Cpp ? BuildKind.Il2Cpp : Only switch
+        {
+            "server" => Release ? BuildKind.LinuxServerRelease : BuildKind.LinuxServer,
+            "linux-client" => BuildKind.LinuxClient,
+            "package" => BuildKind.Packaged,
+            "game" => Release ? BuildKind.Release : BuildKind.Development,
+            _ => Release ? BuildKind.Release : null,
+        };
     }
 
     public override int Execute(CommandContext context, Settings settings, CancellationToken cancellationToken)
@@ -41,10 +65,21 @@ internal sealed class BuildCommand : Command<BuildCommand.Settings>
             AnsiConsole.MarkupLine("[red]" + Markup.Escape(settings.Folder + ": " + problem) + "[/]");
             return 1;
         }
-        var builder = new GameBuilder(new UnityWorkspace(), TimeProvider.System, Cli.Log());
-        BuildResult result = CliLoop.Run(
-            () => builder.BuildForSessionsAsync(game, settings.Release ? BuildKind.Release : BuildKind.Development, new Progress(), cancellationToken),
-            () => { }, TimeSpan.FromSeconds(1));
+        GameBuilder builder = new(new UnityWorkspace(), TimeProvider.System, Cli.Log());
+        using StopSignal stop = new(cancellationToken);
+        BuildResult result;
+        try
+        {
+            result = CliLoop.Run(
+                () => settings.Kind is { } kind ? builder.BuildAsync(game, kind, new Progress(), stop.Token) : builder.BuildForSessionsAsync(game, BuildKind.Development, new Progress(), stop.Token),
+                () => { }, TimeSpan.FromSeconds(1));
+        }
+        catch (OperationCanceledException)
+        {
+            return ProjectCheckText.Fail("stopped before it was built.");
+        }
+        if (BuildServer.IsHere)
+            BuildServer.Show(result.Logs, result.CrashLogs, BuildServer.Temporary, Console.Out);
         AnsiConsole.MarkupLine((result.Succeeded ? "[green]" : "[red]") + Markup.Escape(result.Message) + "[/]  [grey]" + Markup.Escape(result.LogPath) + "[/]");
         return result.Succeeded ? 0 : 1;
     }

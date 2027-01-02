@@ -25,6 +25,12 @@ public sealed record GameManifest(IReadOnlySet<string> Checks, string? Tooling =
     /// </summary>
     public IReadOnlyList<string> DotnetTests { get; init; } = [];
 
+    /// <summary>
+    /// Names of the game's own code, such as an assembly or a class, that only development builds may hold (<c>"developmentOnly": ["DebugPanel"]</c>).
+    /// NetWatchr's telemetry needs no mention.
+    /// </summary>
+    public IReadOnlyList<string> DevelopmentOnly { get; init; } = [];
+
     public const int DefaultWidth = 1600;
     public const int DefaultHeight = 900;
 
@@ -100,7 +106,15 @@ public sealed record GameManifest(IReadOnlySet<string> Checks, string? Tooling =
                     dotnetTests.Add(folder);
                 }
             }
-            return (new GameManifest(checks, tooling, width, height, onServer) { DotnetTests = dotnetTests }, null);
+
+            List<string> developmentOnly = [];
+            if (root.TryGetProperty("developmentOnly", out JsonElement names))
+            {
+                if (names.ValueKind != JsonValueKind.Array || names.EnumerateArray().Any(each => each.ValueKind != JsonValueKind.String || string.IsNullOrWhiteSpace(each.GetString())))
+                    return (null, FileName + ": developmentOnly must be a list of names in the game's code, such as DebugPanel");
+                developmentOnly.AddRange(names.EnumerateArray().Select(each => each.GetString()!));
+            }
+            return (new GameManifest(checks, tooling, width, height, onServer) { DotnetTests = dotnetTests, DevelopmentOnly = developmentOnly }, null);
         }
     }
 

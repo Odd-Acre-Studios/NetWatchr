@@ -29,6 +29,9 @@ public sealed partial class UnityRunner(IBuildWorkspace workspace, TimeProvider 
     /// <summary>What a run that was stopped for taking too long ends with, as the timeout command does.</summary>
     public const int OverLimit = 124;
 
+    /// <summary>On a build server nobody is there to see that one hangs.</summary>
+    public static readonly TimeSpan MostOnBuildServer = TimeSpan.FromMinutes(30);
+
     public const string InUse = "The project is open in another Unity. Close it first.";
 
     public const string CrashFolder = "unity-crashes";
@@ -77,11 +80,14 @@ public sealed partial class UnityRunner(IBuildWorkspace workspace, TimeProvider 
         Crashes.Where(each => each.ExitCodes.Contains(exitCode) || each.Lines?.IsMatch(text) == true).ToList();
 
     /// <param name="what">What it is for, in progress messages: "Building Example (development)".</param>
+    /// <param name="target">The build target in the arguments, whose Library this needs.</param>
     /// <param name="output">A file that only this run may have written, removed before each run.</param>
-    /// <param name="most">How long a run may take, or null for as long as it likes.</param>
-    public async Task<UnityEnd> RunAsync(GameProject game, string what, string kind, string editor, IReadOnlyList<string> arguments, string logPath, string? output,
-        TimeSpan? most, IProgress<string>? progress, CancellationToken cancellationToken)
+    public async Task<UnityEnd> RunAsync(GameProject game, string what, string kind, string editor, IReadOnlyList<string> arguments, string target, string logPath, string? output,
+        IProgress<string>? progress, CancellationToken cancellationToken)
     {
+        TimeSpan? most = workspace.IsBuildServer ? MostOnBuildServer : null;
+        if (workspace.IsBuildServer && !IsOpen())
+            UnityLibrary.Switch(workspace, game.Folder, target, progress);
         Dictionary<string, byte[]> before = Rewritten.Select(each => Path.Combine(game.Folder, each))
             .Select(path => (path, bytes: workspace.ReadBytes(path))).Where(each => each.bytes is not null).ToDictionary(each => each.path, each => each.bytes!, StringComparer.Ordinal);
         List<string> kept = [];
@@ -89,7 +95,7 @@ public sealed partial class UnityRunner(IBuildWorkspace workspace, TimeProvider 
         {
             // Or an old log's last lines, or an old run's results, would be taken for this one's.
             // Unity itself only exits with 1 then, and its log says nothing about it. It holds this file open for as long as it has the project.
-            if (workspace.IsInUse(Path.Combine(game.Folder, "Temp", "UnityLockfile")) || !workspace.DeleteFile(logPath) || (output is not null && !workspace.DeleteFile(output)))
+            if (IsOpen() || !workspace.DeleteFile(logPath) || (output is not null && !workspace.DeleteFile(output)))
                 return new UnityEnd(1, run, false, false, "", kept) { ProjectInUse = true };
             progress?.Report(F($"{what} with Unity {game.EngineVersion}, run {run}..."));
             log.BuildStarted(game.Product, kind, run);
@@ -100,7 +106,7 @@ public sealed partial class UnityRunner(IBuildWorkspace workspace, TimeProvider 
             }
             finally
             {
-                PutBack(before);
+                PutBack(before, progress);
             }
             string text = workspace.ReadText(logPath) ?? "";
             if (ended.Run.LargestProcess > 0)
@@ -132,6 +138,8 @@ public sealed partial class UnityRunner(IBuildWorkspace workspace, TimeProvider 
                 workspace.DeleteFolder(Path.Combine([game.Folder, .. cache.Split('/')]));
             progress?.Report("Unity's own tools crashed (" + names + "), not the game; running Unity again.");
         }
+
+        bool IsOpen() => workspace.IsInUse(Path.Combine(game.Folder, "Temp", "UnityLockfile"));
     }
 
     private enum Stop
@@ -149,7 +157,7 @@ public sealed partial class UnityRunner(IBuildWorkspace workspace, TimeProvider 
     {
         using CancellationTokenSource stop = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         DateTimeOffset began = time.GetUtcNow();
-        Task<CompileRun> running = workspace.RunEditorAsync(editor, arguments, stop.Token);
+        Task<CompileRun> running = workspace.RunEditorAsync(editor, arguments, null, stop.Token);
         DateTimeOffset? doneAt = null;
         (int ExitCode, TimeSpan Grace) done = default;
         while (!running.IsCompleted)
@@ -193,12 +201,15 @@ public sealed partial class UnityRunner(IBuildWorkspace workspace, TimeProvider 
             progress?.Report("Windows hasn't finished stopping Unity. The project may stay locked until it has.");
     }
 
-    private void PutBack(Dictionary<string, byte[]> before)
+    private void PutBack(Dictionary<string, byte[]> before, IProgress<string>? progress)
     {
         foreach ((string path, byte[] bytes) in before)
         {
             if (workspace.ReadBytes(path) is not { } now || !now.AsSpan().SequenceEqual(bytes))
+            {
                 workspace.WriteBytes(path, bytes);
+                progress?.Report("Put " + Path.GetFileName(path) + " back as it was: Unity had changed it.");
+            }
         }
     }
 

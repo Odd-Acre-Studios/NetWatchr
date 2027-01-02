@@ -47,8 +47,9 @@ public sealed class GameTesterTests
     [Fact]
     public async Task OnABuildServerNothingDraws()
     {
+        _workspace.IsBuildServer = true;
         _workspace.Editor(0, Licensed, Good);
-        await Test(Unity, new TestPlan(UnityTests.PlayMode, InCi: true));
+        await Test(Unity, new TestPlan(UnityTests.PlayMode));
         _workspace.Ran.Single().Should().Contain("-nographics");
     }
 
@@ -169,10 +170,11 @@ public sealed class GameTesterTests
     [Fact]
     public async Task OnABuildServerARunThatHangsIsStoppedAndFails()
     {
+        _workspace.IsBuildServer = true;
         _workspace.Editor(null, Licensed, null);
-        (await Test(Unity, new TestPlan(InCi: true))).Message.Should().Contain("took too long");
+        (await Test(Unity, new TestPlan())).Message.Should().Contain("took too long");
         _workspace.Editor(null, "", null);
-        (await Test(Unreal, new TestPlan(InCi: true))).Message.Should().Contain("took over 30 minutes");
+        (await Test(Unreal, new TestPlan())).Message.Should().Contain("took over 30 minutes");
         _workspace.Stopped.Should().Be(2);
     }
 
@@ -280,7 +282,7 @@ public sealed class GameTesterTests
 
         public string? EditorPath(string unityVersion) => "unity.exe";
 
-        public Task<CompileRun> RunEditorAsync(string editor, IReadOnlyList<string> arguments, CancellationToken cancellationToken)
+        public Task<CompileRun> RunEditorAsync(string editor, IReadOnlyList<string> arguments, IReadOnlyDictionary<string, string>? environment, CancellationToken cancellationToken)
         {
             Ran.Add(arguments);
             (int? exitCode, string log, string? results) = _next.Dequeue();
@@ -299,13 +301,19 @@ public sealed class GameTesterTests
             return hung.Task;
         }
 
-        public Task<CompileRun> CompileAsync(string tool, IReadOnlyList<string> arguments, CancellationToken cancellationToken)
+        public Task<CompileRun> CompileAsync(string tool, IReadOnlyList<string> arguments, CompileLimits limits, IReadOnlyDictionary<string, string>? environment, CancellationToken cancellationToken)
         {
             Compiled++;
             return Task.FromResult(new CompileRun(0, false, 0));
         }
 
-        public Task<int> RunScriptAsync(string shell, IReadOnlyList<string> arguments, CancellationToken cancellationToken) => throw new InvalidOperationException();
+        public bool IsBuildServer { get; set; }
+        public string? EnvironmentVariable(string name) => null;
+        IReadOnlyList<string> IBuildWorkspace.Files(string folder, string pattern) => [];
+        public bool MoveFolder(string from, string to) => false;
+        public long? MirrorFolder(string from, string to, IReadOnlyList<string> leave) => null;
+        public (string Path, DateTimeOffset At)? LastChange(IReadOnlyList<string> paths) => null;
+
         public Task<(int ExitCode, string Output)> RunForTextAsync(string tool, IReadOnlyList<string> arguments, string folder, CancellationToken cancellationToken) => Task.FromResult(Dotnet);
         public string? ReadText(string path) => Files.GetValueOrDefault(path);
         public byte[]? ReadBytes(string path) => null;

@@ -538,7 +538,7 @@ public sealed partial class GamesViewModel : ObservableObject
     private Task BuildRelease() => Run(async (game, cancel) =>
     {
         _host.Log.UserAction("build (release) " + game.Product);
-        await Build(game, BuildKind.Release, cancel);
+        await Built(_host.Builder.BuildAsync(game, BuildKind.Release, new Progress<string>(Say), cancel));
     });
 
     private bool CanLaunch() => !Busy && SelectedGame?.Game is { Networked: true };
@@ -619,9 +619,12 @@ public sealed partial class GamesViewModel : ObservableObject
         _work?.Cancel();
     }
 
-    private async Task<bool> Build(GameProject game, BuildKind kind, CancellationToken cancel)
+    /// <summary>Builds what a session of it runs.</summary>
+    private Task<bool> Build(GameProject game, BuildKind kind, CancellationToken cancel) => Built(_host.Builder.BuildForSessionsAsync(game, kind, new Progress<string>(Say), cancel));
+
+    private async Task<bool> Built(Task<BuildResult> building)
     {
-        BuildResult result = await _host.Builder.BuildForSessionsAsync(game, kind, new Progress<string>(Say), cancel);
+        BuildResult result = await building;
         Say("Log: " + result.LogPath);
         return result.Succeeded;
     }

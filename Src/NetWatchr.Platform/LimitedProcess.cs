@@ -24,7 +24,7 @@ internal static partial class LimitedProcess
     private const uint AllAccess = 0x10000000;
 
     public static async Task<CompileRun> RunAsync(string file, IReadOnlyList<string> arguments, long processMemory, TimeSpan time, CancellationToken cancellationToken,
-        bool endsAll = true)
+        bool endsAll = true, IReadOnlyDictionary<string, string>? environment = null)
     {
         cancellationToken.ThrowIfCancellationRequested();
         using SafeFileHandle job = CreateJobObject(0, 0);
@@ -33,7 +33,7 @@ internal static partial class LimitedProcess
         Must(SetInformationJobObject(job, ExtendedLimits, ref limits, Marshal.SizeOf<Extended>()));
 
         // Suspended until it is in the job, so that nothing it starts can slip out.
-        Made made = Create(CommandLine(file, arguments), EnvironmentBlock(endsAll), null, null, Suspended | UnicodeEnvironment | NoWindow);
+        Made made = Create(CommandLine(file, arguments), EnvironmentBlock(endsAll, environment), null, null, Suspended | UnicodeEnvironment | NoWindow);
         using var handle = new SafeProcessHandle(made.Process, ownsHandle: true);
         using var thread = new SafeFileHandle(made.Thread, ownsHandle: true);
         Process process;
@@ -168,7 +168,7 @@ internal static partial class LimitedProcess
     /// This process's environment and, when all of it ends together, no build helpers that stay behind for the next build: they would end with this
     /// job while another project's build may be using them.
     /// </summary>
-    private static string EnvironmentBlock(bool withoutHelpers)
+    private static string EnvironmentBlock(bool withoutHelpers, IReadOnlyDictionary<string, string>? more = null)
     {
         var all = new SortedDictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         foreach (DictionaryEntry each in Environment.GetEnvironmentVariables())
@@ -178,6 +178,8 @@ internal static partial class LimitedProcess
             all["MSBUILDDISABLENODEREUSE"] = "1";
             all["UseSharedCompilation"] = "false";
         }
+        foreach ((string name, string value) in more ?? new Dictionary<string, string>())
+            all[name] = value;
         var block = new StringBuilder();
         foreach ((string name, string value) in all)
             block.Append(name).Append('=').Append(value).Append('\0');

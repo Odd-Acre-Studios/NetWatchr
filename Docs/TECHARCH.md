@@ -47,7 +47,7 @@ GitHub release `v<version>`.
 
 The game's `<tooling>.Telemetry` assembly (Firefly Row: `OddAcre.FireflyRow.Tooling.Telemetry`; the template
 `unity-game-template`: `OddAcre.Template.Tooling.Telemetry`), compiled only into the editor and development builds
-(its define constraint; the game's `build.ps1` fails a release build that contains it). The composition root starts
+(its define constraint; `build` fails a release that contains it). The composition root starts
 one `TelemetryHub` per process (server, each client, a host).
 
 NetWatchr reads the tooling namespace from the game's `netwatchr.json` (`tooling`), else from its assembly
@@ -58,7 +58,7 @@ template's `OddAcre.Template.Tooling`. Builds run `<tooling>.Editor.BuildScript`
 **A game's manifest (0.18.0).** `netwatchr.json` at the project's root (`GameManifest`), every field optional:
 `checks` (the gameplay rules of the network check the game turns on: `same-world`, `confirmed`, `own-inventory`,
 `no-flip-flops`, `own-belongings`, `bound-items`, `others-see-swings`; rules 1, 2, 7 and 8 always run), `tooling`,
-`window` (`width`, `height` of a watched player), `dotnetTests` (folders with plain .NET tests, for `test`), and `singlePlayer` (`"server"`: see Single player). A mistake in it (an unknown rule) makes the game unusable with
+`window` (`width`, `height` of a watched player), `dotnetTests` (folders with plain .NET tests, for `test`), `developmentOnly` (names in the game's code that no release may hold), and `singlePlayer` (`"server"`: see Single player). A mistake in it (an unknown rule) makes the game unusable with
 the reason shown, never a rule silently skipped. Having one is what makes a project a game to `GameDiscovery`: the
 games folder and the apps folder in the settings are looked in at start and on Refresh; games Matt hid
 (`HiddenGames`, saved as `removedGames`, its older name) keep their place and show only under the Hidden and All filters
@@ -125,15 +125,18 @@ All in Core, behind interfaces Platform implements; the app's Games page and the
   from one on a drive that isn't connected, which stays.
 - **Godot games** (`GodotProjectReader`, 2027-01-01): read from `project.godot` and listed. `GameProject.Unsupported` says
   why one can't be built or started yet; the app turns its buttons off and the CLI refuses with the same sentence.
-- **Builds** (`GameBuilder`; `UnityWorkspace`): the template's `BuildScript.PerformDevelopmentBuild`/`PerformBuild`
-  in batch mode, logging to the game's `Logs/build-Win64-Mono.log`. The editor is found as the Unity Hub keeps them
-  (`UNITY_ROOT`, the Hub's editors-folder setting, its default folder). `UnityRunner` runs it, as it does for `test`: a crash of Unity or
-  one of its tools is retried up to twice (for Burst's, IN-163542, with `Library/BurstCache` cleared), its log kept in `Logs/unity-crashes/`, and
-  `ProjectSettings.asset` and the render pipeline's global settings are put back after every run;
-  a player whose settings have Burst off is built with it off in the editor too. The editor runs within `EditorLimits`
-  (0.23.0): 40 GB for each process, not run again when it reaches that, its log kept in `Logs/memory-stops/`;
-  then NetWatchr's telemetry must be in a development build and in no other. The same rules as the template's
-  `build.ps1`, in C#, until M5.
+- **Builds** (`GameBuilder`; `UnityWorkspace`): one method of the game's build script for each kind (`GameBuilder.Method`), in batch mode, each with
+  its own log in `Logs/`. The editor is found as the Unity Hub keeps them (`UNITY_ROOT`, the Hub's editors-folder setting, its default folder).
+  `UnityRunner` runs it, as it does for `test`: a crash of Unity or one of its tools is retried up to twice (for Burst's, IN-163542, with
+  `Library/BurstCache` cleared), its log kept in `Logs/unity-crashes/`, and `ProjectSettings.asset` and the render pipeline's global settings are put
+  back after every run; a player whose settings have Burst off is built with it off in the editor too. The editor runs within `EditorLimits`
+  (0.23.0): 40 GB for each process, not run again when it reaches that, its log kept in `Logs/memory-stops/`.
+- **What came out is looked at** (`UnityBuildCheck`, 2027-01-02): the log's `Build succeeded: ` line and the program, named for the product; NetWatchr's telemetry,
+  and every name in the manifest's `developmentOnly`, in development builds and in no release (the names are searched for in the assemblies, or in
+  IL2CPP's metadata); and, in a game whose `architecture/modules.json` declares a `composition-server` or `composition-client`, each part only where it belongs, the
+  server beside the Windows game (`Build/Win64/Server`) included. A development server may lack a `developmentOnly` name; the development game may not.
+- **A build server** (`UnityLibrary`): each of Unity's targets keeps its own Library. The one in use is `Library`; the other waits as `Library-Win64` or
+  `Library-Linux64`, which ignore themselves in git. `Library/netwatchr-target.txt` says which it is. A Unity run is stopped after 30 minutes.
 - **Unreal games** (`UnrealProjectReader`, `UnrealRules`, `UnrealBuilder`; `UnrealEngines` in Platform): beside
   Unity's code, not mixed into it; `GameProject.Engine` says which applies. The project is the folder's `.uproject`, its
   name and version `Config/DefaultGame.ini`'s, and its engine the one its `EngineAssociation` names (`UE_ROOT`, then
@@ -141,8 +144,11 @@ All in Core, behind interfaces Platform implements; the app's Games page and the
   game's `Logs/build-Win64-Unreal.log`; a build that worked leaves `Binaries/Win64/netwatchr-build.txt`, and the build
   is stale when any source is newer. It compiles within `CompileLimits` (0.22.0): `LimitedProcess` runs it in a Windows job
   where each process may commit 16 GB, all of it ends after 30 minutes or with NetWatchr, and it runs once more only if the
-  compiler itself broke. Then the game's own `scripts/build-server.ps1` puts its Linux dedicated server in
-  `Build/LinuxServer`, since its content must be prepared for Linux and Epic's launcher engine can't compile servers.
+  compiler itself broke. `UnrealPackager` makes what runs without the editor: the Linux server in `Build/LinuxServer`, the packaged Windows game in
+  `Build/WindowsClient` (development) or `Build/Release` (Shipping). The installed engine prepares the content while the code compiles (at most 2 hours; one after the other on a build server, which has 16 GB), then `RunUAT`
+  puts them together (at most 10 minutes, tried twice). Servers, and games whose target is `TargetType.Client`, are compiled by an engine made from source (`UE_SOURCE`,
+  or `<engine>_Source`); Linux also needs Epic's compiler (`LINUX_MULTIARCH_ROOT`, or `LinuxToolchain` beside the engines). The result is looked at before it replaces
+  the last one: a program, every map of `Content/World/Maps`, no Windows server. A server that nothing changed for isn't built again (`built.txt`).
   `UnrealEditor <uproject> -game` is a player. The server runs in a container as a Unity game's does, never as a
   Windows process: not as root (Unreal refuses to), each build copied once into a Docker volume (it starts in 3 seconds from there, in 80
   from a mounted Windows folder), the project's `Saved` mounted so saves stay there, its ports open to

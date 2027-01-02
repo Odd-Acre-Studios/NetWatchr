@@ -223,7 +223,7 @@ public sealed class GameBuilderTests
         public Queue<(int Exit, string Log)> Runs { get; } = new();
         public List<IReadOnlyList<string>> Arguments { get; } = [];
         public List<string> Editors { get; } = [];
-        public HashSet<string> Files { get; } = [];
+        public HashSet<string> Files { get; } = [Game.Executable];
         public Dictionary<string, byte[]> Bytes { get; } = [];
         public List<string> Deleted { get; } = [];
         public Action? OnRun { get; set; }
@@ -241,15 +241,13 @@ public sealed class GameBuilderTests
 
         public bool Stopped { get; private set; }
 
-        public Task<int> RunScriptAsync(string shell, IReadOnlyList<string> arguments, CancellationToken cancellationToken) =>
-            throw new InvalidOperationException("Unity has no script.");
 
         /// <summary>The most memory the editor took.</summary>
         public long Largest { get; set; }
 
         public List<(string From, string To)> Copied { get; } = [];
 
-        public Task<CompileRun> RunEditorAsync(string editor, IReadOnlyList<string> arguments, CancellationToken cancellationToken)
+        public Task<CompileRun> RunEditorAsync(string editor, IReadOnlyList<string> arguments, IReadOnlyDictionary<string, string>? environment, CancellationToken cancellationToken)
         {
             Arguments.Add(arguments);
             OnRun?.Invoke();
@@ -266,8 +264,15 @@ public sealed class GameBuilderTests
             return hung.Task;
         }
 
-        public Task<CompileRun> CompileAsync(string tool, IReadOnlyList<string> arguments, CancellationToken cancellationToken) =>
+        public Task<CompileRun> CompileAsync(string tool, IReadOnlyList<string> arguments, CompileLimits limits, IReadOnlyDictionary<string, string>? environment, CancellationToken cancellationToken) =>
             throw new InvalidOperationException("Unity compiles in its editor.");
+
+        public bool IsBuildServer { get; set; }
+        public string? EnvironmentVariable(string name) => null;
+        IReadOnlyList<string> IBuildWorkspace.Files(string folder, string pattern) => [];
+        public bool MoveFolder(string from, string to) => false;
+        public long? MirrorFolder(string from, string to, IReadOnlyList<string> leave) => null;
+        public (string Path, DateTimeOffset At)? LastChange(IReadOnlyList<string> paths) => null;
 
         public Task<(int ExitCode, string Output)> RunForTextAsync(string tool, IReadOnlyList<string> arguments, string folder, CancellationToken cancellationToken) =>
             throw new InvalidOperationException("A build has no program that is read.");

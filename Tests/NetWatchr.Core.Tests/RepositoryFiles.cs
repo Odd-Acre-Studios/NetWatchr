@@ -60,10 +60,10 @@ internal static class RepositoryFiles
 
     /// <summary>What Unity makes in the kit's test project, which git ignores.</summary>
     private static readonly string[] MadeByUnity =
-        ["Library", "Temp", "Logs", "Build", "UserSettings", "ProjectSettings", "Packages", Path.Combine("Assets", "TextMesh Pro")];
+        ["Library", "Library-Win64", "Library-Linux64", "Temp", "Logs", "Build", "UserSettings", "ProjectSettings", "Packages", Path.Combine("Assets", "TextMesh Pro")];
 
     /// <summary>What Unreal makes in its test project, which git ignores.</summary>
-    private static readonly string[] MadeByUnreal = ["Binaries", "DerivedDataCache", "Intermediate", "Logs", "Saved", "TestResults"];
+    private static readonly string[] MadeByUnreal = ["Binaries", "Build", "DerivedDataCache", "Intermediate", "Logs", "Saved", "TestResults"];
 
     private static bool Generated(string file)
     {

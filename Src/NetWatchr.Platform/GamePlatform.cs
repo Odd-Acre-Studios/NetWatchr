@@ -116,14 +116,18 @@ public sealed class UnityWorkspace : IBuildWorkspace
         yield return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "Unity", "Hub", "Editor");
     }
 
-    public async Task<CompileRun> RunEditorAsync(string editor, IReadOnlyList<string> arguments, CancellationToken cancellationToken) =>
+    public bool IsBuildServer => BuildServer.IsHere;
+
+    public string? EnvironmentVariable(string name) => Environment.GetEnvironmentVariable(name);
+
+    public async Task<CompileRun> RunEditorAsync(string editor, IReadOnlyList<string> arguments, IReadOnlyDictionary<string, string>? environment, CancellationToken cancellationToken) =>
         // The limits are Windows' own; elsewhere the editor runs without them. What it leaves behind stays: Unity's license
         // helper serves every Unity on the machine, other projects' included.
         OperatingSystem.IsWindows()
-            ? await LimitedProcess.RunAsync(editor, arguments, EditorLimits.ProcessMemory, Timeout.InfiniteTimeSpan, cancellationToken, endsAll: false).ConfigureAwait(false)
-            : new CompileRun(await RunScriptAsync(editor, arguments, cancellationToken).ConfigureAwait(false), false, 0);
+            ? await LimitedProcess.RunAsync(editor, arguments, EditorLimits.ProcessMemory, Timeout.InfiniteTimeSpan, cancellationToken, endsAll: false, environment).ConfigureAwait(false)
+            : new CompileRun(await RunPlainAsync(editor, arguments, cancellationToken).ConfigureAwait(false), false, 0);
 
-    public async Task<int> RunScriptAsync(string shell, IReadOnlyList<string> arguments, CancellationToken cancellationToken)
+    private static async Task<int> RunPlainAsync(string shell, IReadOnlyList<string> arguments, CancellationToken cancellationToken)
     {
         var start = new ProcessStartInfo(shell) { UseShellExecute = false, CreateNoWindow = true };
         foreach (string argument in arguments)
@@ -141,11 +145,12 @@ public sealed class UnityWorkspace : IBuildWorkspace
         return process.ExitCode;
     }
 
-    public async Task<CompileRun> CompileAsync(string tool, IReadOnlyList<string> arguments, CancellationToken cancellationToken) =>
-        // Unreal's Build.bat is for Windows only, and so are the limits.
+    public async Task<CompileRun> CompileAsync(string tool, IReadOnlyList<string> arguments, CompileLimits limits, IReadOnlyDictionary<string, string>? environment,
+        CancellationToken cancellationToken) =>
+        // Unreal's batch files are for Windows only, and so are the limits.
         OperatingSystem.IsWindows()
-            ? await LimitedProcess.RunAsync(tool, arguments, CompileLimits.Ours.ProcessMemory, CompileLimits.Ours.Time, cancellationToken).ConfigureAwait(false)
-            : new CompileRun(await RunScriptAsync(tool, arguments, cancellationToken).ConfigureAwait(false), false, 0);
+            ? await LimitedProcess.RunAsync(tool, arguments, limits.ProcessMemory, limits.Time, cancellationToken, environment: environment).ConfigureAwait(false)
+            : new CompileRun(await RunPlainAsync(tool, arguments, cancellationToken).ConfigureAwait(false), false, 0);
 
     public async Task<(int ExitCode, string Output)> RunForTextAsync(string tool, IReadOnlyList<string> arguments, string folder, CancellationToken cancellationToken)
     {
@@ -202,7 +207,11 @@ public sealed class UnityWorkspace : IBuildWorkspace
 
     public byte[]? ReadBytes(string path) => File.Exists(path) ? File.ReadAllBytes(path) : null;
 
-    public void WriteBytes(string path, byte[] bytes) => File.WriteAllBytes(path, bytes);
+    public void WriteBytes(string path, byte[] bytes)
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        File.WriteAllBytes(path, bytes);
+    }
 
     public bool IsInUse(string path)
     {
@@ -250,6 +259,34 @@ public sealed class UnityWorkspace : IBuildWorkspace
     public bool FileExists(string path) => File.Exists(path);
 
     public bool FolderExists(string path) => Directory.Exists(path);
+
+    public IReadOnlyList<string> Files(string folder, string pattern) =>
+        Directory.Exists(folder) ? [.. Directory.EnumerateFiles(folder, pattern, SearchOption.AllDirectories).Order(StringComparer.Ordinal)] : [];
+
+    public bool MoveFolder(string from, string to)
+    {
+        try
+        {
+            Directory.Move(from, to);
+            return true;
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
+    }
+
+    public long? MirrorFolder(string from, string to, IReadOnlyList<string> leave) => FolderMirror.Make(from, to, leave);
+
+    public (string Path, DateTimeOffset At)? LastChange(IReadOnlyList<string> paths)
+    {
+        FileInfo? last = paths.Where(Directory.Exists).SelectMany(each => new DirectoryInfo(each).EnumerateFiles("*", SearchOption.AllDirectories))
+            .Concat(paths.Where(File.Exists).Select(each => new FileInfo(each))).MaxBy(When);
+        return last is null ? null : (last.FullName, When(last));
+
+        // Both dates: a file copied, or switched to in git, can be older than when it got here.
+        static DateTime When(FileInfo file) => file.LastWriteTimeUtc > file.CreationTimeUtc ? file.LastWriteTimeUtc : file.CreationTimeUtc;
+    }
 }
 
 /// <summary>Starts game processes as play-net.ps1 does, with their console output read and dropped.</summary>

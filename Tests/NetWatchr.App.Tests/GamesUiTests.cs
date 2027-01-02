@@ -404,6 +404,8 @@ public sealed class GamesUiTests : IDisposable
         using UiHarness ui = Start(_folder);
         ui.Builds.Files.Add(Path.Combine(_folder, "Build", "Win64", "Test Game_Data", "Managed", "OddAcre.Template.Tooling.Telemetry.dll"));
         ui.Builds.Files.Add(Path.Combine(_folder, "Build", "LinuxServer", "Test Game_Data", "Managed", "OddAcre.Template.Tooling.Telemetry.dll"));
+        ui.Builds.Files.Add(Path.Combine(_folder, "Build", "Win64", "Test Game.exe"));
+        ui.Builds.Files.Add(Path.Combine(_folder, "Build", "LinuxServer", "Test Game.x86_64"));
         ui.Click(ui.Named<Button>("BuildDevelopmentButton"));
         ui.Run(TimeSpan.FromSeconds(1));
 

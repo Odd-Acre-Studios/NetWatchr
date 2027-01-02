@@ -1,0 +1,208 @@
+using Microsoft.Extensions.Time.Testing;
+using NetWatchr.Core.Diagnostics;
+using NetWatchr.Core.Games;
+
+namespace NetWatchr.Core.Tests;
+
+/// <summary><b>What breaks if these fail:</b> an Unreal game's server or release can't be made, is made from the wrong engine, or replaces one that worked with a broken one.</summary>
+public sealed class UnrealPackagerTests
+{
+    private static readonly string Engine = Path.Combine("U", "UE_5.9");
+    private static readonly GameProject Game = new("G", "Example Raid", "Odd Acre Studios", "0.1.0", "5.9", true) { Engine = GameEngine.Unreal, EngineFolder = Engine, ProjectName = "Raid" };
+    private readonly MemoryWorkspace _workspace = new();
+    private readonly FakeTimeProvider _time = new(new DateTimeOffset(2027, 1, 2, 5, 0, 0, TimeSpan.Zero));
+    private readonly List<string> _said = [];
+
+    public UnrealPackagerTests()
+    {
+        foreach (string engine in new[] { Engine, Engine + "_Source" })
+            _workspace.Disk[Path.Combine(engine, "Engine", "Build", "BatchFiles", "Build.bat")] = "";
+        _workspace.Disk[Path.Combine(Engine + "_Source", "Engine", "Config", "Linux", "Linux_SDK.json")] = """{ "MainVersion": "v26" }""";
+        _workspace.Disk[Path.Combine("U", "LinuxToolchain", "v26", "x86_64-unknown-linux-gnu", "clang")] = "";
+        _workspace.Disk[Path.Combine("G", "Source", "RaidServer.Target.cs")] = "Type = TargetType.Server;";
+        _workspace.Disk[Path.Combine("G", "Content", "World", "Maps", "Town.umap")] = "";
+        _workspace.Run = (tool, arguments) =>
+        {
+            if (tool == "RunUAT.bat")
+                Stage(arguments);
+            return 0;
+        };
+    }
+
+    private void Stage(IReadOnlyList<string> arguments)
+    {
+        bool server = arguments.Contains("-server");
+        string target = server ? "RaidServer" : arguments.Single(each => each.StartsWith("-target=", StringComparison.Ordinal))["-target=".Length..];
+        string folder = Path.Combine("G", "Saved", "StagedBuilds", server ? "LinuxServer" : arguments.Contains("-client") ? "WindowsClient" : "Windows");
+        _workspace.Disk[Path.Combine(folder, "Raid", "Binaries", server ? "Linux" : "Win64", target + (server ? "" : ".exe"))] = "program";
+        _workspace.Disk[Path.Combine(folder, "Manifest_UFSFiles_X.txt")] = "Raid/Content/World/Maps/Town.umap\t2027";
+    }
+
+    private Task<BuildResult> Build(BuildKind kind, GameProject? game = null) =>
+        new GameBuilder(_workspace, _time, new DiagLog(new NoLog(), new LogRedactor())).BuildAsync(game ?? Game, kind, new Said(_said), CancellationToken.None);
+
+    [Fact]
+    public async Task TheServerIsCompiledByTheEngineMadeFromSourceAndItsContentPreparedByTheInstalledOne()
+    {
+        BuildResult result = await Build(BuildKind.LinuxServer);
+        result.Succeeded.Should().BeTrue(result.Message);
+        result.Message.Should().Be("Build succeeded: The Linux server (Development, 5 MB, " + Path.Combine("G", "Build", "LinuxServer") + ").");
+        _workspace.Ran.Select(each => each.Tool).Should().Equal("UnrealEditor-Cmd.exe", "Build.bat", "RunUAT.bat");
+        _workspace.Ran[0].Arguments.Should().Contain(["-run=cook", "-targetplatform=LinuxServer", "-nullrhi"]);
+        _workspace.Ran[1].Arguments.Should().StartWith(["RaidServer", "Linux", "Development"]);
+        _workspace.Ran[2].Arguments.Should().Contain(["-server", "-noclient", "-serverconfig=Development"]);
+        _workspace.Ran.Should().OnlyContain(each => each.Environment!["LINUX_MULTIARCH_ROOT"] == Path.Combine("U", "LinuxToolchain", "v26") + Path.DirectorySeparatorChar);
+        string start = _workspace.Disk[Path.Combine("G", "Build", "LinuxServer", "run.sh")];
+        start.Should().StartWith("#!/bin/sh\n").And.Contain("Raid/Binaries/Linux/RaidServer Raid").And.NotContain("\r");
+    }
+
+    /// <summary>Both at once take more memory than the build server has. Here they save minutes.</summary>
+    [Theory]
+    [InlineData(true, 1)]
+    [InlineData(false, 2)]
+    public async Task OnABuildServerTheCodeWaitsForTheContent(bool buildServer, int started)
+    {
+        TaskCompletionSource ends = new();
+        _workspace.IsBuildServer = buildServer;
+        _workspace.EditorEnds = ends.Task;
+        Task<BuildResult> building = Build(BuildKind.LinuxServer);
+        _workspace.Ran.Should().HaveCount(started);
+        ends.SetResult();
+        (await building).Succeeded.Should().BeTrue();
+        _workspace.Ran.Should().HaveCount(3);
+    }
+
+    [Fact]
+    public async Task AnUnchangedServerIsNotBuiltAgain()
+    {
+        await Build(BuildKind.LinuxServer);
+        _workspace.Ran.Clear();
+        (await Build(BuildKind.LinuxServer)).Message.Should().Contain("nothing changed");
+        _workspace.Ran.Should().BeEmpty();
+
+        // Changed while it was being built counts as well: what is kept is when the build began.
+        _workspace.Changed = _time.GetUtcNow().AddSeconds(1);
+        (await Build(BuildKind.LinuxServer)).Succeeded.Should().BeTrue();
+        _workspace.Ran.Should().HaveCount(3);
+        _said.Should().Contain("Changed since the last server: changed.cpp");
+        _workspace.Disk[Path.Combine("G", "Build", "LinuxServer", "built.txt")] = "Development";
+        _workspace.Changed = default;
+        await Build(BuildKind.LinuxServer);
+        _workspace.Ran.Should().HaveCount(6, "a mark of another kind says nothing");
+    }
+
+    /// <summary>A target of type Game runs its own server, so the installed engine can compile it. One of type Client can't be.</summary>
+    [Theory]
+    [InlineData("Game", false, "Windows")]
+    [InlineData("Client", true, "WindowsClient")]
+    public async Task TheGamesOwnTargetSaysWhichEngineCompilesIt(string type, bool fromSource, string content)
+    {
+        _workspace.Disk[Path.Combine("G", "Source", "RaidClient.Target.cs")] = "// Not TargetType.Other\n        Type = TargetType." + type + ";\n";
+        (await Build(BuildKind.Packaged)).Succeeded.Should().BeTrue();
+        _workspace.Ran[0].Arguments.Should().Contain("-targetplatform=" + content);
+        _workspace.Ran[2].Arguments.Should().Contain("-target=RaidClient");
+        _workspace.Ran[2].Arguments.Contains("-client").Should().Be(fromSource);
+        _workspace.Disk.Should().ContainKey(Path.Combine("G", "Build", "WindowsClient", "Raid", "Binaries", "Win64", "RaidClient.exe"));
+        (await Build(BuildKind.Release)).Succeeded.Should().BeTrue();
+        _workspace.Ran[4].Arguments.Should().StartWith(["RaidClient", "Win64", "Shipping"]);
+
+        _workspace.DeleteFolder(Engine + "_Source");
+        BuildResult without = await Build(BuildKind.Release);
+        without.Succeeded.Should().Be(!fromSource);
+        if (fromSource)
+            without.Message.Should().Contain("made from source").And.Contain("UE_SOURCE");
+    }
+
+    [Fact]
+    public async Task WhatIsWrongIsSaidAndTheLastOneThatWorkedStays()
+    {
+        string program = Path.Combine("G", "Build", "LinuxServer", "Raid", "Binaries", "Linux", "RaidServer");
+        _workspace.Disk[program] = "the last one";
+        string maps = Path.Combine("G", "Content", "World", "Maps", "Cave.umap");
+        _workspace.Disk[maps] = "";
+        (await Build(BuildKind.LinuxServer)).Message.Should().StartWith("Cave.umap isn't in it.").And.Contain("MapsToCook");
+        _workspace.Disk.Remove(maps);
+
+        _workspace.Run = Failing("RunUAT.bat", 1, "ERROR: Stage failed: no file\n");
+        (await Build(BuildKind.LinuxServer)).Message.Should().Contain("couldn't be put together").And.Contain("Stage failed");
+        _workspace.Run = Failing("Build.bat", 6, "A.cpp(3): error C2065: 'x'\n");
+        BuildResult code = await Build(BuildKind.LinuxServer);
+        code.Message.Should().Contain("code didn't build").And.Contain("error C2065");
+        code.LogPath.Should().EndWith("code.log");
+        _workspace.Run = Failing("UnrealEditor-Cmd.exe", 1, "[2027][ 1]LogCook: Error: Town is broken\r\n");
+        (await Build(BuildKind.LinuxServer)).Message.Should().Contain("content couldn't be prepared").And.Contain("LogCook: Error: Town is broken");
+        _workspace.Disk[program].Should().Be("the last one");
+    }
+
+    [Fact]
+    public async Task AnEditorThatCrashedPreparesTheContentOnceMore()
+    {
+        int cooks = 0;
+        Func<string, IReadOnlyList<string>, int> works = _workspace.Run, crashes = Failing("UnrealEditor-Cmd.exe", 3, "LogWindows: Error: Fatal error!\n");
+        _workspace.Run = (tool, arguments) => tool == "UnrealEditor-Cmd.exe" && cooks++ == 0 ? crashes(tool, arguments) : works(tool, arguments);
+        (await Build(BuildKind.LinuxServer)).Succeeded.Should().BeTrue();
+        cooks.Should().Be(2);
+        _said.Should().Contain(each => each.Contains("Trying once more", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task AWindowsServerIsNeverInIt()
+    {
+        _workspace.Run = (tool, arguments) =>
+        {
+            if (tool == "RunUAT.bat")
+            {
+                Stage(arguments);
+                _workspace.Disk[Path.Combine("G", "Saved", "StagedBuilds", "Windows", "Raid", "Binaries", "Win64", "RaidServer.exe")] = "";
+            }
+            return 0;
+        };
+        (await Build(BuildKind.Release)).Message.Should().Contain("none ever runs on Windows");
+    }
+
+    [Fact]
+    public async Task WhatAGameHasNotGotIsSaidFirst()
+    {
+        _workspace.Disk.Remove(Path.Combine("G", "Source", "RaidServer.Target.cs"));
+        (await Build(BuildKind.LinuxServer)).Message.Should().Contain("has no server");
+        (await Build(BuildKind.Il2Cpp)).Message.Should().Contain("Only Unity");
+        (await Build(BuildKind.Release, Game with { EngineFolder = "" })).Message.Should().Contain("isn't installed");
+        _workspace.Ran.Should().BeEmpty();
+    }
+
+    /// <summary>A session runs the development build, so a release made for one would only look as if it were played.</summary>
+    [Fact]
+    public async Task ASessionNeverStartsWithARelease()
+    {
+        BuildResult result = await new GameBuilder(_workspace, _time, new DiagLog(new NoLog(), new LogRedactor())).BuildForSessionsAsync(Game, BuildKind.Release, null, CancellationToken.None);
+        result.Succeeded.Should().BeFalse();
+        _workspace.Ran.Should().BeEmpty();
+        PlayRules.BuildFor(Game with { Networked = false }, Backend.Mono).Should().Be(BuildKind.Development);
+    }
+
+    private Func<string, IReadOnlyList<string>, int> Failing(string which, int exitCode, string said) => (tool, arguments) =>
+    {
+        if (tool != which)
+            return 0;
+        string log = tool switch
+        {
+            "Build.bat" => arguments[^1]["-Log=".Length..],
+            "RunUAT.bat" => Path.Combine(_workspace.Ran[^1].Environment!["uebp_LogFolder"], "Log.txt"),
+            _ => arguments[^1]["-abslog=".Length..],
+        };
+        _workspace.Disk[log] = said;
+        return exitCode;
+    };
+
+    private sealed class Said(List<string> lines) : IProgress<string>
+    {
+        public void Report(string value) => lines.Add(value);
+    }
+
+    private sealed class NoLog : IDiagSink
+    {
+        public void Write(DiagLevel level, string scope, string message)
+        {
+        }
+    }
+}

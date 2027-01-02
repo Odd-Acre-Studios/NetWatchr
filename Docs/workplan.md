@@ -4,9 +4,8 @@ All dates in this file are UTC (YYYY-MM-DD).
 
 ## Open bugs
 
-- [ ] **`build` leaves `ProjectSettings/ProjectSettings.asset` changed** (reported by the Unity template's agent, 2027-01-02). The code now puts that file and
-  the render pipeline's settings back after every run, with a test on a pretend Unity. Still to do with the build step of piece S: make a real build
-  change them on `Tests/UnityKit`, and see git find nothing.
+- [ ] **Unreal compiles with half the processor** (found 2027-01-02; the games' own scripts do the same). Unreal's build tool takes the limit of 16 GB for each
+  process for the whole computer's memory, and runs 8 compilers where 16 fit. Nothing breaks, it is only slower. Find a way to tell it the truth without loosening the limit.
 
 ## Open work
 
@@ -120,6 +119,31 @@ it's next touched, and take it off this list.
 - `SessionsUiTests.cs` (10 places)
 
 ## Decisions (newest first)
+
+- **2027-01-02 (not released):** `build` makes every program a game has, the third part of piece S. It replaces `build.ps1`, the rest of `lib/UnityEditor.ps1`,
+  `build-server.ps1`, `package.ps1` and `server/run.sh`. `build <folder>` and `--release` mean what they did, and the exit code is 0 or 1 as before. New: `--only
+  game|server|linux-client|package`, `--il2cpp`, and for Unreal `--release`. Proven on
+  `Tests/UnityKit` (every kind, a release that holds a `developmentOnly` name, and a Library for each target with CI's variable set) and on `Tests/UnrealKit` (the Linux
+  server, which starts in its container; the Shipping game, by the installed engine; the development game, by the one made from source). Claude's choices:
+  - One new setting, `"developmentOnly": ["DebugPanel"]`: names of the game's own code that no release may hold. A name that is missing from the development game
+    fails too, or a renamed one would go unnoticed.
+  - A build is good only when its log says so and the program is there, under the product's name. Until now Unity's exit code was enough.
+  - A game that declares a server part and a client part has both looked for in every build, the server beside the Windows game included.
+  - Unity's `ProjectSettings.asset` is put back after every build, and NetWatchr says so. The bug the template's agent reported is closed: on `Tests/UnityKit` an IL2CPP build
+    changed the file while it ran, and git found nothing afterward.
+  - On a build server each of Unity's targets keeps its Library, for every game, and a run is stopped after 30 minutes. By hand there is no limit.
+  - Unreal's server and packaged game are made here, not by the game's script. Its `TargetType` says which engine compiles the client, so no game needs a setting.
+    A step that hangs is stopped, and a crashed editor or compiler is tried once more.
+  - Nothing is zipped: that belongs to handing over a build.
+  - `run --build release` of an Unreal game is refused, as it was: a session runs the development build.
+  - What games must change (each game's agent, when it moves over):
+    - Every Unity game: nothing for `build` and `--release`. `--only linux-client` and `--il2cpp` need the build script's `PerformLinuxClientBuild` and `PerformIl2CppBuild`.
+    - Unity 1: its own zip and its other output folder are gone. It has no IL2CPP or Linux methods, and needs none until it wants those builds.
+    - Unity 2: add its test hands to `developmentOnly`.
+    - Unity 3: what ships is named for the product, with its space, as the other games' is. Its builds for playtesters on a Mac and on Linux stay its own.
+    - Unity 4: `PerformLinuxServerReleaseBuild` becomes `PerformReleaseLinuxServerBuild`, and its measuring looks in `Build/Win64/LinuxServer`. The release is made first.
+    - The Unity template: add `NetStatusLabel` to `developmentOnly`. Its next games have it from there.
+    - Both Unreal games: nothing. Unreal 2 no longer gets a server beside its development client: `--only server` makes it, in `Build/LinuxServer`.
 
 - **2027-01-02 (not released):** `test`, the second part of piece S: a game's checks, its plain .NET tests, then its engine's tests. It replaces `test.ps1` and the
   part of `lib/UnityEditor.ps1` that runs Unity, and shares `UnityRunner` with `build`. Proven on `Tests/UnityKit` and the new `Tests/UnrealKit`, each also with a failing

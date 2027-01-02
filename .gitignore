@@ -39,6 +39,7 @@ obj/
 
 # The Unity kit's test project: only what is written by hand. Unity makes the rest again.
 /Tests/UnityKit/Library/
+/Tests/UnityKit/Library-*/
 /Tests/UnityKit/Temp/
 /Tests/UnityKit/Logs/
 /Tests/UnityKit/Build/
@@ -55,6 +56,7 @@ obj/
 
 # The Unreal test project: the same.
 /Tests/UnrealKit/Binaries/
+/Tests/UnrealKit/Build/
 /Tests/UnrealKit/Config/DefaultInput.ini
 /Tests/UnrealKit/DerivedDataCache/
 /Tests/UnrealKit/Intermediate/

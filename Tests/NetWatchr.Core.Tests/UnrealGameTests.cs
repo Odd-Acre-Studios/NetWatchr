@@ -76,11 +76,10 @@ public sealed class UnrealGameTests
     public async Task ABuildRunsTheEnginesToolAndLeavesItsMark()
     {
         var workspace = new Workspace();
-        BuildResult result = await Builder(workspace).BuildForSessionsAsync(Game, BuildKind.Development, null, CancellationToken.None);
+        BuildResult result = await Builder(workspace).BuildAsync(Game, BuildKind.Development, null, CancellationToken.None);
         result.Succeeded.Should().BeTrue();
-        workspace.Ran.Should().HaveCount(2);
+        workspace.Ran.Should().ContainSingle();
         workspace.Ran[0].Should().StartWith(["ExampleRaidEditor", "Win64", "Development", "-Project=" + Project]);
-        workspace.Ran[1].Should().Equal("-NoProfile", "-File", Path.Combine("G", "scripts", "build-server.ps1"));
         workspace.Written.Should().Equal(Game.BuildOutput);
     }
 
@@ -93,7 +92,6 @@ public sealed class UnrealGameTests
         workspace.Written.Should().BeEmpty();
         (await Builder(new Workspace()).BuildAsync(Game with { EngineFolder = "" }, BuildKind.Development, null, CancellationToken.None))
             .Message.Should().StartWith("Unreal Engine 5.9 isn't installed");
-        (await Builder(new Workspace()).BuildAsync(Game, BuildKind.Release, null, CancellationToken.None)).Succeeded.Should().BeFalse();
     }
 
     /// <summary><b>What breaks if this fails:</b> a server runs on Windows (Matt, 2026-12-26: "No server should ever be Windows").</summary>
@@ -263,19 +261,14 @@ public sealed class UnrealGameTests
         public List<string> Written { get; } = [];
         public string? EditorPath(string unityVersion) => throw new InvalidOperationException("Unity's editor isn't needed.");
 
-        public Task<CompileRun> RunEditorAsync(string editor, IReadOnlyList<string> arguments, CancellationToken cancellationToken) =>
+        public Task<CompileRun> RunEditorAsync(string editor, IReadOnlyList<string> arguments, IReadOnlyDictionary<string, string>? environment, CancellationToken cancellationToken) =>
             throw new InvalidOperationException("Unity's editor isn't needed.");
 
-        public Task<int> RunScriptAsync(string shell, IReadOnlyList<string> arguments, CancellationToken cancellationToken)
-        {
-            Ran.Add(arguments);
-            return Task.FromResult(ExitCode);
-        }
 
         /// <summary>How each compile ends, in order; once they're used up, <see cref="ExitCode"/>.</summary>
         public Queue<CompileRun> Compiles { get; init; } = [];
 
-        public Task<CompileRun> CompileAsync(string tool, IReadOnlyList<string> arguments, CancellationToken cancellationToken)
+        public Task<CompileRun> CompileAsync(string tool, IReadOnlyList<string> arguments, CompileLimits limits, IReadOnlyDictionary<string, string>? environment, CancellationToken cancellationToken)
         {
             Ran.Add(arguments);
             return Task.FromResult(Compiles.TryDequeue(out CompileRun? run) ? run : new CompileRun(ExitCode, false, 0));
@@ -283,6 +276,18 @@ public sealed class UnrealGameTests
 
         public Task<(int ExitCode, string Output)> RunForTextAsync(string tool, IReadOnlyList<string> arguments, string folder, CancellationToken cancellationToken) =>
             throw new InvalidOperationException("A build has no program that is read.");
+
+        public bool IsBuildServer => false;
+
+        public string? EnvironmentVariable(string name) => null;
+
+        public IReadOnlyList<string> Files(string folder, string pattern) => [];
+
+        public bool MoveFolder(string from, string to) => false;
+
+        public long? MirrorFolder(string from, string to, IReadOnlyList<string> leave) => null;
+
+        public (string Path, DateTimeOffset At)? LastChange(IReadOnlyList<string> paths) => null;
 
         public bool DeleteFile(string path) => true;
 

@@ -17,8 +17,7 @@ public enum UnityTests
 /// <summary>Which tests to run, and where.</summary>
 /// <param name="Only">Only this kind, or both (Unity).</param>
 /// <param name="Filter">Only the tests whose full names match, as the engine matches them.</param>
-/// <param name="InCi">On a build server: it may have no graphics card, and a run that hangs is stopped.</param>
-public sealed record TestPlan(UnityTests? Only = null, string? Filter = null, bool InCi = false)
+public sealed record TestPlan(UnityTests? Only = null, string? Filter = null)
 {
     /// <summary>Everything the game has. Part of it is for working on a few tests.</summary>
     public bool IsWhole => Only is null && Filter is null;
@@ -33,9 +32,6 @@ public sealed record TestsEnd(bool Succeeded, string Message, IReadOnlyList<stri
 /// </summary>
 public sealed partial class GameTester(IBuildWorkspace workspace, TimeProvider time, DiagLog log)
 {
-    /// <summary>How long one engine run may take on a build server. By hand there is no limit: whoever waits can stop it.</summary>
-    public static readonly TimeSpan MostInCi = TimeSpan.FromMinutes(30);
-
     private const int ErrorsShown = 10;
     private const int LinesShown = 60;
 
@@ -52,13 +48,13 @@ public sealed partial class GameTester(IBuildWorkspace workspace, TimeProvider t
     /// Play Mode draws, into nothing anyone sees, so that tests of the interface and of pictures run: batch mode never opens a window.
     /// A build server runs as a service, which may have no graphics card.
     /// </summary>
-    public static bool Draws(UnityTests kind, TestPlan plan) => kind == UnityTests.PlayMode && !plan.InCi;
+    private bool Draws(UnityTests kind) => kind == UnityTests.PlayMode && !workspace.IsBuildServer;
 
-    public static IReadOnlyList<string> UnityArguments(GameProject game, UnityTests kind, TestPlan plan, string logPath, bool burst) =>
+    private IReadOnlyList<string> UnityArguments(GameProject game, UnityTests kind, TestPlan plan, string logPath, bool burst) =>
     [
         // No -quit: with -runTests it would quit before the tests finish.
         "-projectPath", game.Folder, "-batchmode",
-        .. Draws(kind, plan) ? Array.Empty<string>() : ["-nographics"],
+        .. Draws(kind) ? Array.Empty<string>() : ["-nographics"],
         .. burst ? Array.Empty<string>() : ["--burst-disable-compilation"],
         // Or the tests run as whatever was built last, a Linux server say.
         "-buildTarget", "Win64",
@@ -135,8 +131,8 @@ public sealed partial class GameTester(IBuildWorkspace workspace, TimeProvider t
             string results = ResultsPath(game, kind);
             string logPath = Path.Combine(game.LogsFolder, "test-" + kind + ".log");
             _logs.Add(logPath);
-            UnityEnd end = await new UnityRunner(workspace, time, log).RunAsync(game, "Testing " + game.Product + " (" + kind + ", " + (Draws(kind, plan) ? "drawing" : "without drawing") + ")",
-                kind + " tests", editor, UnityArguments(game, kind, plan, logPath, burst), logPath, results, plan.InCi ? MostInCi : null, progress, cancellationToken).ConfigureAwait(true);
+            UnityEnd end = await new UnityRunner(workspace, time, log).RunAsync(game, "Testing " + game.Product + " (" + kind + ", " + (Draws(kind) ? "drawing" : "without drawing") + ")",
+                kind + " tests", editor, UnityArguments(game, kind, plan, logPath, burst), UnityLibrary.Windows, logPath, results, progress, cancellationToken).ConfigureAwait(true);
             _kept.AddRange(end.KeptLogs);
             if (end.ProjectInUse)
                 return UnityRunner.InUse;
@@ -181,16 +177,16 @@ public sealed partial class GameTester(IBuildWorkspace workspace, TimeProvider t
         workspace.DeleteFolder(folder);
         _logs.Add(logPath);
         progress?.Report("Testing " + game.Product + " with Unreal " + game.EngineVersion + "...");
-        using CancellationTokenSource limit = new(plan.InCi ? MostInCi : Timeout.InfiniteTimeSpan, time);
+        using CancellationTokenSource limit = new(workspace.IsBuildServer ? UnityRunner.MostOnBuildServer : Timeout.InfiniteTimeSpan, time);
         using CancellationTokenSource either = CancellationTokenSource.CreateLinkedTokenSource(limit.Token, cancellationToken);
         CompileRun ended;
         try
         {
-            ended = await workspace.RunEditorAsync(Path.Combine(game.EngineBinaries, "UnrealEditor-Cmd.exe"), UnrealArguments(game, plan, logPath), either.Token).ConfigureAwait(true);
+            ended = await workspace.RunEditorAsync(Path.Combine(game.EngineBinaries, "UnrealEditor-Cmd.exe"), UnrealArguments(game, plan, logPath), null, either.Token).ConfigureAwait(true);
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
-            return F($"the tests took over {MostInCi.TotalMinutes:0} minutes and were stopped.");
+            return F($"the tests took over {UnityRunner.MostOnBuildServer.TotalMinutes:0} minutes and were stopped.");
         }
         if (EditorLimits.Reached(ended))
             return F($"the editor had taken the {EditorLimits.ProcessMemory / EditorLimits.Gigabyte:0} GB of memory it may have.");

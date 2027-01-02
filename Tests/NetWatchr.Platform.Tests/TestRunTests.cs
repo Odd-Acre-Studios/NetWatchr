@@ -18,7 +18,7 @@ public sealed class TestRunTests : IDisposable
     {
         string script = Path.Combine(_folder, "say.cmd");
         await File.WriteAllTextAsync(script, "@echo off\r\n>\"%~dp0said.txt\" echo(%1\r\n", TestContext.Current.CancellationToken);
-        await _workspace.RunEditorAsync(script, ["A|B>C"], TestContext.Current.CancellationToken);
+        await _workspace.RunEditorAsync(script, ["A|B>C"], null, TestContext.Current.CancellationToken);
         (await File.ReadAllTextAsync(Path.Combine(_folder, "said.txt"), TestContext.Current.CancellationToken)).Trim().Should().Be("\"A|B>C\"");
     }
 
@@ -46,6 +46,52 @@ public sealed class TestRunTests : IDisposable
         _workspace.IsInUse(Path.Combine(_folder, "none", "a.log")).Should().BeFalse();
         _workspace.DeleteFile(log).Should().BeTrue();
         File.Exists(log).Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task ACompileGetsTheVariablesItNeeds()
+    {
+        string script = Path.Combine(_folder, "say.cmd");
+        await File.WriteAllTextAsync(script, "@echo off\r\n>\"%~dp0said.txt\" echo(%NETWATCHR_TEST%\r\n", TestContext.Current.CancellationToken);
+        await _workspace.CompileAsync(script, [], CompileLimits.Ours, new Dictionary<string, string> { ["NETWATCHR_TEST"] = "E:\\Linux" }, TestContext.Current.CancellationToken);
+        (await File.ReadAllTextAsync(Path.Combine(_folder, "said.txt"), TestContext.Current.CancellationToken)).Trim().Should().Be("E:\\Linux");
+    }
+
+    /// <summary><b>What breaks if this fails:</b> a file of an older build stays in a release, or a player's saves beside the game are deleted.</summary>
+    [Fact]
+    public void AFolderBecomesTheSameAsAnotherButKeepsItsSaves()
+    {
+        string from = Path.Combine(_folder, "from"), to = Path.Combine(_folder, "to");
+        foreach ((string path, string text) in new[] { ("from/a.txt", "new"), ("from/in/b.txt", "b"), ("from/Saved/log.txt", "not this"), ("to/a.txt", "old"), ("to/old/c.txt", "c"), ("to/Game/Saved/save.txt", "mine") })
+        {
+            string file = Path.Combine(_folder, path);
+            Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+            File.WriteAllText(file, text);
+        }
+        _workspace.MirrorFolder(from, to, ["Saved"]).Should().Be(4);
+        Directory.EnumerateFiles(to, "*", SearchOption.AllDirectories).Select(each => Path.GetRelativePath(to, each).Replace('\\', '/')).Order(StringComparer.Ordinal)
+            .Should().Equal("Game/Saved/save.txt", "a.txt", "in/b.txt");
+        File.ReadAllText(Path.Combine(to, "a.txt")).Should().Be("new");
+
+        File.WriteAllText(Path.Combine(from, "a.txt"), "newer");
+        using (new FileStream(Path.Combine(to, "a.txt"), FileMode.Open, FileAccess.Read, FileShare.Read))
+            _workspace.MirrorFolder(from, to, []).Should().BeNull();
+        using (new FileStream(Path.Combine(to, "a.txt"), FileMode.Open, FileAccess.Read, FileShare.Read))
+            _workspace.MoveFolder(to, Path.Combine(_folder, "moved")).Should().BeFalse();
+        _workspace.MoveFolder(to, Path.Combine(_folder, "moved")).Should().BeTrue();
+    }
+
+    [Fact]
+    public void TheLastChangeIsTheNewestFileEvenOneThatOnlyJustGotHere()
+    {
+        string old = Path.Combine(_folder, "in", "old.txt");
+        Directory.CreateDirectory(Path.GetDirectoryName(old)!);
+        File.WriteAllText(old, "");
+        File.SetLastWriteTimeUtc(old, new DateTime(2020, 1, 1, 0, 0, 0, DateTimeKind.Utc));
+        (string path, DateTimeOffset at) = _workspace.LastChange([Path.Combine(_folder, "in"), Path.Combine(_folder, "none")])!.Value;
+        path.Should().Be(old);
+        at.Should().BeCloseTo(DateTimeOffset.UtcNow, TimeSpan.FromMinutes(1));
+        _workspace.LastChange([Path.Combine(_folder, "none")]).Should().BeNull();
     }
 
     [Fact]

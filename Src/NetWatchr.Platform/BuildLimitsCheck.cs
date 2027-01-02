@@ -47,7 +47,7 @@ public static class BuildLimitsCheck
         string greedy = Convert.ToBase64String(Encoding.Unicode.GetBytes(
             "try { foreach ($i in 1..96) { $null = [Runtime.InteropServices.Marshal]::AllocHGlobal([IntPtr]256MB) } } catch { exit 3 }; exit 7"));
         CompileEnd end = await CompileLimits.Ours.RunAsync(
-            _ => new UnityWorkspace().CompileAsync(shell, ["-NoProfile", "-EncodedCommand", greedy], cancellationToken), () => "").ConfigureAwait(false);
+            _ => new UnityWorkspace().CompileAsync(shell, ["-NoProfile", "-EncodedCommand", greedy], CompileLimits.Ours, null, cancellationToken), () => "").ConfigureAwait(false);
         long limit = CompileLimits.Ours.ProcessMemory;
         report(new LimitProof(Text($"a program that wants 24 GB is refused at {limit / Gigabyte} (it got {Size(end.Run)} GB)"),
             end.Run.ExitCode == 3 && end.Run.LargestProcess > limit - Gigabyte && end.Run.LargestProcess <= limit));

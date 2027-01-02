@@ -22,11 +22,14 @@ session.
 - Done 2027-01-02, not released: the three checks of piece S (`spelling`, `architecture`, `build-limits`). `workplan.md` says what they do differently.
 - Done 2027-01-02, not released: `test` (piece S), for Unity and Unreal, with a small Unreal game of this repo's own (`Tests/UnrealKit`). `workplan.md` has the choices and
   what each game must change.
+- Done 2027-01-02, not released: `build` (piece S) makes every program of a game, Unity and Unreal. `workplan.md` has the choices and what each game must change.
 - Unity 1's agent has tried the kit. Its bug and four small points are fixed (2027-01-02, not released). Three bigger requests wait until the
   shared scripts are done (`workplan.md`), then Matt is asked.
 - Not proven:
   - `spelling` and `architecture` on Linux.
   - `test` in a real CI run (tried here with CI's variables set), on a real crash of Unity's own (only a pretend one), and on a game: games aren't run from here.
+  - `build` of a real game (games aren't run from here) and in a real CI run (tried here with CI's variable set). Files of the games' last builds were read with the new checks.
+  - `build --only server --release` of an Unreal game: its first run hadn't ended when this was written. The packaged Unreal games weren't started.
   - `drive` on anything but Windows.
   - The kit in an IL2CPP development build, and pressing keys in an untouched release build on a hidden desktop.
   - Unreal: `drive` refuses it until its kit is there (B2). Piece A's clicks through F1 commands were taken out before 0.24.0.
@@ -36,7 +39,7 @@ session.
 
 ## Next
 
-The rest of piece S: building (with the `ProjectSettings.asset` bug), handing over a build and the version bump, then release check, setup and publishing. The kit fixes and
+The rest of piece S: handing over a build and the version bump, then release check, setup and publishing. The kit fixes and
 piece S go out in one release (Matt), so the version stays until he says so. Only when Matt says so: the Unity template, B2 (the kit for Unreal), steps 2 to 4 of the plan, and the rest of "Later" in `workplan.md`. Step 2 starts
 with a question: `run` already means a server and clients of a game, and games' CI calls it.
 

@@ -25,7 +25,7 @@ internal sealed class TestCommand : Command<TestCommand.Settings>
             return ProjectCheckText.Fail("--only is edit or play.");
         if (settings.Load(out string? problem) is not { } game)
             return ProjectCheckText.Fail(settings.Folder + ": " + problem);
-        TestPlan plan = new(settings.Only switch { "edit" => UnityTests.EditMode, "play" => UnityTests.PlayMode, _ => null }, settings.Filter, BuildServer.IsHere);
+        TestPlan plan = new(settings.Only switch { "edit" => UnityTests.EditMode, "play" => UnityTests.PlayMode, _ => null }, settings.Filter);
         GameTester tester = new(new UnityWorkspace(), TimeProvider.System, Cli.Log());
         using StopSignal stop = new(cancellationToken);
         TestsEnd end;

@@ -46,7 +46,7 @@ dotnet run --project Src/NetWatchr.App          # the app (a dev copy: %APPDATA%
 dotnet run --project Src/NetWatchr.Cli -- version
 dotnet run --project Src/NetWatchr.Cli -- sessions [--seconds 2] [--record <folder>] [--folder <sessions folder>]
 dotnet run --project Src/NetWatchr.Cli -- games [root folder...]            # the games (Unity, Unreal or Godot projects with a netwatchr.json) found
-dotnet run --project Src/NetWatchr.Cli -- build <game folder> [--release]
+dotnet run --project Src/NetWatchr.Cli -- build <game folder> [--release] [--only game|server|linux-client|package]   # or --il2cpp alone
 dotnet run --project Src/NetWatchr.Cli -- run <game folder> [--build development|release] [--clients 2] [--headless]
     [--bot] [--latency MS] [--loss PERCENT] [--seconds 45] [--record <folder>]   # Claude: always --headless
 dotnet run --project Src/NetWatchr.Cli -- command <process id or label> [name] [--arg name=value]...   # no name: list them
@@ -61,7 +61,6 @@ dotnet run --project Src/NetWatchr.Cli -- spelling <folder>                 # US
 dotnet run --project Src/NetWatchr.Cli -- architecture <game folder>        # its parts against architecture/modules.json
 dotnet run --project Src/NetWatchr.Cli -- build-limits                      # that a compiler gone wrong is stopped here
 dotnet run --project Src/NetWatchr.Cli -- check <game folder> [--build development] [--clients 2] [--seconds 45] [--session <folder>]
-dotnet run --project Src/NetWatchr.Cli -- build <game folder> [--release]
 dotnet run --project Src/NetWatchr.Cli -- run <game folder> [--build development|release] [--clients 2] [--headless] [--bot]
     [--latency MS] [--loss PERCENT] [--seconds 45] [--record <folder>]   # what Claude uses: headless, never a window
 pwsh scripts/check-us-english.ps1               # the shared Odd Acre US-English check (CI runs it)

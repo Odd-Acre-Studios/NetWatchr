@@ -176,20 +176,22 @@ internal sealed class FakeBuilds : IBuildWorkspace
 
     public string? EditorPath(string unityVersion) => Installed ? "unity.exe" : null;
 
-    public Task<CompileRun> RunEditorAsync(string editor, IReadOnlyList<string> arguments, CancellationToken cancellationToken) =>
-        CompileAsync(editor, arguments, cancellationToken);
+    public Task<CompileRun> RunEditorAsync(string editor, IReadOnlyList<string> arguments, IReadOnlyDictionary<string, string>? environment, CancellationToken cancellationToken) =>
+        CompileAsync(editor, arguments, CompileLimits.Ours, environment, cancellationToken);
 
-    public Task<int> RunScriptAsync(string shell, IReadOnlyList<string> arguments, CancellationToken cancellationToken)
-    {
-        Builds++;
-        return Task.FromResult(ExitCode);
-    }
 
-    public Task<CompileRun> CompileAsync(string tool, IReadOnlyList<string> arguments, CancellationToken cancellationToken)
+    public Task<CompileRun> CompileAsync(string tool, IReadOnlyList<string> arguments, CompileLimits limits, IReadOnlyDictionary<string, string>? environment, CancellationToken cancellationToken)
     {
         Builds++;
         return Task.FromResult(new CompileRun(ExitCode, false, 0));
     }
+
+    public bool IsBuildServer { get; set; }
+    public string? EnvironmentVariable(string name) => null;
+    IReadOnlyList<string> IBuildWorkspace.Files(string folder, string pattern) => [];
+    public bool MoveFolder(string from, string to) => false;
+    public long? MirrorFolder(string from, string to, IReadOnlyList<string> leave) => null;
+    public (string Path, DateTimeOffset At)? LastChange(IReadOnlyList<string> paths) => null;
 
     public Task<(int ExitCode, string Output)> RunForTextAsync(string tool, IReadOnlyList<string> arguments, string folder, CancellationToken cancellationToken) =>
         throw new InvalidOperationException("A build has no program that is read.");
