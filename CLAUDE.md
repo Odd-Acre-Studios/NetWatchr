@@ -56,6 +56,9 @@ dotnet run --project Src/NetWatchr.Cli -- drive <game folder> ["steps"] [--file 
     # one player where nobody sees or hears it: clicks, keys, waits, F1 commands, pictures on one sheet.
     # Only Unity games with the kit (Docs/PLAN.md, "Driving a game"; the steps are in Kits/Unity/README.md)
 dotnet run --project Src/NetWatchr.Cli -- kit install|check <game folder>   # NetWatchr's kit inside a Unity game
+dotnet run --project Src/NetWatchr.Cli -- spelling <folder>                 # US English, in any project
+dotnet run --project Src/NetWatchr.Cli -- architecture <game folder>        # its parts against architecture/modules.json
+dotnet run --project Src/NetWatchr.Cli -- build-limits                      # that a compiler gone wrong is stopped here
 dotnet run --project Src/NetWatchr.Cli -- check <game folder> [--build development] [--clients 2] [--seconds 45] [--session <folder>]
 dotnet run --project Src/NetWatchr.Cli -- build <game folder> [--release]
 dotnet run --project Src/NetWatchr.Cli -- run <game folder> [--build development|release] [--clients 2] [--headless] [--bot]

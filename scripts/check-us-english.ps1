@@ -39,6 +39,12 @@ $ExcludedFileNames = @('packages-lock.json')
 # how a rule quietly stops applying.
 $ExemptPaths = @($WordListPath, 'CLAUDE.md')
 
+# Names a third party owns, so they can't be respelled. Each is skipped only exactly as written here (case, parentheses
+# and all); the same word anywhere else still fails. Only for a name there is no way around.
+$ThirdPartyNames = @(
+    'cancelled()' # GitHub Actions' status function, in a workflow's "if".
+)
+
 function Get-RepositoryRoot {
     $root = git rev-parse --show-toplevel 2>$null
     if ($LASTEXITCODE -ne 0 -or -not $root) {
@@ -126,6 +132,10 @@ function Find-BritishSpelling {
         foreach ($line in [System.IO.File]::ReadLines((Join-Path $Root $relative))) {
             $lineNumber++
             foreach ($match in $pattern.Matches($line)) {
+                $rest = $line.Substring($match.Index)
+                if ($ThirdPartyNames | Where-Object { $rest.StartsWith($_, [System.StringComparison]::Ordinal) }) {
+                    continue
+                }
                 $right = $Words[$match.Value.ToLowerInvariant()]
                 "${relative}:${lineNumber}  $($match.Value) -> $right"
             }

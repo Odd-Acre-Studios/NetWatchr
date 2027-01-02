@@ -38,6 +38,12 @@ internal static class CliApp
                 kit.AddCommand<Commands.KitCheckCommand>("check")
                     .WithDescription("Fail when a game's kit was changed or isn't this NetWatchr's (for CI).");
             });
+            config.AddCommand<Commands.SpellingCommand>("spelling")
+                .WithDescription("Fail when a project's text files have British spellings.");
+            config.AddCommand<Commands.ArchitectureCommand>("architecture")
+                .WithDescription("Fail when a game's assemblies or modules use what architecture/modules.json or their role doesn't allow.");
+            config.AddCommand<Commands.BuildLimitsCommand>("build-limits")
+                .WithDescription("Prove on this computer that a compiler gone wrong is stopped.");
             config.AddCommand<Commands.CheckCommand>("check")
                 .WithDescription("The network check: a headless server and bot clients, their logs and telemetry checked (what CI runs).");
             config.AddCommand<Commands.CommandCommand>("command")

@@ -4,11 +4,31 @@ All dates in this file are UTC (YYYY-MM-DD).
 
 ## Open bugs
 
-None known.
+- [ ] **The Unity kit takes plain text for a button** (reported by Unity 1's agent, 2027-01-02, kit 0.1.0; not checked here yet). With a container that
+  takes the mouse (`pickingMode` Position) under both, a button and a heading with the same words count as two things to click. In
+  `Words.cs`, `PanelWords.InTheWay`: an ancestor of the text that is picked counts as a hit.
+- [ ] **`build` leaves `ProjectSettings/ProjectSettings.asset` changed** (reported by the Unity template's agent, 2027-01-02; not checked here yet). A build
+  has to leave the files git has as it found them, with a test on `Tests/UnityKit`. Taken with the build step of piece S.
 
 ## Open work
 
-Nothing is waiting. `PLAN.md` has the plan, `HANDOFF.md` where the work stands.
+`PLAN.md` has the plan, `HANDOFF.md` where the work stands.
+
+From Unity 1's report on the kit (2027-01-02, as reported; each is checked in the code first). Installing, the saves check, silence, clicks by
+words, events, failure messages and sheets worked there. Suggested for the release that brings the kit to the other games, with the bug above:
+
+- [ ] A click says "ran" when nothing happened: under a black fade that ignores the mouse, or on a screen that isn't listening yet.
+  It only shows at a later wait, after 60 s.
+- [ ] The README has to say that "disabled" is UI Toolkit's own state: a game with a gray style of its own must call `SetEnabled(false)`.
+- [ ] A driven run may leave its window size and mode in the registry, which the real game shares. Check whether `drive` does, and put them back.
+- [ ] The gamepad's triggers (`lt`, `rt`).
+
+Bigger, and only after Matt says so; that game's old tools can't go before:
+
+- [ ] Hold a stick, trigger or key while other steps go on; turn with the mouse while something is watched; press an action by its
+  name, whatever key it is on.
+- [ ] Play a release build, which has no kit.
+- [ ] A game that stays up between commands and takes pictures then (E); drawing without a window; an option's name instead of its number.
 
 Later, only when Matt says so:
 
@@ -108,6 +128,17 @@ it's next touched, and take it off this list.
 
 ## Decisions (newest first)
 
+- **2027-01-02 (not released):** the three checks of piece S, as `spelling`, `architecture` and `build-limits` (Matt: the checks first, then a table of where old
+  and new disagree). Each was compared with the old script on all nine games and the Unity template, the architecture check also with every part made
+  to use every other. Claude's choices:
+  - No new setting in `netwatchr.json`. What differs is already in each game's `architecture/modules.json`: one table of roles covers modules,
+    layers, the template's server and client, and Unreal.
+  - `spelling` also reads C++, Python, `.ini` and other text that the scripts skipped. It finds 34 words in three games (Unreal 1: 26, Unreal 2: 4, one Unity game: 4).
+  - `architecture` is stricter than some copies: a role nobody knows fails in Unreal too, a composition root's editor or tests can't use other tests, and
+    a reference by an id that nothing explains fails. It is looser in two: what is in `Packages/` or `ThirdParty/` is free, and Unity 3's tests may
+    use tooling, as everywhere else.
+  - This repo's CI still runs its `check-us-english.ps1`, since the apps share that file. A test runs the new check on this repo as well.
+  **What changes for games:** nothing until they move over (B4).
 - **0.24.0 (2027-01-02):** the first release that can play a game: the Unity kit, `kit install`, `kit check` and `drive`, and the
   entries below that had no release yet. Taken out before it shipped (Matt): clicks and keys through an Unreal game's F1 commands,
   `--saves`, and a picture as an F1 command. `drive` refuses an Unreal game in one sentence until it has a kit (B2).

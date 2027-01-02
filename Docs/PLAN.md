@@ -91,11 +91,15 @@ The pieces, one at a time, each shown to Matt before the next:
   screen, with the pointer really moving there.
 - [ ] **B3. The kit for Godot.** Nothing waits for it: there is no Godot game yet and that template is empty. It is proven on a small project in this repo's
   tests, and again on the first real game.
-- [ ] **S. The scripts every game has a copy of**, in this order: building and running the editor, tests, the spelling and architecture
-  checks, then the release scripts. See the next section. This is step 2 of the plan, for games.
+- [ ] **S. The scripts every game has a copy of**, in this order (Matt, 2027-01-01): the checks (US English, architecture, build limits), then
+  tests, then building, then handing over a build and the version bump, then release check, release setup and publishing. See the next
+  section. This is step 2 of the plan, for games. The three checks were built on 2027-01-02 (not released): `spelling`, `architecture`
+  and `build-limits`.
 - [ ] **B4. Every other game moves over**, each by its own agent with a prompt from here: once, for the kit and the shared scripts
   together: install the kit, delete its own telemetry, hands, and the scripts that B and S replace, and show one drive from its title screen into play. Done when all nine games have.
   Scripts that need C to F go when those pieces are there.
+  The kit and the new architecture check have to come in one change: seven Unity projects' own script refuses any assembly in `Packages/`, so it
+  fails as soon as the kit is installed (tried 2027-01-02).
 - [ ] **C. Players on a Linux server**, each with their own steps. The server runs in its container (`Launcher` does that already)
   with a world of its own, never the project's. Steps for the server too, and players who wait for each other.
 - [ ] **D. Checks by playing:** say what has to be true (an event, with its values, so often, before a time), and stop, crash or
@@ -150,12 +154,13 @@ version that differs only by the game's name needs no setting but that name.
 | Script | What it does | Copies / versions | Where they really differ | Step |
 | --- | --- | --- | --- | --- |
 | `test.ps1` | The checks, then the engine's tests | 10 / 7 | Unity: one can use the graphics card, and accepts a run Unity calls "Skipped" when tests passed and none failed; one runs plain .NET tests first and draws in play mode outside CI; the template checks its NetWatchr arguments too. Unreal: names only | 2 |
-| `check-us-english.ps1` | US spelling | 10 / 2 | The Unity copies have a list of names that can't be respelled; the Unreal ones lack it | 2 |
-| `check-architecture.ps1` | Which assembly may use which | 9 / 4 | Three sets of rules for Unity: modules, layers, and the template's, which also keeps what needs a display off the server. Unreal has its own. The rules belong in the game's file | 2 |
+| `check-us-english.ps1` | US spelling | 10 / 2 | Only drift: the Unreal copies lack the list of names that can't be respelled. No copy read C++, Python or settings files. Now `spelling`, which carries the words itself | built |
+| `check-architecture.ps1` | Which assembly may use which | 9 / 4 | Three sets of rules for Unity: modules, layers, and the template's, which also keeps what needs a display off the server. Unreal has its own. Now `architecture`, with one set of roles for all: a game's `architecture/modules.json` already says which it uses, so no setting was needed | built |
 | `build.ps1` | Builds with Unity | 8 / 8 | Most: names only. Others: a release server for measuring; a check that a release has no test hands in it; the template's Windows server, and putting back project settings that a server build changes. Two games have a build of their own | 2 |
 | `lib/UnityEditor.ps1` | Finds and runs the editor | 8 / 5 | Fixes that the oldest version lacks: a retry when one of Unity's own tools crashes (three games), a time limit (two), a memory limit and Burst off (one) | 2 |
 | `build-server.ps1`, `package.ps1` | The Unreal server and client | 2 / 2 each | One has a time limit for the packing step, which once hung. The other compiles its client with the engine made from source, and puts the server beside a development client | 2 |
-| `server/run.sh`, `check-build-limits.ps1`, `lib/Limits.ps1` | Starts the server in its container; compile limits | 2 / 2 each | Names only | 2 |
+| `check-build-limits.ps1`, `lib/Limits.ps1` | Compile limits, and the proof that they work | 2 / 2 each | Names only. Now `build-limits`; the limits are the ones `build` already has. `lib/Limits.ps1` stays in a game until its own build scripts go | built |
+| `server/run.sh` | Starts the server in its container | 2 / 2 | Names only | 2 |
 | `lib/Unreal.ps1` | Finds and runs the engine | 2 / 2 | How often, and on what sign, a crashed editor is tried again; one starts test servers, the other stops games politely | 2 |
 | `netwatchr.ps1` | Fetches and calls this CLI | 7 / 6 | The pinned version, and a fix that four games lack: with declared parameters PowerShell takes `--arg` for its own. Replaced by one way to pin and fetch the version, the same in CI and by hand. A game keeps only the version number and whatever has to run before NetWatchr is there; how small that can be is settled in S | 2 |
 | `hand-over-build.ps1` | Gives a tested build to the release job, by hash | 8 / 1 | Nowhere | 2 |

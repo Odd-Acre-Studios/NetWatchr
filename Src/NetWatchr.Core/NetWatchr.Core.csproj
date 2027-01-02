@@ -8,6 +8,11 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <!-- The words every project's spelling is checked with (SpellingCheck). -->
+    <EmbeddedResource Include="..\..\conventions\us-english-words.txt" LogicalName="us-english-words.txt" />
+  </ItemGroup>
+
+  <ItemGroup>
     <InternalsVisibleTo Include="NetWatchr.Core.Tests" />
   </ItemGroup>
 </Project>

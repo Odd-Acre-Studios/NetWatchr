@@ -19,9 +19,12 @@ session.
   `Tests/UnityKit` in a built game and in play tests, in uGUI and UI Toolkit: clicks by words, keys, typing, gamepad, pictures, its
   own saves, silence, no window on the desktop, the game gone when NetWatchr is killed, a release without the kit. Matt has a prompt for
   Unity 1's agent, which tries it first. What that agent finds wrong is fixed in the kit here.
+- Done 2027-01-02, not released: the three checks of piece S (`spelling`, `architecture`, `build-limits`). `workplan.md` says what they do differently.
+- Unity 1's agent has tried the kit. Its report is in `workplan.md`: one bug and four small things first, three bigger ones that wait for Matt.
 - Not proven:
+  - `spelling` and `architecture` on Linux.
   - `drive` on anything but Windows.
-  - The kit in a real game, in an IL2CPP development build, and pressing keys in an untouched release build on a hidden desktop.
+  - The kit in an IL2CPP development build, and pressing keys in an untouched release build on a hidden desktop.
   - Unreal: `drive` refuses it until its kit is there (B2). Piece A's clicks through F1 commands were taken out before 0.24.0.
   - CI: a push during a run waited for it to finish (seen 2027-01-01). A waiting run being replaced by a third push wasn't seen.
   - `pack.sh` was run up to `vpk pack`. The `vpk` tool isn't installed on the PC it ran on, so the last step wasn't.
@@ -29,7 +32,8 @@ session.
 
 ## Next
 
-Only when Matt says so: what Unity 1's agent reports about the kit, then the Unity template, then B2 (the kit for Unreal), steps 2 to 4 of the plan, one at a time, and the rest of "Later" in `workplan.md`. Step 2 starts
+The kit fixes from Unity 1's report, then the rest of piece S: tests, building, handing over a build and the version bump, then release check, setup and publishing. The kit fixes and
+piece S go out in one release (Matt), so the version stays until he says so. Only when Matt says so: the Unity template, B2 (the kit for Unreal), steps 2 to 4 of the plan, and the rest of "Later" in `workplan.md`. Step 2 starts
 with a question: `run` already means a server and clients of a game, and games' CI calls it.
 
 ## Decisions to keep in mind

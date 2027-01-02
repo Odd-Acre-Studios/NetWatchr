@@ -35,33 +35,29 @@ public sealed partial class UnrealBuilder(IBuildWorkspace workspace, TimeProvide
         else
         {
             progress?.Report("Building " + game.Product + " with Unreal " + game.EngineVersion + "...");
-            CompileRun ended;
-            string? broke;
-            int run = 0;
-            do
-            {
-                run++;
-                log.BuildStarted(game.Product, kind.ToString(), run);
-                ended = await workspace.CompileAsync(tool, Arguments(game, logPath), cancellationToken).ConfigureAwait(true);
-                broke = CompileLimits.Broke(ended, workspace.ReadText(logPath) ?? "");
-                if (broke is null)
-                    continue;
-                double largest = ended.LargestProcess / (1024.0 * 1024 * 1024);
-                log.CompilerBroke(game.Product, broke, largest, run < CompileLimits.Runs);
-                broke = string.Create(CultureInfo.InvariantCulture, $"The compiler {broke} (its largest process had {largest:0.0} GB).");
-                if (run < CompileLimits.Runs)
-                    progress?.Report(broke + " Trying once more.");
-            }
-            while (broke is not null && run < CompileLimits.Runs);
+            CompileEnd end = await CompileLimits.Ours.RunAsync(
+                run =>
+                {
+                    log.BuildStarted(game.Product, kind.ToString(), run);
+                    return workspace.CompileAsync(tool, Arguments(game, logPath), cancellationToken);
+                },
+                () => workspace.ReadText(logPath) ?? "",
+                (run, why, again) =>
+                {
+                    log.CompilerBroke(game.Product, why, Gigabytes(run), again);
+                    if (again)
+                        progress?.Report(Blame(run, why) + " Trying once more.");
+                }).ConfigureAwait(true);
+            CompileRun ended = end.Run;
             if (ended.ExitCode == 0)
             {
                 workspace.WriteBytes(game.BuildOutput, Encoding.UTF8.GetBytes(time.GetUtcNow().UtcDateTime.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture) + " UTC\n"));
-                result = new BuildResult(true, 0, run, logPath, "Build succeeded.", []);
+                result = new BuildResult(true, 0, end.Runs, logPath, "Build succeeded.", []);
             }
             else
             {
                 IReadOnlyList<string> errors = Errors(workspace.ReadText(logPath) ?? "");
-                result = Failed(run, (broke is null ? "The build failed (exit " + ended.ExitCode.ToString(CultureInfo.InvariantCulture) + "). " : broke + " It was tried twice. ")
+                result = Failed(end.Runs, (end.Broke is null ? "The build failed (exit " + ended.ExitCode.ToString(CultureInfo.InvariantCulture) + "). " : Blame(ended, end.Broke) + " It was tried twice. ")
                     + (errors.Count > 0 ? string.Join(" | ", errors) : "See the log.")) with { ExitCode = ended.ExitCode };
             }
         }
@@ -70,6 +66,10 @@ public sealed partial class UnrealBuilder(IBuildWorkspace workspace, TimeProvide
         return result;
 
         BuildResult Failed(int runs, string message) => new(false, -1, runs, logPath, message, []);
+
+        static double Gigabytes(CompileRun run) => run.LargestProcess / (1024.0 * 1024 * 1024);
+
+        static string Blame(CompileRun run, string why) => string.Create(CultureInfo.InvariantCulture, $"The compiler {why} (its largest process had {Gigabytes(run):0.0} GB).");
     }
 
     private async Task<BuildResult> BuildServerAsync(GameProject game, IProgress<string>? progress, CancellationToken cancellationToken)

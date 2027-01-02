@@ -41,6 +41,34 @@ public sealed class CliTests
         exitCode.Should().NotBe(0);
     }
 
+    /// <summary><b>What breaks if this fails:</b> a project's CI passes with a check that found something, or never ran.</summary>
+    [Fact]
+    public void AProjectCheckThatFindsSomethingOrCannotRunFails()
+    {
+        string folder = Path.Combine(Path.GetTempPath(), "NetWatchr.Tests", Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(folder);
+        try
+        {
+            using (Process git = Process.Start(new ProcessStartInfo("git", ["init", "-q", folder]) { UseShellExecute = false })!)
+                git.WaitForExit();
+            File.WriteAllText(Path.Combine(folder, "a.md"), "fine");
+            Run("spelling", folder).Should().Be((0, "US English: OK (1 files, " + NetWatchr.Core.Projects.SpellingCheck.Ours.Words + " words)." + Environment.NewLine));
+            File.WriteAllText(Path.Combine(folder, "a.md"), "col" + "our");
+            (int exitCode, string output) = Run("spelling", folder);
+            exitCode.Should().Be(1);
+            output.Should().Contain("a.md:1  col" + "our -> color").And.Contain("FAIL: 1 British spelling(s)");
+            (exitCode, output) = Run("architecture", folder);
+            exitCode.Should().Be(1);
+            output.Should().Contain("isn't a Unity or Unreal project");
+        }
+        finally
+        {
+            foreach (string file in Directory.EnumerateFiles(folder, "*", SearchOption.AllDirectories))
+                File.SetAttributes(file, FileAttributes.Normal);
+            Directory.Delete(folder, recursive: true);
+        }
+    }
+
     /// <summary><b>What breaks if this fails:</b> the CLI finds games differently from the app's Games page (0.18.0).</summary>
     [Fact]
     public void GamesListsTheProjectsWithAManifest()

@@ -188,6 +188,21 @@ changed it and not yet run it.
 - **Shipping:** `ci.yml`'s release job publishes `netwatchr-cli.exe` beside `NetWatchr.exe` (the installed copy has both) and
   attaches `netwatchr-cli-win-x64.zip` (self-contained) to the release.
 
+## Checks of a project (2027-01-02)
+
+`spelling <folder>`, `architecture <folder>` and `build-limits`. They replace scripts that every game had a copy of. Each prints what it found, then `FAIL:` and exit
+code 1, or one line with OK and 0. A check that can't run, or finds nothing to read, fails. `ProjectChecks` (Platform) asks git for the files it has or would add
+and reads them; it writes nothing. The rules are in Core:
+
+- `SpellingCheck`: whole words of `conventions/us-english-words.txt`, which the program carries, in every kind of text file a game or app has.
+  `ThirdParty/` folders, the list itself and the root's `CLAUDE.md` are left out.
+- `ArchitectureCheck`: the game's assemblies (Unity) or `Build.cs` files (Unreal) against its `architecture/modules.json`. What a role may use is
+  decided here and is the same for every game. Rules are either modules that know only Contracts (`module`) or layers (`rules`, `gameplay`), never both
+  in one game. A game that declares `composition-server` and `composition-client` is also kept from using anything with a display in what the server runs.
+  Assemblies in `Packages/` and `ThirdParty/` are free, unless they carry the game's own name.
+- `BuildLimitsCheck` (Platform): real programs that go wrong, run through the same code as an Unreal build (`CompileLimits.RunAsync`, `LimitedProcess`): one wants
+  24 GB, `cl.exe` gets code that never ends, one hangs. It needs Windows, Visual Studio's C++ tools, and no game.
+
 ## Single player (M5 part 2)
 
 `PlaySession` (Core), with `PlayRecords` (Platform) and the CLI's `play` and the app's Play: what the template's
