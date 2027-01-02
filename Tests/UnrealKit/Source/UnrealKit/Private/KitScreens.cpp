@@ -1,6 +1,7 @@
 #include "KitScreens.h"
 
 #include "Brushes/SlateColorBrush.h"
+#include "Framework/Application/SlateApplication.h"
 #include "Rendering/DrawElements.h"
 #include "Styling/CoreStyle.h"
 #include "Widgets/Input/SButton.h"
@@ -25,11 +26,34 @@ namespace
 	class SPaintedSign final : public SLeafWidget
 	{
 	public:
-		SLATE_BEGIN_ARGS(SPaintedSign) {}
+		SLATE_BEGIN_ARGS(SPaintedSign) : _Shy(false) {}
+			/** Takes the mouse only while it is over the words, so that a click elsewhere reaches the world behind. */
+			SLATE_ARGUMENT(bool, Shy)
+			SLATE_ARGUMENT(FString, First)
+			SLATE_ARGUMENT(FString, Second)
 			SLATE_EVENT(FKitSaid, OnChosen)
 		SLATE_END_ARGS()
 
-		void Construct(const FArguments& Args) { OnChosen = Args._OnChosen; }
+		void Construct(const FArguments& Args)
+		{
+			OnChosen = Args._OnChosen;
+			Names[0] = Args._First;
+			Names[1] = Args._Second;
+			if (Args._Shy)
+			{
+				SetVisibility(EVisibility::HitTestInvisible);
+				SetCanTick(true);
+			}
+			bShy = Args._Shy;
+		}
+
+		virtual void Tick(const FGeometry& Geometry, const double, const float) override
+		{
+			if (bShy)
+			{
+				SetVisibility(Geometry.IsUnderLocation(FSlateApplication::Get().GetCursorPos()) ? EVisibility::Visible : EVisibility::HitTestInvisible);
+			}
+		}
 
 		virtual FVector2D ComputeDesiredSize(float) const override { return FVector2D(300.0, 100.0); }
 		virtual bool SupportsKeyboardFocus() const override { return true; }
@@ -53,7 +77,8 @@ namespace
 		}
 
 	private:
-		const FString Names[2] = {TEXT("Painted map"), TEXT("Painted bag")};
+		FString Names[2];
+		bool bShy = false;
 		FKitSaid OnChosen;
 	};
 }
@@ -80,7 +105,9 @@ void SKitScreens::Title(const FString& Save)
 	Put(Button(TEXT("Twice")), {0.0, 150.0}, Size);
 	Put(Button(TEXT("Nothing")), {350.0, -30.0}, Size);
 	Put(Button(TEXT("Fade")), {350.0, 30.0}, Size);
-	Put(SNew(SPaintedSign).OnChosen(OnChosen), {-350.0, 0.0}, {300.0, 100.0});
+	Put(SNew(SPaintedSign).First(TEXT("Painted map")).Second(TEXT("Painted bag")).OnChosen(OnChosen), {-350.0, 0.0}, {300.0, 100.0});
+	Put(SNew(SPaintedSign).Shy(true).First(TEXT("Shy map")).Second(TEXT("Shy bag")).OnChosen(OnChosen), {-350.0, 150.0}, {300.0, 100.0});
+	Put(Button(TEXT("Quit")), {350.0, 150.0}, Size);
 	// A heading that says what a button says, and a button that stands under a plain color that lets the mouse through.
 	Put(Say(TEXT("Credits")), {350.0, -150.0}, Size);
 	Put(Button(TEXT("Behind")), {350.0, 90.0}, Size);

@@ -98,7 +98,8 @@ public sealed class Launcher(IProcessHost host, IWindowArranger windows, Session
 {
     public const string QuitCommand = "app.quit";
     public static readonly TimeSpan ServerHeadStart = TimeSpan.FromSeconds(2);
-    public static readonly TimeSpan QuitWait = TimeSpan.FromSeconds(10);
+    /// <summary>A packaged Unreal game took 9 seconds to quit the first time it ran, beside a build; 10 seconds closed two like it by force.</summary>
+    public static readonly TimeSpan QuitWait = TimeSpan.FromSeconds(30);
 
     private readonly List<LaunchedProcess> _launched = [];
     private readonly List<IGameProcess> _playing = [];

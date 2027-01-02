@@ -378,7 +378,7 @@ public sealed class GamesUiTests : IDisposable
         sessions.SelectedProcess = sessions.Processes.Last(p => p.Name == "client1");
         ui.Settle();
         sessions.StopSelectedCommand.Execute(null);
-        ui.Run(TimeSpan.FromSeconds(12));
+        ui.Run(Launcher.QuitWait + TimeSpan.FromSeconds(2));
         sessions.ActionStatus.Should().Be("client1: didn't quit in time; killed.");
         ui.Games.Launched.Values.Last().Process.Killed.Should().BeTrue();
     });

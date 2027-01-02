@@ -37,11 +37,15 @@ public static class BuildFreshness
     private static (string Path, DateTime At)? NewestCode(GameProject game, DateTime after)
     {
         IEnumerable<string> files = new[] { "Source", "Plugins" }.Select(part => Path.Combine(game.Folder, part)).Where(Directory.Exists)
-            .SelectMany(folder => Directory.EnumerateFiles(folder, "*", SearchOption.AllDirectories))
-            .Where(file => Path.GetExtension(file).ToLowerInvariant() is ".cpp" or ".h" or ".cs" or ".uplugin").Append(game.ProjectFile);
+            .SelectMany(OwnFiles).Select(file => file.FullName).Where(file => Path.GetExtension(file).ToLowerInvariant() is ".cpp" or ".h" or ".cs" or ".uplugin").Append(game.ProjectFile);
         (string Path, DateTime At) newest = files.Select(file => (Path.GetRelativePath(game.Folder, file), File.GetLastWriteTimeUtc(file))).MaxBy(file => file.Item2);
         return newest.At > after ? newest : null;
     }
+
+    /// <summary>A folder's files without what Unreal makes itself: a plugin has its own Binaries and Intermediate, and every build writes there.</summary>
+    internal static IEnumerable<FileInfo> OwnFiles(string folder) =>
+        new DirectoryInfo(folder).EnumerateFiles().Concat(Directory.EnumerateDirectories(folder)
+            .Where(each => Path.GetFileName(each) is not ("Binaries" or "Intermediate")).SelectMany(OwnFiles));
 
     /// <summary>
     /// The newest file git sees as changed or new in the project's folders, if changed after the build. Only what git

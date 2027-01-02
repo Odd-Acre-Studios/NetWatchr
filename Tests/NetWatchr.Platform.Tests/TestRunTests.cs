@@ -94,6 +94,21 @@ public sealed class TestRunTests : IDisposable
         _workspace.LastChange([Path.Combine(_folder, "none")]).Should().BeNull();
     }
 
+    /// <summary><b>What breaks if this fails:</b> a server is built again for what the last build of the editor wrote into a plugin.</summary>
+    [Fact]
+    public void WhatABuildWritesIntoAPluginIsNoChange()
+    {
+        string plugin = Path.Combine(_folder, "Plugins", "Kit");
+        foreach (string each in new[] { "Source/Kit.cpp", "Binaries/Win64/Kit.dll", "Intermediate/Build/Kit.gen.cpp" })
+        {
+            string file = Path.Combine(plugin, each);
+            Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+            File.WriteAllText(file, "");
+            File.SetLastWriteTimeUtc(file, DateTime.UtcNow.AddHours(each.StartsWith("Source", StringComparison.Ordinal) ? 1 : 2));
+        }
+        _workspace.LastChange([Path.Combine(_folder, "Plugins")])!.Value.Path.Should().EndWith("Kit.cpp").And.NotContain("Intermediate");
+    }
+
     [Fact]
     public void InCiLogsAreFoldedAndCrashesPutWhereTheWorkflowUploadsThem()
     {

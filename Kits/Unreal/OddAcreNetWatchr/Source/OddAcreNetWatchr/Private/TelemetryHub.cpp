@@ -97,7 +97,8 @@ namespace OddAcre::NetWatchr
 
 	FString FTelemetryHub::DefaultSessionsFolder()
 	{
-		return FPaths::Combine(FPlatformMisc::GetEnvironmentVariable(TEXT("LOCALAPPDATA")), TEXT("OddAcre/Telemetry/Sessions"));
+		const FString Root = FPlatformMisc::GetEnvironmentVariable(TEXT("LOCALAPPDATA"));
+		return Root.IsEmpty() ? FString() : FPaths::Combine(Root, TEXT("OddAcre/Telemetry/Sessions"));
 	}
 
 	FTelemetryHub::FTelemetryHub(const FTelemetryIdentity& InIdentity, TArray<FTelemetryCommand> InCommands, TFunction<FTelemetryReadings()> InRead, FStepRunner InRunStep)
@@ -123,14 +124,19 @@ namespace OddAcre::NetWatchr
 			Close(Listener);
 			return;
 		}
+		const FString Text = TelemetryLines::Registration(Identity, Listener->GetPortNo());
+		FFileHelper::SaveStringToFile(Text, *(Identity.LogsFolder / TEXT("session.json")), FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM);
+		if (Identity.SessionsFolder.IsEmpty())
+		{
+			// A server on its own in a container: nobody looks for it, and it keeps its logs all the same.
+			return;
+		}
 		// Written aside and moved, so nobody reads half of it.
 		SessionFile = FPaths::Combine(Identity.SessionsFolder,
 			// Process ids start over in every container.
 			(Identity.Container.IsEmpty() ? LexToString(FPlatformProcess::GetCurrentProcessId()) : Identity.Container) + TEXT(".json"));
-		const FString Text = TelemetryLines::Registration(Identity, Listener->GetPortNo());
 		FFileHelper::SaveStringToFile(Text, *(SessionFile + TEXT(".tmp")), FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM);
 		IFileManager::Get().Move(*SessionFile, *(SessionFile + TEXT(".tmp")));
-		FFileHelper::SaveStringToFile(Text, *(Identity.LogsFolder / TEXT("session.json")), FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM);
 	}
 
 	FTelemetryHub::~FTelemetryHub()

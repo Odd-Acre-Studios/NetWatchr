@@ -249,6 +249,18 @@ public sealed class DriveSessionTests
         Drive("").Problem.Should().Contain("closed by itself (exit 3)");
     }
 
+    /// <summary><b>What breaks if this fails:</b> no run can prove the game's own Quit button.</summary>
+    [Fact]
+    public void AGameMayQuitByItsLastStep()
+    {
+        _game.OnCommand = _ => { _game.Crash(exit: 0); return null; };
+        Drive("click \"Quit\"").Problem.Should().BeNull();
+        _said.Should().Contain(each => each.EndsWith("click \"Quit\": the game quit", StringComparison.Ordinal));
+        Drive("click \"Quit\"; key i").Problem.Should().Contain("closed by itself (exit 0)");
+        _game.OnCommand = _ => { _game.Crash(); return null; };
+        Drive("click \"Quit\"").Problem.Should().Contain("closed by itself (exit 3)");
+    }
+
     [Fact]
     public void AGameDoesntStayUpWhenItsFirstStepsFail()
     {
@@ -473,9 +485,10 @@ public sealed class DriveSessionTests
 
         public void StartServer() => Register(Server, "server", "server");
 
-        public void Crash()
+        public void Crash(int exit = 3)
         {
-            _player!.HasExited = true;
+            _player!.Exit = exit;
+            _player.HasExited = true;
             _running[_player.Id].IsOpen = false;
             _running.Remove(_player.Id);
         }
@@ -513,13 +526,14 @@ public sealed class DriveSessionTests
                 Refusals--;
             else if (name == "shot")
                 _pictures.Add("shot-" + (_pictures.Count + 1) + ".png");
-            _running[id].Lines.Enqueue("""{"type":"result","t":1,"requestId":"ID","name":"n","ran":RAN,"message":"MESSAGE"}""".Replace("ID", document.RootElement.GetProperty("requestId").GetString(), StringComparison.Ordinal)
-                .Replace("RAN", ran ? "true" : "false", StringComparison.Ordinal).Replace("MESSAGE", ran ? "ran" : "not now", StringComparison.Ordinal));
             if (OnCommand(name) is { } logged)
-            {
                 Event(logged);
-                _running[id].Lines.Enqueue(_early.Dequeue());
-            }
+            if (!_running.TryGetValue(id, out Connection? open))
+                return;
+            open.Lines.Enqueue("""{"type":"result","t":1,"requestId":"ID","name":"n","ran":RAN,"message":"MESSAGE"}""".Replace("ID", document.RootElement.GetProperty("requestId").GetString(), StringComparison.Ordinal)
+                .Replace("RAN", ran ? "true" : "false", StringComparison.Ordinal).Replace("MESSAGE", ran ? "ran" : "not now", StringComparison.Ordinal));
+            while (_early.TryDequeue(out string? early))
+                open.Lines.Enqueue(early);
         }
 
         public IGameProcess Start(ProcessSpec spec)
@@ -560,7 +574,8 @@ public sealed class DriveSessionTests
         {
             public int Id { get; } = id;
             public bool HasExited { get; set; }
-            public int? ExitCode => HasExited ? 3 : null;
+            public int Exit { get; set; } = 3;
+            public int? ExitCode => HasExited ? Exit : null;
             public bool Killed { get; private set; }
             public void Kill() => HasExited = Killed = true;
             public void Dispose()

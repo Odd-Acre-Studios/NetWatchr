@@ -42,6 +42,9 @@ public sealed class DriveSession(IProcessHost host, SessionMonitor monitor, Laun
     private DateTimeOffset _began;
     private DriveOrder? _quit;
 
+    /// <summary>Its last step was to quit it, by its own button, say.</summary>
+    private bool _quitByStep;
+
     /// <param name="runFolder">The run's own folder (<see cref="DriveRules.RunFolder"/>), which the monitor reads the sessions of.</param>
     public async Task<DriveResult> RunAsync(GameProject game, DrivePlan plan, string runFolder, IProgress<string>? said, CancellationToken cancellationToken)
     {
@@ -58,7 +61,7 @@ public sealed class DriveSession(IProcessHost host, SessionMonitor monitor, Laun
             _began = time.GetUtcNow();
             return await StepsAsync(plan, plan.Steps, plan.Most, runFolder, process, player, said, cancellationToken).ConfigureAwait(true);
         }).ConfigureAwait(true);
-        if (problem is null && plan.Orders is { } orders)
+        if (problem is null && !_quitByStep && plan.Orders is { } orders)
             problem = await TryAsync(() => StayAsync(plan, orders, game, runFolder, process, player!, said, cancellationToken)).ConfigureAwait(true);
         string? left = await StopAsync(process, said).ConfigureAwait(true);
         // Whoever asked it to quit may build it next, so they hear of it once its files are free.
@@ -81,6 +84,8 @@ public sealed class DriveSession(IProcessHost host, SessionMonitor monitor, Laun
         DateTimeOffset until = time.GetUtcNow() + plan.Idle;
         for (int count = 1; time.GetUtcNow() < until;)
         {
+            if (_quitByStep)
+                return null;
             if (process.HasExited)
                 throw ClosedByItself(process);
             if (orders.Next() is not { } order)
@@ -197,6 +202,11 @@ public sealed class DriveSession(IProcessHost host, SessionMonitor monitor, Laun
             {
                 string answer = await DoAsync(step, runFolder, process, player, both.Token).ConfigureAwait(true);
                 said?.Report(Seconds(time.GetUtcNow() - _began) + "  " + step.Text + (answer.Length > 0 ? ": " + answer : ""));
+            }
+            catch (DriveFailedException) when (at == steps.Count - 1 && step is HandsStep { Name: not ("see" or "gone") } or CommandStep { OnServer: false } && process is { HasExited: true, ExitCode: 0 })
+            {
+                _quitByStep = true;
+                said?.Report(Seconds(time.GetUtcNow() - _began) + "  " + step.Text + ": the game quit");
             }
             catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
             {

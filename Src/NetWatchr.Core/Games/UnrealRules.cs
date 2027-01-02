@@ -132,8 +132,10 @@ public static partial class UnrealRules
     /// <summary>
     /// What every process of a game starts with: the editor's own Python and AI tool server left out
     /// (the engine that runs the game is the editor's, and starts them otherwise; each tool server wants the same port).
+    /// The same engine asks its build tool which platforms it has, and can't start or quit until that answers: as long as any other game is
+    /// being built. <c>-Multiprocess</c> is how Unreal leaves that out; the second word keeps the game's settings writable.
     /// </summary>
-    private static string[] Common => ["-nosplash", "-DisablePython",
+    private static string[] Common => ["-nosplash", "-DisablePython", "-Multiprocess", "-MultiprocessSaveConfig",
         "-ini:EditorPerProjectUserSettings:[/Script/ModelContextProtocol.ModelContextProtocolSettings]:bAutoStartServer=False"];
 
     private static string[] Headless => ["-nullrhi", "-nosound", "-unattended"];

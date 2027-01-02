@@ -76,6 +76,8 @@ internal sealed class DriveCommand : Command<DriveCommand.Settings>
 
         public override ValidationResult Validate() =>
             (Stay ? 1 : 0) + (More ? 1 : 0) + (Quit ? 1 : 0) > 1 ? ValidationResult.Error("--stay, --more and --quit don't go together.")
+            : PlayerArguments.Any(each => each.TrimStart('-').StartsWith("saveFolder", StringComparison.OrdinalIgnoreCase))
+                ? ValidationResult.Error("Where a driven game saves is the run's own folder; -saveFolder can't be given.")
             : Quit && (Steps is not null || File is not null) ? ValidationResult.Error("--quit takes no steps: do them with --more first.")
             : Steps is not null && File is not null || (Steps is null && File is null && !Quit && !Stay) ? ValidationResult.Error("Give the steps, or --file with them.")
             : (More || Quit) && (Release || Package || PlayerArguments.Length > 0) ? ValidationResult.Error("How the game is started is for --stay to say.")

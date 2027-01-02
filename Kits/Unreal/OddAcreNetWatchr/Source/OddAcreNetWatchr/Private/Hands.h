@@ -81,7 +81,8 @@ namespace OddAcre::NetWatchr
 		FMotion Wait(float Seconds);
 		FMotion PressFor(FGrip Grip, float Seconds);
 		FMotion Hold(FString What, FGrip Grip);
-		FString Reach(const FString& What, FVector2f& OutAt) const;
+		/** Why the mouse can't click it, or empty. OutAt is where to go for it, if anywhere: also for words that take no mouse yet. */
+		FString Reach(const FString& What, TOptional<FVector2f>& OutAt) const;
 		void Move(FIntPoint Way);
 		FString Press(const FKey& Button, bool bDown);
 		FString Fingers(const TArray<KeyNames::FNamedKey>& Keys, bool bDown);

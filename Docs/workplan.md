@@ -41,6 +41,18 @@ From Firefly Row's move to 0.25.0 (2027-01-02; its session's report, compared he
 - [ ] `test` runs play tests with drawing on, where a game's old script may not have. The game then makes its banner itself, on the same object as the rest of its interface, so a test that took the first picture there
   measured another one. The report calls that one NetWatchr's, but the kit draws nothing: most likely it is the game's own. To say in the guide: a test asks for what it measures by name.
 
+From Unreal 1's trial of the Unreal kit (2027-01-02; its session's report). One player with real clicks, keys and gamepad passed there in both builds, and its release has none of the kit.
+Its five faults are fixed (decisions below). What it missed waits for Matt:
+
+- [ ] An event takes no time of its own, so what a game logged before the kit started gets the time the kit heard of it.
+- [ ] Watchers hear nothing of a command another one ran: `commands.jsonl` has a `request` line, where that game's own telemetry sent a `command.run` event. Both kits are the same.
+- [ ] `drive` can't start on an earlier run's saves. `-saveFolder` through `--player-arg` is refused now instead of ignored.
+- [ ] A build that waits for another game's doesn't say so. One waited about 45 minutes.
+- [ ] Two players (C). Until then that game keeps its own clicks, keys and picture for them.
+- [ ] Words that one widget paints, behind a screen the same widget paints: the click is made, and the answer says nothing changed. The kit can't know better unless the game tells it.
+- [ ] From Unreal 2's move to 0.25.0 (its session's report): `build` and `test` can't be told to use fewer cores, which it needs while other games are built on the same computer. Its old script gave
+  Unreal's build tool `-MaxParallelActions`. What Unity has for this isn't looked up yet.
+
 Later, only when Matt says so:
 
 - [ ] Steps 2 to 4 of the plan, one at a time.
@@ -139,6 +151,15 @@ it's next touched, and take it off this list.
 
 ## Decisions (newest first)
 
+- **2027-01-02 (not released):** what Unreal 1's trial of the kit found wrong. Each was seen on `Tests/UnrealKit` or has a test that fails on the old code. Claude's choices:
+  - **A game no longer waits for somebody's build.** Run with the engine, every Unreal game asked Unreal's build tool which platforms it has, and that waits for any build in progress: two clients
+    were killed while they waited. NetWatchr starts them with `-Multiprocess`, which leaves that out, and `-MultiprocessSaveConfig`, so that they still save their settings. Six clients of six quit by
+    themselves beside a compile, in runs of 14 seconds; one of four did before, in 12.
+  - **A game gets 30 seconds to quit,** no longer 10. A packaged one took 9 the first time it ran, and two like it were closed by force.
+  - **`click` goes to words that take no mouse yet** and judges once it is there: an interface may take the mouse only while it is over something.
+  - **The last step may quit the game,** such as a click on its own "Quit". It counts only as the last one, and only when the game ends without an error.
+  - **What a build writes into a plugin** (`Binaries`, `Intermediate`) no longer makes a server be built again, or a build look old.
+  - **A server on its own in a container** doesn't try to register where nobody looks, which cost it 2 seconds and an error.
 - **2027-01-02 (not released):** the first kit for Unreal (B2; Matt: the same steps, names and commands as the Unity kit, and real input). Its guide, and all that differs from Unity, is
   `Kits/Unreal/README.md`. The kit's version is 0.1.0. Proven on `Tests/UnrealKit`. Claude's choices:
   - The game is drawn off the screen (`-RenderOffScreen`), not on a hidden desktop as Unity is: Unreal then has no window at all and a pointer of its own, so Matt's can't be touched by mistake.

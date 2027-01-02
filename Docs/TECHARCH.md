@@ -162,7 +162,7 @@ All in Core, behind interfaces Platform implements; the app's Games page and the
   session folder `<playtests>/<UTC>-net/`, each client told it with `-session`, Netcode's simulator on at zero, bots, latency, loss). Client windows are tiled on the
   chosen monitor (side by side up to three, then a grid, 16:9 at most) and moved there with Win32 once they appear;
   Unity can't place its own. Stopping asks with `app.quit` through the monitor's telemetry connection and kills only
-  a process still running ten seconds later; restarting starts the same command line in the same place.
+  a process still running thirty seconds later; restarting starts the same command line in the same place.
 - **One thread:** the CLI runs the monitor, launcher and builder on one thread (`CliLoop`), as the app does on its UI
   thread.
 

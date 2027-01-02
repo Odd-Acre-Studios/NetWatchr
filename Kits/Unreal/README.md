@@ -51,6 +51,8 @@ Unreal compiles it into `Binaries` and `Intermediate` inside that folder. Git sh
 
 `netwatchr-cli build` looks at every program it makes: a release that has the kit in it fails, and so does a development game that should have it and hasn't.
 
+A game that starts its own server with the engine should give that one `-Multiprocess -MultiprocessSaveConfig` too, as NetWatchr gives the game. Otherwise it waits for as long as any other game is being built.
+
 ## Play a built game
 
 `netwatchr-cli drive <game> "<steps>"` starts the last development build, drawn off the screen: it has no window at all and no sound, and its saves are in
@@ -61,6 +63,7 @@ What the hands do enters the game where Windows would hand it over, in Slate, an
 They only work in a game without a window that `drive` started: there, Unreal has no pointer but its own. In any other the kit refuses.
 
 A click on words fails, and says why, when they aren't on the screen, or are disabled, covered, hidden behind a plain color, take no click, or stand on two things.
+Words that take no mouse are judged with the mouse over them, since an interface may take it only then.
 
 **What the game has to do for that:**
 

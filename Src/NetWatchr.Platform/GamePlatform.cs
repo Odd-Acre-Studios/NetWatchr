@@ -280,7 +280,7 @@ public sealed class UnityWorkspace : IBuildWorkspace
 
     public (string Path, DateTimeOffset At)? LastChange(IReadOnlyList<string> paths)
     {
-        FileInfo? last = paths.Where(Directory.Exists).SelectMany(each => new DirectoryInfo(each).EnumerateFiles("*", SearchOption.AllDirectories))
+        FileInfo? last = paths.Where(Directory.Exists).SelectMany(BuildFreshness.OwnFiles)
             .Concat(paths.Where(File.Exists).Select(each => new FileInfo(each))).MaxBy(When);
         return last is null ? null : (last.FullName, When(last));
 

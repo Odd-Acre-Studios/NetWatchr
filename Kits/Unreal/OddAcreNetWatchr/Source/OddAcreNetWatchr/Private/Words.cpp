@@ -113,6 +113,8 @@ namespace OddAcre::NetWatchr
 		}
 	}
 
+	const TCHAR* const FScreenWords::TakesNoMouse = TEXT("it takes no mouse at all");
+
 	FScreenWords::FScreenWords()
 	{
 		FSlateDebugging::BeginWindow.AddRaw(this, &FScreenWords::BeginWindow);
@@ -356,7 +358,7 @@ namespace OddAcre::NetWatchr
 		const FWidgetPath Path = Slate.LocateWindowUnderMouse(Words.Middle, Slate.GetInteractiveTopLevelWindows(), true);
 		if (!Path.IsValid())
 		{
-			return TEXT("it takes no mouse at all");
+			return TakesNoMouse;
 		}
 		const auto IsOnPath = [&Path](const TSharedPtr<const SWidget>& Widget) {
 			for (int32 i = 0; i < Path.Widgets.Num(); ++i)
@@ -376,7 +378,7 @@ namespace OddAcre::NetWatchr
 			{
 				if (At == First)
 				{
-					return TEXT("it takes no mouse at all");
+					return TakesNoMouse;
 				}
 			}
 			return TEXT("it is covered by ") + NameOf(First);

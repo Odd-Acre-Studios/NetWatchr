@@ -194,6 +194,10 @@ void UKitGameInstance::Choose(const FString& What)
 	{
 		Screens->Fade(2.0f);
 	}
+	else if (What == TEXT("Quit"))
+	{
+		FPlatformMisc::RequestExit(false);
+	}
 	else if (What == TEXT("New game"))
 	{
 		Screens->AskName();

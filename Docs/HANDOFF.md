@@ -32,10 +32,10 @@ session.
   Also fixed: two runs started in the same moment shared one folder.
 - Proven 2027-01-02 in Unreal 1's CI, with the published 0.25.0 (its run passed in full): `test`, `build` of the game and the Linux server, and `hand-over give` on one computer with `take` on another, a Linux one.
 - Not proven:
-  - The Unreal kit: in a real game, with UMG or CommonUI widgets, and with two players. Once, when a new package was started for the first time four times at once beside a compile, two of the four took
-    more than the 10 seconds a game gets to quit, and were closed by force. Not in 11 starts after it. The cause isn't known; a first start that is slow to quit is the guess.
-  - One headless client of `run` on `Tests/UnrealKit`, asked to quit a second after it had started, hung in the editor engine's own shutdown and was closed by force. A run with more time quit cleanly. That
-    client never joins the server: the installed engine and the one made from source call themselves different versions, and this small game does nothing about it.
+  - The Unreal kit: with UMG or CommonUI widgets, and with two players. Unreal 1's agent played its game with it, one player, in both builds; its report wasn't checked here. Once, when a new package was started for the first time four times at once beside a compile, two of the four took
+    more than the 10 seconds a game got to quit, and were closed by force. Not in 11 starts after it. A third took 9, so a game gets 30 now; why a first start is that slow isn't known.
+  - Headless clients of `run` that were closed by force: three of five waited for Unreal's build tool, which is fixed, and one was still loading. One hung in the engine's own shutdown instead. It hasn't come back in 6 clients since.
+    On `Tests/UnrealKit` a client never joins the server: the installed engine and the one made from source call themselves different versions, and this small game does nothing about it.
   - `spelling` and `architecture` on Linux.
   - `test` in a Unity game's CI run, and on a real crash of Unity's own (only a pretend one).
   - `build` in a Unity game's CI run. Files of the games' last builds were read with the new checks.
@@ -52,8 +52,8 @@ session.
 
 ## Next
 
-Unreal 1's agent tries the Unreal kit: its prompt is in `artifacts/prompts-unreal-kit` (ignored by git), beside the build of the CLI it uses, `artifacts/netwatchr-cli-25b725b`, since 0.25.0 has no such kit.
-What it finds wrong is fixed in the kit here, and it gets a new build in a folder named for its commit. Unreal 2 needs C first.
+Unreal 1's agent has tried the Unreal kit (its prompt is in `artifacts/prompts-unreal-kit`, ignored by git). Its faults are fixed. It gets a new build of the CLI, since 0.25.0 has no such kit, in a folder of
+`artifacts` named for the commit, and tries those again. What it missed is in `workplan.md` and waits for Matt. Unreal 2 needs C first.
 The release with Unity 1's three requests and the Unreal kit, when Matt says so; raise the Unity kit's version with it. Then their agents try them. Left of piece S, and not in Matt's list: one way to pin and fetch the CLI (`netwatchr.ps1`), and `import-art.ps1`. The kit fixes and
 piece S went out together in 0.25.0. Only when Matt says so: the Unity template, steps 2 to 4 of the plan, and the rest of "Later" in `workplan.md`. Step 2 starts
 with a question: `run` already means a server and clients of a game, and games' CI calls it.

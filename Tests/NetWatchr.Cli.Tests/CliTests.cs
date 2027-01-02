@@ -156,6 +156,7 @@ public sealed class CliTests
             Run("kit", "check", game).ExitCode.Should().Be(0);
             Run("drive", game).Output.Should().Contain("Give the steps");
             Run("drive", game, "shot", "--size", "big").Output.Should().Contain("--size is");
+            Run("drive", game, "shot", "--player-arg=-saveFolder=elsewhere").Output.ReplaceLineEndings(" ").Should().Contain("run's own folder");
             (int exitCode, string output) = Run("drive", game, "click 5");
             exitCode.Should().Be(1);
             output.Should().Contain("FAIL: \"click 5\": expected click");

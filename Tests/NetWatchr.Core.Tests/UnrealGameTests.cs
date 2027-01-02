@@ -41,7 +41,7 @@ public sealed class UnrealGameTests
     {
         string log = Path.Combine("S S", "player.log");
         PlayRules.Arguments(Game, new PlayPlan { Seed = 7 }, null, "S S").Where(argument => !argument.StartsWith("-ini:", StringComparison.Ordinal)).Should().Equal(
-            Project, "-game", "-nosplash", "-DisablePython", "-abslog=" + log, "-session=S S", "-telemetryLogs=S S", "-windowed", "-ResX=1600", "-ResY=900", "-seed=7");
+            Project, "-game", "-nosplash", "-DisablePython", "-Multiprocess", "-MultiprocessSaveConfig", "-abslog=" + log, "-session=S S", "-telemetryLogs=S S", "-windowed", "-ResX=1600", "-ResY=900", "-seed=7");
         PlayRules.Arguments(Game, new PlayPlan { Headless = true }, "h.log", "S").Should().Contain("-nullrhi").And.Contain("-abslog=h.log").And.NotContain("-session=S");
     }
 

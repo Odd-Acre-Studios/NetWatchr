@@ -49,6 +49,9 @@ silent, and with its saves in the run's own folder. It stops at the first step t
 | `wait 2`, `wait ui.opened screen=title 30` | Waits for a time, or for one of the game's events since the last thing done. A field that is true or false is written `yes` or `no` |
 | `shot the title` | A picture. All of them end up on one sheet |
 | `money.give amount=5`, `place.go place="The Old Mill"` | One of the game's F1 commands, to set something up: a number, or an option's name when the game gives the argument `Options`. It proves nothing about playing |
+| `server place.go ...`, `server wait <event>` | The same two on the server the game started by itself |
+
+A last step may quit the game, such as a click on its own "Quit". When the game closes by itself before that, or ends with an error, the run fails.
 
 A click on words fails, and says why, when they aren't on the screen, or are disabled, covered, hidden behind a plain color (a black
 fade, even one that lets the mouse through), take no click, or stand on two things. When a heading says the same as a button, the button is meant.

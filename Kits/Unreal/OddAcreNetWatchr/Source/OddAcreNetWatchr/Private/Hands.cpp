@@ -89,7 +89,7 @@ namespace OddAcre::NetWatchr
 
 	// The mouse
 
-	FString FHands::Reach(const FString& What, FVector2f& OutAt) const
+	FString FHands::Reach(const FString& What, TOptional<FVector2f>& OutAt) const
 	{
 		TArray<FSeen> Found = Words.Find(What);
 		if (Found.IsEmpty())
@@ -104,7 +104,13 @@ namespace OddAcre::NetWatchr
 		const TArray<FSeen> Free = Found.FilterByPredicate([&](const FSeen& Each) { return Words.InTheWay(Each).IsEmpty(); });
 		if (Free.IsEmpty())
 		{
-			return TEXT("\"") + What + TEXT("\" can't be clicked: ") + Words.InTheWay(Found[0]);
+			const FString Why = Words.InTheWay(Found[0]);
+			if (Why == FScreenWords::TakesNoMouse)
+			{
+				// An interface may take the mouse only once it is over something, so what it does then decides.
+				OutAt = Found[0].Middle;
+			}
+			return TEXT("\"") + What + TEXT("\" can't be clicked: ") + Why;
 		}
 		if (Free.Num() > 1)
 		{
@@ -119,16 +125,17 @@ namespace OddAcre::NetWatchr
 		const double End = FPlatformTime::Seconds() + Patience;
 		while (true)
 		{
-			FVector2f To;
+			TOptional<FVector2f> To;
 			const FString Wrong = Reach(What, To);
-			if (Wrong.IsEmpty() && FVector2f::Distance(To, FVector2f(At)) < 1.0f)
+			const bool bThere = To && FVector2f::Distance(*To, FVector2f(At)) < 1.0f;
+			if (Wrong.IsEmpty() && bThere)
 			{
 				break;
 			}
-			if (Wrong.IsEmpty())
+			if (To && !bThere)
 			{
 				// Looked for again once the mouse is there: a menu may still be sliding in, or may open something under the mouse.
-				co_await Point(To);
+				co_await Point(*To);
 			}
 			if (FPlatformTime::Seconds() >= End)
 			{

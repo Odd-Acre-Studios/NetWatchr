@@ -47,6 +47,9 @@ namespace OddAcre::NetWatchr
 		/** Every word on the screen, and whether somebody is writing: what a player would see change. */
 		FString All() const;
 
+		/** Said of words the mouse goes straight through. */
+		static const TCHAR* const TakesNoMouse;
+
 		/** Why a click on the middle of these wouldn't work for a player, or empty when it would. */
 		FString InTheWay(const FSeen& Words) const;
 
