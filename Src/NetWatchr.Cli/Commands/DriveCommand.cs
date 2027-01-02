@@ -34,6 +34,10 @@ internal sealed class DriveCommand : Command<DriveCommand.Settings>
         [Description("Play the last release instead of a development build: a copy of it, with the kit beside the game's own files. It has no F1 commands and no events to wait for.")]
         public bool Release { get; init; }
 
+        [CommandOption("--package")]
+        [Description("Unreal: play the packaged development game that build --only package makes, instead of the project with the engine.")]
+        public bool Package { get; init; }
+
         [CommandOption("--stay")]
         [Description("Keep the game up after the steps, until --quit or --idle. This command keeps running too: start it in the background, then use --more.")]
         public bool Stay { get; init; }
@@ -74,7 +78,7 @@ internal sealed class DriveCommand : Command<DriveCommand.Settings>
             (Stay ? 1 : 0) + (More ? 1 : 0) + (Quit ? 1 : 0) > 1 ? ValidationResult.Error("--stay, --more and --quit don't go together.")
             : Quit && (Steps is not null || File is not null) ? ValidationResult.Error("--quit takes no steps: do them with --more first.")
             : Steps is not null && File is not null || (Steps is null && File is null && !Quit && !Stay) ? ValidationResult.Error("Give the steps, or --file with them.")
-            : (More || Quit) && (Release || PlayerArguments.Length > 0) ? ValidationResult.Error("How the game is started is for --stay to say.")
+            : (More || Quit) && (Release || Package || PlayerArguments.Length > 0) ? ValidationResult.Error("How the game is started is for --stay to say.")
             : Idle < 1 ? ValidationResult.Error("--idle must be 1 or more.")
             : ReadSize(Size) is null ? ValidationResult.Error("--size is width x height, from 320x180 to 7680x4320, such as 1920x1080.")
             : Most < 1 ? ValidationResult.Error("--most must be 1 or more.")
@@ -106,11 +110,17 @@ internal sealed class DriveCommand : Command<DriveCommand.Settings>
             return Ask(game, settings, text, cancellationToken);
         if (settings.Release && ReleasePlay.Problem(steps) is { } notThere)
             return Fail(notThere);
-        if (!File.Exists(game.Executable) || !File.Exists(game.BuildOutput))
+        bool unity = game.Engine == GameEngine.Unity;
+        if (settings.Package && unity)
+            return Fail("--package is for Unreal: the development build of a Unity game is a game of its own already.");
+        string? packaged = settings.Package ? UnrealRules.PackagedPrograms(game).FirstOrDefault(File.Exists) : null;
+        if (settings.Package && packaged is null)
+            return Fail("No packaged game in " + game.PackageFolder(release: false) + ": run build --only package first.");
+        if (!settings.Package && (!File.Exists(game.Executable) || !File.Exists(game.BuildOutput)))
             return Fail("No build at " + game.BuildOutput + ": run build first.");
-        if (!settings.Release && !File.Exists(Path.Combine(ReleasePlay.AssembliesFolder(game.BuildFolder, game), game.TelemetryAssembly + ".dll")))
+        if (unity && !settings.Release && !File.Exists(Path.Combine(ReleasePlay.AssembliesFolder(game.BuildFolder, game), game.TelemetryAssembly + ".dll")))
             return Fail("The last build has no kit in it, as a release hasn't. Make a development build first, or play the release itself with --release.");
-        if (BuildFreshness.Problem(game) is { } stale)
+        if (!settings.Package && BuildFreshness.Problem(game) is { } stale)
             Console.Error.WriteLine("Warning: " + stale);
 
         using DriveDesk? desk = settings.Stay ? DriveDesk.Open(game.Folder, settings.Name) : null;
@@ -119,7 +129,7 @@ internal sealed class DriveCommand : Command<DriveCommand.Settings>
 
         Cli.PrunePlaytests();
         PlaytestCleanup.PruneDrives(PlayRules.PlaytestsOf(game));
-        string run = NewFolder(game);
+        string run = RunFolders.New(game, TimeProvider.System.GetUtcNow());
         string sessions = DriveRules.SessionsFolder(run);
         string? release = null;
         if (settings.Release)
@@ -136,7 +146,7 @@ internal sealed class DriveCommand : Command<DriveCommand.Settings>
         DrivePlan plan = new(steps)
         {
             Width = width, Height = height, Most = TimeSpan.FromSeconds(settings.Most),
-            Extra = settings.PlayerArguments, ReleaseFolder = release, Trouble = saves is null ? null : saves.Problem,
+            Extra = settings.PlayerArguments, ReleaseFolder = release, Packaged = packaged, Trouble = saves is null ? null : saves.Problem,
             Orders = desk, Idle = TimeSpan.FromMinutes(settings.Idle),
         };
 
@@ -147,7 +157,7 @@ internal sealed class DriveCommand : Command<DriveCommand.Settings>
         DriveSession session = new(host, monitor, launcher, new DrivePictures(), new PlayRecords(), TimeProvider.System);
         // Nobody can see this game, so nobody would find one that was left behind.
         using StopSignal stop = new(cancellationToken);
-        using WindowMemory memory = WindowMemory.Keep(game.Company, game.Product);
+        using WindowMemory? memory = unity ? WindowMemory.Keep(game.Company, game.Product) : null;
         DriveResult result = CliLoop.Run(() => session.RunAsync(game, plan, run, new Said(), stop.Token), monitor.Pump, TimeSpan.FromMilliseconds(30));
         if (release is not null)
             ReleaseCopy.Remove(run);
@@ -180,17 +190,6 @@ internal sealed class DriveCommand : Command<DriveCommand.Settings>
         if (result.Errors.Count > 0)
             Console.Error.WriteLine(result.Errors.Count.ToString(CultureInfo.InvariantCulture) + " different error(s) in the game's logs, such as: " + result.Errors[0]);
         return result.Problem is { } wrong ? Fail(wrong) : 0;
-    }
-
-    /// <summary>A folder nobody has yet: two runs may start in the same second.</summary>
-    private static string NewFolder(GameProject game)
-    {
-        DateTimeOffset at = TimeProvider.System.GetUtcNow();
-        while (Directory.Exists(DriveRules.RunFolder(game, at)))
-            at = at.AddSeconds(1);
-        string folder = DriveRules.RunFolder(game, at);
-        Directory.CreateDirectory(folder);
-        return folder;
     }
 
     private static (int Width, int Height)? ReadSize(string size)

@@ -78,5 +78,5 @@ public static class UnityBuildCheck
     }
 
     /// <summary>Whether compiled code names something: names are kept as they are in an assembly, and in IL2CPP's own list.</summary>
-    private static bool Contains(byte[] code, string name) => code.AsSpan().IndexOf(Encoding.UTF8.GetBytes(name)) >= 0;
+    internal static bool Contains(byte[] code, string name) => code.AsSpan().IndexOf(Encoding.UTF8.GetBytes(name)) >= 0;
 }

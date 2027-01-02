@@ -46,8 +46,8 @@ game's content (places, enemies, gear) stays in its F1 commands.
 **Real input is the normal way, for every engine** (Matt's standard, 2027-01-01): a test presses the actual button, as the
 device sends it, never the method behind it. F1 commands are for setting up. It stays headless: devices that exist only
 inside the engine, or a hidden Windows desktop. Never Matt's own mouse or keyboard, no window on the screen, no sound. If
-an engine can't do both, tell Matt instead of dropping one. Piece A doesn't meet this yet: the first Unreal game's
-`screen.click` went straight to the widget. That was taken out before 0.24.0, so `drive` refuses Unreal games until B2.
+an engine can't do both, tell Matt instead of dropping one. Piece A didn't meet this: the first Unreal game's
+`screen.click` went straight to the widget. That was taken out before 0.24.0. Since B2 (not released) an Unreal game with the kit is pressed for real.
 
 **The games adapt to NetWatchr, not the other way around** (Matt, 2027-01-01: "I want stable and extensible tooling. I am not
 just moving my tech debt around"). One right way per job: no option, fallback or special case that only saves a game some work.
@@ -69,7 +69,7 @@ games each wrote their own, and there are three different kinds of "hands" that 
 - One name per thing. A picture is the kit's step `shot`, not an F1 command any more, and `app.quit` is the kit's.
 - The same hands press in a game's own play tests, inside the engine's test runner. No game keeps hands of its own for tests.
 - **`drive` needs the kit** (Matt, 2027-01-02: clicks through F1 commands, `--saves` and a second name for a picture never ship). Since 0.24.0 a
-  Unity game with the kit can be driven, and any other game is refused in one sentence.
+  Unity game with the kit can be driven, and since B2 (not released) an Unreal one. Any other game is refused in one sentence.
 - The kit compiles only into development builds, as telemetry does now: a release opens no port and takes no orders. Settled
   2027-01-02: Windows can't press keys in an untouched release build on a hidden desktop, since Unity reads its devices directly and those only reach
   the desktop that is shown. So `drive --release` plays a copy of the release with the kit put beside the game's own, unchanged files.
@@ -86,8 +86,9 @@ The pieces, one at a time, each shown to Matt before the next:
   Unity project here (`Tests/UnityKit`), with both kinds of interface: UI Toolkit (three games) and uGUI (four games and the template). It
   is small, so that a real game tries it early. Still to do: Unity 1, by its own agent, then the Unity template, whose `Hands.cs` the kit's
   hands replace, in its play tests too; and what the README lists as missing, when a game needs it.
-- [ ] **B2. The kit for Unreal**, the same way: a small Unreal project here, then Unreal 1, then Unreal 2. Pressing inside the engine, off
-  screen, with the pointer really moving there.
+- [ ] **B2. The kit for Unreal**, the same way (`Kits/Unreal/README.md`, which lists what differs from Unity). The first version was built and proven on
+  2027-01-02 on the small Unreal game here (`Tests/UnrealKit`); not released. It presses inside the engine, off screen, with the pointer really moving there. Still to do: Unreal 1, by its own
+  agent; then Unreal 2, which is only played on a server and so needs C first.
 - [ ] **B3. The kit for Godot.** Nothing waits for it: there is no Godot game yet and that template is empty. It is proven on a small project in this repo's
   tests, and again on the first real game.
 - [ ] **S. The scripts every game has a copy of**, in this order (Matt, 2027-01-01): the checks (US English, architecture, build limits), then
@@ -117,7 +118,7 @@ Two more that need B, and Matt's word before they start:
 
 | Game | Script | What is still missing |
 | --- | --- | --- |
-| Unreal 1 | `drive.ps1`, `drive.sh` | The packaged game instead of the editor's (A, later) |
+| Unreal 1 | `drive.ps1`, `drive.sh` | Nothing known: `drive --package` plays the packaged game. Not tried there yet |
 | Unreal 1 | `duo.ps1` and its helpers | Two players and a Linux server, starting from a saved world and keeping it (C) |
 | Unreal 1 | `botplay.ps1` | Nothing known: `--player-arg`, waits and pictures. Not tried yet |
 | Unreal 1 | `burst.py`, `duoburst.py` | Pictures at exact moments, milliseconds after a key, in slow motion (C) |

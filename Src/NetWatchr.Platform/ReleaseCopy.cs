@@ -21,7 +21,7 @@ public static class ReleaseCopy
         string assemblies = ReleasePlay.AssembliesFolder(folder, game);
         string sources = Path.Combine(runFolder, "kit");
         string answers = Path.Combine(sources, "compile.rsp");
-        List<string> files = KitFiles.WriteSources(sources);
+        List<string> files = KitFiles.Unity.WriteSources(sources);
         File.WriteAllText(answers, ReleasePlay.CompilerAnswers(Path.Combine(assemblies, ReleasePlay.KitFile), Directory.EnumerateFiles(assemblies, "*.dll").ToList(), files));
         (int exit, string said, string wrong) = Programs.Run(compiler.Runner, [compiler.Library, "-noconfig", "@" + answers]);
         if (exit != 0)

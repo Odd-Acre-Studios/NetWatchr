@@ -46,7 +46,7 @@ public sealed class DriveSession(IProcessHost host, SessionMonitor monitor, Laun
     public async Task<DriveResult> RunAsync(GameProject game, DrivePlan plan, string runFolder, IProgress<string>? said, CancellationToken cancellationToken)
     {
         host.EnsureFolder(DriveRules.SessionsFolder(runFolder));
-        ProcessSpec spec = UnityRules.Driven(game, plan, runFolder);
+        ProcessSpec spec = game.Engine == GameEngine.Unreal ? UnrealRules.Driven(game, plan, runFolder) : UnityRules.Driven(game, plan, runFolder);
         using IGameProcess process = host.Start(spec);
         launcher.Track(process);
         said?.Report("Started " + game.Product + " where nobody sees it (process " + Text(process.Id) + ").");

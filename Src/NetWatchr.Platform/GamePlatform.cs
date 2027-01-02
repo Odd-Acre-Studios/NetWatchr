@@ -23,7 +23,7 @@ public static class GameProjectLoader
         (GameProject? game, string? problem) = Read(folder);
         if (game is null)
             return (null, problem);
-        game = game with { PlaytestsFolder = PlaytestsFolderFor(playtestsRoot, game.Product), HasKit = game.Engine == GameEngine.Unity && KitFiles.IsIn(folder) };
+        game = game with { PlaytestsFolder = PlaytestsFolderFor(playtestsRoot, game.Product), HasKit = KitFiles.For(game.Engine)?.IsIn(folder) ?? false };
         PlaytestMigration.Move(game.Folder, game.PlaytestsFolder);
         return (game, null);
     }

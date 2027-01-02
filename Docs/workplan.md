@@ -21,6 +21,15 @@ The bigger ones are built (2027-01-02, not released). That game's old tools can 
 
 - [x] The kit's own version is 0.2.0 with 0.25.0 (`package.json` and `GameKit.Version`). Raise it with every release that changes the kit.
 
+From the Unity template's move to 0.25.0 (2027-01-02; its session's report, not checked here). For the next release:
+
+- [ ] `drive` reports two errors at every start that are none: a stack trace names a method with "Exception" in its name.
+- [ ] A client that starts over alone is still reported as a client. The role is given once, at the start, in the Unreal kit too.
+- [ ] The Unity kit's hands have no mouse wheel; the Unreal kit's neither. Looking around: `turn` came after 0.25.0. Compare it with what the template added to its `HandsInTests`,
+  and see that a game's play tests can use it.
+- [ ] The Linux CLI needs the ICU package: in a plain `ubuntu:24.04` container `netwatchr-cli version` of 0.25.0 stops with "Couldn't find a valid ICU package" (reported from an Unreal game's
+  session, not checked here).
+
 Later, only when Matt says so:
 
 - [ ] Steps 2 to 4 of the plan, one at a time.
@@ -118,6 +127,20 @@ it's next touched, and take it off this list.
 - `SessionsUiTests.cs` (10 places)
 
 ## Decisions (newest first)
+
+- **2027-01-02 (not released):** the first kit for Unreal (B2; Matt: the same steps, names and commands as the Unity kit, and real input). Its guide, and all that differs from Unity, is
+  `Kits/Unreal/README.md`. The kit's version is 0.1.0. Proven on `Tests/UnrealKit`. Claude's choices:
+  - The game is drawn off the screen (`-RenderOffScreen`), not on a hidden desktop as Unity is: Unreal then has no window at all and a pointer of its own, so Matt's can't be touched by mistake.
+    Steps are refused in any game that was started otherwise.
+  - The kit reads words from what Slate paints, not from its widgets, so an interface that one widget paints by itself works too. What can't be told apart there is in the guide.
+  - It is a plugin in the game's `Plugins` folder. The game names it in its `.uproject` and `Build.cs`, both only for development. In a release it refuses to compile, and `build` looks for it in
+    every program it makes.
+  - `drive` plays what `build` makes for sessions, the project with the engine. `--package` plays the packaged development game. `--release` is refused for Unreal.
+  - Left out until a game needs it: dragging, the wheel, and hands in a game's own engine tests.
+  **What changes for games:** nothing breaks. An Unreal game with the kit can be driven. Unreal 2 can't yet: it is only played on a server (C).
+
+- **2027-01-02 (not released):** two driven runs of one game that started in the same moment got the same folder, and played each other's game. `RunFolders` gives each its own now, for Unity
+  too. Found by starting four at once.
 
 - **2027-01-02 (not released):** Unity 1's three bigger requests (Matt: all three, in the release after 0.25.0). Proven on `Tests/UnityKit`, in a built game, a release and play tests. Claude's choices:
   - `hold` and `let go` are steps of their own, beside the steps with a time. `press` finds an action by its name among those the game listens to, and presses what it is bound to now.

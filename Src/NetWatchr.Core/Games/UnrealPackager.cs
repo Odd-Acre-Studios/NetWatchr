@@ -251,12 +251,23 @@ public sealed partial class UnrealPackager(IBuildWorkspace workspace, TimeProvid
             throw new PackagingException(package.What + " has no program: " + program + " is missing.", logPath);
         if (workspace.Files(staged, "*Server*.exe") is { Count: > 0 } servers)
             throw new PackagingException("There is a Windows server in it, and none ever runs on Windows: " + servers[0], logPath);
+        if (KitProblem(game, package, workspace.ReadBytes(program) ?? []) is { } kit)
+            throw new PackagingException(kit, logPath);
         string contents = string.Concat(workspace.Files(staged, "Manifest_UFSFiles_*.txt").Select(workspace.ReadText));
         foreach (string map in workspace.Files(Path.Combine(game.Folder, "Content", "World", "Maps"), "*.umap").Select(each => Path.GetFileName(each)))
         {
             if (!contents.Contains("/" + map, StringComparison.OrdinalIgnoreCase))
                 throw new PackagingException(map + " isn't in it. List it in Config/DefaultGame.ini (MapsToCook).", logPath);
         }
+    }
+
+    /// <summary>A program that has the kit names its plugin: as Unreal writes text, two bytes to a letter, or as the compiler writes names.</summary>
+    private static string? KitProblem(GameProject game, Package package, byte[] code)
+    {
+        bool has = UnityBuildCheck.Contains(code, GameProject.UnrealKit) || code.AsSpan().IndexOf(Encoding.Unicode.GetBytes(GameProject.UnrealKit)) >= 0;
+        bool release = package.Configuration == "Shipping";
+        return has && release ? package.What + " is a release and contains NetWatchr's kit; it must not."
+            : !has && !release && game.HasKit ? package.What + " has no kit in it, though the game does: its .uproject or its Build.cs leaves it out." : null;
     }
 
     /// <summary>What the server's container runs (<see cref="UnrealRules.Server"/>), as a file: <c>/bin/sh /server/run.sh &lt;arguments&gt;</c>.</summary>

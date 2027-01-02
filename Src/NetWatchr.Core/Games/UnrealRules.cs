@@ -97,6 +97,25 @@ public static partial class UnrealRules
     }
 
     /// <summary>
+    /// A game that is driven: with no window and with a mouse and a keyboard that are only its own (<c>-RenderOffScreen</c>), yet drawn as for a player.
+    /// </summary>
+    public static ProcessSpec Driven(GameProject game, DrivePlan plan, string runFolder)
+    {
+        string log = Path.Combine(runFolder, DriveRules.Player + ".log");
+        List<string> arguments = plan.Packaged is null ? [game.ProjectFile, "-game"] : [];
+        arguments.AddRange([.. Common, "-UserDir=" + Path.Combine(runFolder, "user"), "-abslog=" + log, "-label=" + DriveRules.Player, "-session=" + runFolder,
+            "-telemetryLogs=" + Path.Combine(runFolder, DriveRules.Player), "-telemetrySessions=" + DriveRules.SessionsFolder(runFolder), "-netwatchrRun=" + runFolder,
+            "-saveFolder=" + DriveRules.SavesFolder(runFolder), "-RenderOffScreen", "-ForceRes", .. Window(plan.Width, plan.Height), "-nosound", "-unattended"]);
+        arguments.AddRange(plan.Extra.Select(each => DriveRules.Filled(each, runFolder)));
+        string program = plan.Packaged ?? game.Executable;
+        return new ProcessSpec(DriveRules.Player, program, plan.Packaged is null ? game.Folder : Path.GetDirectoryName(program)!, arguments, log, Windowed: false) { EndsWithNetWatchr = true, IsUnseen = true };
+    }
+
+    /// <summary>Where the program of the packaged development game may be. The one at the top of its folder only starts this one.</summary>
+    public static IReadOnlyList<string> PackagedPrograms(GameProject game) =>
+        [.. new[] { "Client", "" }.Select(each => Path.Combine(game.PackageFolder(release: false), game.ProjectName, "Binaries", "Win64", game.ProjectName + each + ".exe"))];
+
+    /// <summary>
     /// What a log line shows: a gameplay event (its text after <c>[play] </c>), or an error; null for the engine's
     /// other lines. Unreal writes <c>[time][frame]Category: Verbosity: text</c>.
     /// </summary>

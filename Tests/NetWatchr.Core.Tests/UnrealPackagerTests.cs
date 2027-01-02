@@ -12,6 +12,7 @@ public sealed class UnrealPackagerTests
     private readonly MemoryWorkspace _workspace = new();
     private readonly FakeTimeProvider _time = new(new DateTimeOffset(2027, 1, 2, 5, 0, 0, TimeSpan.Zero));
     private readonly List<string> _said = [];
+    private string _program = "program";
 
     public UnrealPackagerTests()
     {
@@ -35,7 +36,7 @@ public sealed class UnrealPackagerTests
         // Unreal says in a program's name how it was compiled, unless that is Development.
         string target = server ? "RaidServer" + (arguments.Contains("-serverconfig=Shipping") ? "-Linux-Shipping" : "") : arguments.Single(each => each.StartsWith("-target=", StringComparison.Ordinal))["-target=".Length..];
         string folder = Path.Combine("G", "Saved", "StagedBuilds", server ? "LinuxServer" : arguments.Contains("-client") ? "WindowsClient" : "Windows");
-        _workspace.Disk[Path.Combine(folder, "Raid", "Binaries", server ? "Linux" : "Win64", target + (server ? "" : arguments.Contains("-clientconfig=Shipping") ? "-Win64-Shipping.exe" : ".exe"))] = "program";
+        _workspace.Disk[Path.Combine(folder, "Raid", "Binaries", server ? "Linux" : "Win64", target + (server ? "" : arguments.Contains("-clientconfig=Shipping") ? "-Win64-Shipping.exe" : ".exe"))] = _program;
         _workspace.Disk[Path.Combine(folder, "Manifest_UFSFiles_X.txt")] = "Raid/Content/World/Maps/Town.umap\t2027";
     }
 
@@ -168,6 +169,24 @@ public sealed class UnrealPackagerTests
             return 0;
         };
         (await Build(BuildKind.Release)).Message.Should().Contain("none ever runs on Windows");
+    }
+
+    /// <summary><b>What breaks if this fails:</b> players get a game that anybody can steer from outside, or a development game can't be driven and nobody knows why.</summary>
+    [Theory]
+    [InlineData(BuildKind.Release)]
+    [InlineData(BuildKind.LinuxServerRelease)]
+    public async Task TheKitIsInADevelopmentGameAndInNoRelease(BuildKind release)
+    {
+        GameProject withKit = Game with { HasKit = true };
+        _program = "x" + System.Text.Encoding.UTF8.GetString(System.Text.Encoding.Unicode.GetBytes(GameProject.UnrealKit));
+        (await Build(release, withKit)).Message.Should().Contain("contains NetWatchr's kit; it must not");
+        (await Build(BuildKind.Packaged, withKit)).Succeeded.Should().BeTrue();
+        _program = "a OddAcreNetWatchr, as the compiler writes it";
+        (await Build(release, Game)).Message.Should().Contain("it must not", "a kit somebody took out of the project may still be in the program");
+        _program = "nothing";
+        (await Build(release, withKit)).Succeeded.Should().BeTrue();
+        (await Build(BuildKind.LinuxServer, withKit)).Message.Should().Contain("has no kit in it, though the game does");
+        (await Build(BuildKind.LinuxServer, Game)).Succeeded.Should().BeTrue();
     }
 
     [Fact]

@@ -9,6 +9,7 @@
   ],
   "Plugins": [
     { "Name": "AndroidFileServer", "Enabled": false },
-    { "Name": "EnhancedInput", "Enabled": false }
+    { "Name": "EnhancedInput", "Enabled": true },
+    { "Name": "OddAcreNetWatchr", "Enabled": true, "TargetConfigurationDenyList": [ "Test", "Shipping" ] }
   ]
 }

@@ -16,6 +16,9 @@ public sealed record DrivePlan(IReadOnlyList<DriveStep> Steps)
     /// <summary>The folder of a release's copy with the kit beside it (<see cref="ReleasePlay"/>); null plays the last development build.</summary>
     public string? ReleaseFolder { get; init; }
 
+    /// <summary>Unreal: the program of the packaged development game to play instead of the project with the engine.</summary>
+    public string? Packaged { get; init; }
+
     /// <summary>Asked before every step: why nothing more may be done in the game, or null.</summary>
     public Func<string?>? Trouble { get; init; }
 
@@ -54,7 +57,8 @@ public static class DriveRules
     /// <summary>Why this game can't be driven, or null when it can.</summary>
     /// <param name="isRelease">A release gets the kit from NetWatchr, so the game needn't have it.</param>
     public static string? Problem(GameProject game, bool isRelease = false) =>
-        game.Engine != GameEngine.Unity ? "NetWatchr can't drive " + game.Engine + " games yet: its kit, which has the hands, is only for Unity so far."
+        game.Engine == GameEngine.Godot ? "NetWatchr can't drive Godot games yet: its kit, which has the hands, is only for Unity and Unreal so far."
+            : isRelease && game.Engine == GameEngine.Unreal ? "An Unreal release can't be driven: it is one program, with no place for the kit beside it. Leave --release out."
             : game.Manifest.SinglePlayerOnServer ? "NetWatchr can't drive a game that is only played on a server yet."
             : !game.HasKit && !isRelease ? "This game doesn't have NetWatchr's kit, which has the hands. Put it in with netwatchr-cli kit install, then build the game."
             : null;

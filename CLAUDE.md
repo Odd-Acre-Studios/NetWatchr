@@ -55,8 +55,9 @@ dotnet run --project Src/NetWatchr.Cli -- play <game folder> [--skip-build] [--i
 dotnet run --project Src/NetWatchr.Cli -- drive <game folder> ["steps"] [--file <steps file>] [--size WxH] [--release]
     # --stay keeps it up (run it in the background), then drive <game folder> "steps" --more, and --quit
     # one player where nobody sees or hears it: clicks, keys, waits, F1 commands, pictures on one sheet.
-    # Only Unity games with the kit (Docs/PLAN.md, "Driving a game"; the steps are in Kits/Unity/README.md)
-dotnet run --project Src/NetWatchr.Cli -- kit install|check <game folder>   # NetWatchr's kit inside a Unity game
+    # Only Unity and Unreal games with the kit (Docs/PLAN.md, "Driving a game"; the steps are in Kits/Unity/README.md).
+    # Unreal: --package plays the packaged development game instead of the project with the engine; there is no --release
+dotnet run --project Src/NetWatchr.Cli -- kit install|check <game folder>   # NetWatchr's kit inside a Unity or Unreal game
 dotnet run --project Src/NetWatchr.Cli -- test <game folder> [--only edit|play] [--filter <names>]   # a game's checks, then its tests; no window
 dotnet run --project Src/NetWatchr.Cli -- spelling <folder>                 # US English, in any project
 dotnet run --project Src/NetWatchr.Cli -- architecture <game folder>        # its parts against architecture/modules.json
@@ -79,7 +80,10 @@ NETWATCHR_SHOTS=<folder> dotnet test --solution NetWatchr.slnx --filter-class Ne
 ./scripts/pack.sh [folder]                      # the Velopack installer, locally (vpk 1.2.161)
 ```
 
-**When the kit changes** (`Kits/Unity`), build the CLI, then `kit install Tests/UnityKit`, `build Tests/UnityKit` and `drive` both of its
+**When the Unreal kit changes** (`Kits/Unreal`), build the CLI, then `kit install Tests/UnrealKit`, `build Tests/UnrealKit --only game` and `drive` it: a click that works, and one on each of Credits
+(disabled), Covered, Behind and Twice, which has to fail. Then `build --only package` and `drive --package`, `--only game --release` (the build looks for the kit in it), and `--only server`.
+
+**When the Unity kit changes** (`Kits/Unity`), build the CLI, then `kit install Tests/UnityKit`, `build Tests/UnityKit` and `drive` both of its
 interfaces, and run its play tests (`Unity -batchmode -runTests -testPlatform PlayMode`, never `-nographics`). CI has no Unity. `test Tests/UnityKit` runs them too. After a fresh clone, first
 run `-executeMethod OddAcre.KitGame.Editor.BuildScript.ImportFont` once. Unity makes the `.meta` files: a new kit file gets its own from the
 test project's copy, and it is committed with the file.
@@ -96,9 +100,9 @@ Src/NetWatchr.Platform   Windows: AppPaths, FileDiagSink (UTC), SingleInstance, 
                          (the sessions folder), TcpTelemetryConnector (loopback sockets), RecordingStore, ShellOpen
 Src/NetWatchr.App        Avalonia app -> NetWatchr.exe (views and thin view models)
 Src/NetWatchr.Cli        Spectre.Console.Cli -> netwatchr-cli.exe (CI and headless)
-Kits/Unity               the kit inside every Unity game (README.md there); NetWatchr.Platform carries its files
+Kits/Unity, Kits/Unreal  the kit inside every game of that engine (README.md there); NetWatchr.Platform carries their files
 Tests/UnityKit           the small Unity game the kit is tried on; its copy of the kit is ignored by git
-Tests/UnrealKit          the small Unreal game `test` is tried on. Both have a test that fails when a filter names it
+Tests/UnrealKit          the small Unreal game `test`, `build` and the Unreal kit are tried on. Both have a test that fails when a filter names it
 Tests/<project>.Tests    one test project per Src project (xunit.v3, AwesomeAssertions)
 conventions/             the shared Odd Acre US-English word list (append only)
 scripts/                 check-us-english.ps1 (shared, identical across Odd Acre repos), bump, pack, run, icons

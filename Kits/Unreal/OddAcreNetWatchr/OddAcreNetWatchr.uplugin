@@ -1,0 +1,17 @@
+{
+  "FileVersion": 3,
+  "Version": 1,
+  "VersionName": "0.1.0",
+  "FriendlyName": "NetWatchr kit",
+  "Description": "NetWatchr's part of a game: telemetry, a player's hands and pictures. Development builds only. NetWatchr installs it; never change it in a game.",
+  "Category": "Odd Acre Studios",
+  "CreatedBy": "Odd Acre Studios",
+  "EnabledByDefault": false,
+  "CanContainContent": false,
+  "Modules": [
+    { "Name": "OddAcreNetWatchr", "Type": "Runtime", "LoadingPhase": "Default", "TargetConfigurationDenyList": [ "Test", "Shipping" ] }
+  ],
+  "Plugins": [
+    { "Name": "EnhancedInput", "Enabled": true }
+  ]
+}

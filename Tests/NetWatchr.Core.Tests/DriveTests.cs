@@ -342,6 +342,26 @@ public sealed class DriveSessionTests
         spec.Arguments.Should().EndWith("-world=" + Run.Replace('\\', '/') + "/w").And.NotContain(["-batchmode", "-nographics"]);
     }
 
+    /// <summary><b>What breaks if this fails:</b> an Unreal game shows a window, is heard, or uses the mouse of whoever works at this computer.</summary>
+    [Fact]
+    public void AnUnrealGameIsStartedWithoutAWindowWithItsOwnSaves()
+    {
+        GameProject raid = Game with { Engine = GameEngine.Unreal, ProjectName = "Raid", EngineFolder = "U" };
+        DrivePlan plan = new(DriveScript.Parse("wait 1")) { Width = 1280, Height = 720, Extra = ["-world={run}/w"] };
+        ProcessSpec spec = UnrealRules.Driven(raid, plan, Run);
+        spec.IsUnseen.Should().BeTrue();
+        spec.EndsWithNetWatchr.Should().BeTrue();
+        spec.Arguments.Should().StartWith([raid.ProjectFile, "-game"]).And.EndWith("-world=" + Run.Replace('\\', '/') + "/w");
+        spec.Arguments.Should().Contain(["-RenderOffScreen", "-nosound", "-ResX=1280", "-ResY=720", "-netwatchrRun=" + Run, "-saveFolder=" + Path.Combine(Run, "saves"), "-UserDir=" + Path.Combine(Run, "user")]);
+        spec.Arguments.Should().NotContain("-nullrhi", "then there would be no pictures");
+
+        string program = UnrealRules.PackagedPrograms(raid)[0];
+        program.Should().EndWith(Path.Combine("WindowsClient", "Raid", "Binaries", "Win64", "RaidClient.exe"));
+        ProcessSpec packaged = UnrealRules.Driven(raid, plan with { Packaged = program }, Run);
+        packaged.Executable.Should().Be(program);
+        packaged.Arguments.Should().Contain("-RenderOffScreen").And.NotContain([raid.ProjectFile, "-game"]);
+    }
+
     [Fact]
     public void TheKitIsAskedForWhatAPlayerDoes()
     {
@@ -380,12 +400,15 @@ public sealed class DriveSessionTests
 
     /// <summary><b>What breaks if this fails:</b> a game is played by clicks that no mouse made, or the refusal leaves somebody guessing.</summary>
     [Fact]
-    public void OnlyAUnityGameWithTheKitCanBeDriven()
+    public void OnlyAGameWithTheKitCanBeDriven()
     {
         DriveRules.Problem(Game).Should().BeNull();
         DriveRules.Problem(Game with { HasKit = false }).Should().Contain("kit install");
-        DriveRules.Problem(Game with { Engine = GameEngine.Unreal, HasKit = false }).Should()
-            .Be("NetWatchr can't drive Unreal games yet: its kit, which has the hands, is only for Unity so far.");
+        DriveRules.Problem(Game with { Engine = GameEngine.Unreal }).Should().BeNull();
+        DriveRules.Problem(Game with { Engine = GameEngine.Unreal, HasKit = false }).Should().Contain("kit install");
+        DriveRules.Problem(Game with { Engine = GameEngine.Unreal }, isRelease: true).Should().StartWith("An Unreal release can't be driven");
+        DriveRules.Problem(Game with { Engine = GameEngine.Godot, HasKit = false }).Should()
+            .Be("NetWatchr can't drive Godot games yet: its kit, which has the hands, is only for Unity and Unreal so far.");
     }
 
     [Fact]

@@ -51,9 +51,13 @@ public sealed record GameProject(string Folder, string Product, string Company, 
     /// <summary>The assembly that is NetWatchr's telemetry: in a development build and in no other.</summary>
     public string TelemetryAssembly => HasKit ? KitAssembly : Tooling + ".Telemetry";
 
-    /// <summary>The Unity kit's assembly, and its folder in a game.</summary>
+    /// <summary>The Unity kit's assembly, and each kit's folder in a game.</summary>
     public const string KitAssembly = "OddAcre.NetWatchr.Kit";
-    public const string KitFolder = "Packages/com.oddacre.netwatchr";
+    public const string UnityKitFolder = "Packages/com.oddacre.netwatchr";
+    public const string UnrealKitFolder = "Plugins/" + UnrealKit;
+
+    /// <summary>The Unreal kit's plugin and module.</summary>
+    public const string UnrealKit = "OddAcreNetWatchr";
 
     /// <summary>Whether NetWatchr's kit is installed in it (<c>netwatchr-cli kit install</c>).</summary>
     public bool HasKit { get; init; }

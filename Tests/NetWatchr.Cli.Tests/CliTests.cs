@@ -116,7 +116,7 @@ public sealed class CliTests
 
     /// <summary><b>What breaks if this fails:</b> a game is started for steps it can't do, or in the world somebody plays in.</summary>
     [Fact]
-    public void DriveRefusesAnUnrealGameInOneSentence()
+    public void AnUnrealGameGetsItsOwnKitAndItsReleaseIsntDriven()
     {
         string game = Path.Combine(Path.GetTempPath(), "NetWatchr.Tests", Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(Path.Combine(game, "Config"));
@@ -125,9 +125,14 @@ public sealed class CliTests
         File.WriteAllText(Path.Combine(game, "netwatchr.json"), "{}");
         try
         {
-            (int exitCode, string output) = Run("drive", game, "shot");
+            Run("drive", game, "shot").Output.ReplaceLineEndings(" ").Should().Contain("doesn't have NetWatchr's kit");
+            Run("kit", "install", game).ExitCode.Should().Be(0);
+            Run("kit", "check", game).ExitCode.Should().Be(0);
+            File.Exists(Path.Combine(game, "Plugins", "OddAcreNetWatchr", "OddAcreNetWatchr.uplugin")).Should().BeTrue();
+            Run("drive", game, "shot", "--package").Output.ReplaceLineEndings(" ").Should().Contain("build --only package first");
+            (int exitCode, string output) = Run("drive", game, "shot", "--release");
             exitCode.Should().Be(1);
-            output.ReplaceLineEndings("").Should().Be("FAIL: NetWatchr can't drive Unreal games yet: its kit, which has the hands, is only for Unity so far.");
+            output.ReplaceLineEndings(" ").Should().Contain("An Unreal release can't be driven");
         }
         finally
         {

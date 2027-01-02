@@ -20,8 +20,9 @@
   </ItemGroup>
 
   <ItemGroup>
-    <!-- The kit every Unity game gets a copy of (KitFiles), so that one program brings everything. -->
+    <!-- The kits every Unity and Unreal game gets a copy of (KitFiles), so that one program brings everything. -->
     <EmbeddedResource Include="..\..\Kits\Unity\com.oddacre.netwatchr\**" WithCulture="false" LogicalName="kit/unity/%(RecursiveDir)%(Filename)%(Extension)" />
+    <EmbeddedResource Include="..\..\Kits\Unreal\OddAcreNetWatchr\**" WithCulture="false" LogicalName="kit/unreal/%(RecursiveDir)%(Filename)%(Extension)" />
   </ItemGroup>
 
   <ItemGroup>

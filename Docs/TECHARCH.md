@@ -249,7 +249,7 @@ code of its own for it. Without that line, the game is started by itself, as abo
 
 **Driving** (2027-01-01; the CLI's `drive`). `DriveScript` (Core) reads the steps, `DriveSession` (Core) starts the game and does
 them, `DrivePictures` (Platform, SkiaSharp) checks that a picture is finished and makes the sheet from `ContactSheet`'s layout.
-What a player does is a `HandsStep`, which the kit in a Unity game does (`KitInfo.Request`, one `hands` line on the telemetry socket,
+What a player does is a `HandsStep`, which the kit in a game does (`KitInfo.Request`, one `hands` line on the telemetry socket,
 answered when it is done). A game without the kit is refused. Other steps go through the
 game's F1 table like `command`; `{run}` in an argument is the run's folder. A Unity game (`UnityRules`) gets a window on a hidden Windows
 desktop (`LimitedProcess.StartUnseen`) and `-netwatchrRun`, which switches on the kit's hands, pictures and silence, and `-saveFolder`,
@@ -267,7 +267,14 @@ copy's own assemblies (`NETWATCHR_ATTACHED`), and adds it to `ScriptingAssemblie
 **Options by name** (2027-01-02). `CommandInfo.Read` turns what somebody wrote into the numbers a game takes, for `drive` and `command`. Games send their options' names in the hello already. An
 argument with more than 24 of them is a number box in the app, not buttons.
 
-**The kit** (2027-01-02; `Kits/Unity/com.oddacre.netwatchr`, guide in `Kits/Unity/README.md`). `NetWatchr.Platform` carries its files as
+**The Unreal kit** (2027-01-02; `Kits/Unreal/OddAcreNetWatchr`, guide in `Kits/Unreal/README.md`). One plugin, which `KitFiles` carries and installs like Unity's. `GameKit` starts
+`TelemetryHub` (the socket and the files) and, outside a server, queues the steps for `KitSteps`, which calls `Hands`. A step is a C++20 coroutine (`Motion`) that goes on once a frame, after
+Slate has painted. `UnrealRules.Driven` starts the game with `-RenderOffScreen`: Unreal then has a "null" application, with no window and a pointer that is a number in its memory. `Hands`
+refuses in any other, and gives Slate the same events that Unreal's Windows code would. `Words` listens to `FSlateDebugging` while the game paints, so it knows every text and plain box on the screen with its
+place and order; `LocateWindowUnderMouse` says what a click would reach. `press` reads the keys from Enhanced Input. `UnrealPackager` looks for the plugin's name in every program it makes:
+a release that has it fails, and so does a development game that should have it. `Tests/UnrealKit` is the game it is tried on, by hand, as CI has no Unreal.
+
+**The Unity kit** (2027-01-02; `Kits/Unity/com.oddacre.netwatchr`, guide in `Kits/Unity/README.md`). `NetWatchr.Platform` carries its files as
 resources and `KitFiles` installs and checks them in a game. A game that has it is checked for `OddAcre.NetWatchr.Kit` in its development builds and
 against it in its releases, instead of for its own telemetry assembly (`GameProject.TelemetryAssembly`). `Tests/UnityKit` is the
 Unity project it is tried on. It isn't part of `dotnet test` or CI, which have no Unity: run it when the kit changes (`CLAUDE.md`).

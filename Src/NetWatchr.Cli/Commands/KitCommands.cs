@@ -9,11 +9,11 @@ internal sealed class KitInstallCommand : Command<GameSettings>
 {
     public override int Execute(CommandContext context, GameSettings settings, CancellationToken cancellationToken)
     {
-        if (KitText.Problem(settings) is { } cannot)
+        if (KitText.Find(settings, out string cannot) is not { } kit)
             return KitText.Fail(cannot);
-        if (KitFiles.Install(settings.Folder) is { } problem)
+        if (kit.Install(settings.Folder) is { } problem)
             return KitText.Fail(problem);
-        Console.Out.WriteLine("Kit " + KitFiles.Version + " is in " + KitFiles.FolderIn(settings.Folder) + ". Commit it with the game, and never change it there.");
+        Console.Out.WriteLine("Kit " + kit.Version + " is in " + kit.FolderIn(settings.Folder) + ". Commit it with the game, and never change it there.");
         return 0;
     }
 }
@@ -23,21 +23,25 @@ internal sealed class KitCheckCommand : Command<GameSettings>
 {
     public override int Execute(CommandContext context, GameSettings settings, CancellationToken cancellationToken)
     {
-        if (KitText.Problem(settings) is { } cannot)
+        if (KitText.Find(settings, out string cannot) is not { } kit)
             return KitText.Fail(cannot);
-        IReadOnlyList<string> problems = KitFiles.Problems(settings.Folder);
+        IReadOnlyList<string> problems = kit.Problems(settings.Folder);
         if (problems.Count > 0)
             return KitText.Fail(string.Join(Environment.NewLine + "FAIL: ", problems));
-        Console.Out.WriteLine("Kit " + KitFiles.Version + ": OK.");
+        Console.Out.WriteLine("Kit " + kit.Version + ": OK.");
         return 0;
     }
 }
 
 internal static class KitText
 {
-    public static string? Problem(GameSettings settings) =>
-        settings.Load(out string? problem) is not { } game ? settings.Folder + ": " + problem
-            : game.Engine != GameEngine.Unity ? "There is only a kit for Unity so far." : null;
+    /// <summary>The kit for the game's engine, or why there is none.</summary>
+    public static KitFiles? Find(GameSettings settings, out string problem)
+    {
+        GameProject? game = settings.Load(out string? wrong);
+        problem = game is null ? settings.Folder + ": " + wrong : "There is only a kit for Unity and Unreal so far.";
+        return game is null ? null : KitFiles.For(game.Engine);
+    }
 
     public static int Fail(string problem)
     {

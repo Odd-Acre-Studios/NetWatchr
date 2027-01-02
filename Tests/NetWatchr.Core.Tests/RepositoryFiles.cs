@@ -10,7 +10,7 @@ internal static class RepositoryFiles
     public static readonly string[] AuthoredExtensions =
     [
         "*.cs", "*.axaml", "*.md", "*.sh", "*.csproj", "*.props", "*.targets", "*.slnx", "*.yml", "*.json",
-        "*.manifest", "*.ps1", "*.toml", "*.txt",
+        "*.manifest", "*.ps1", "*.toml", "*.txt", "*.cpp", "*.h", "*.uplugin", "*.uproject",
     ];
 
     /// <summary>Where to look. The repository root itself is walked for the root-level files.</summary>
@@ -62,8 +62,8 @@ internal static class RepositoryFiles
     private static readonly string[] MadeByUnity =
         ["Library", "Library-Win64", "Library-Linux64", "Temp", "Logs", "Build", "UserSettings", "ProjectSettings", "Packages", Path.Combine("Assets", "TextMesh Pro")];
 
-    /// <summary>What Unreal makes in its test project, which git ignores.</summary>
-    private static readonly string[] MadeByUnreal = ["Binaries", "Build", "DerivedDataCache", "Intermediate", "Logs", "Saved", "TestResults"];
+    /// <summary>What Unreal makes in its test project, and the kit that is installed there, which git ignores.</summary>
+    private static readonly string[] MadeByUnreal = ["Binaries", "Build", "DerivedDataCache", "Intermediate", "Logs", "Plugins", "Saved", "TestResults"];
 
     private static bool Generated(string file)
     {

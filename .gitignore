@@ -61,6 +61,7 @@ obj/
 /Tests/UnrealKit/DerivedDataCache/
 /Tests/UnrealKit/Intermediate/
 /Tests/UnrealKit/Logs/
+/Tests/UnrealKit/Plugins/OddAcreNetWatchr/
 /Tests/UnrealKit/Saved/
 /Tests/UnrealKit/*.sln*
 /Tests/UnrealKit/.vs*
