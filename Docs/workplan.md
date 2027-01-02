@@ -72,6 +72,14 @@ From a third Unity game's move to 0.25.0 (2027-01-02; its session's report, not 
 - [ ] `architecture` has no role for a game with only rules and a screen: its rules have to be called `contracts`.
 - [ ] `build` prints "Build succeeded" twice (seen here for Unreal too), and the count at the end of `test` ("60 passed") leaves out the .NET tests, 52 there.
 
+From a fourth Unity game's move to 0.25.0 (2027-01-02; its session's report, compared here with the code, nothing run):
+
+- [x] The kit couldn't hold a mouse button while the mouse moves, the only reason that game's puppet keeps its own hands. Built after 0.25.0 and not released: `hold mouse left`, then `point` or `turn`, then
+  `let go` (in play tests `HoldMouse`, `Point`, `Turn`, `LetGo`). The game hasn't tried it.
+- [ ] A run stopped for taking too much memory keeps only its log. That game's old script also kept how the memory grew and what the threads were doing.
+- [ ] `see` needs the whole text of a line: `see "Tess Tanner"` fails on "Tess Tanner level 1 Mender". The error could name the closest match. The Unreal kit most likely needs the same.
+- [ ] `drive` warns that the build is old when only a test file has changed.
+
 Left out of `drive --players`, until Matt says so:
 
 - [ ] Players on a server in Unity games. There is no small networked Unity game here to prove it on.
