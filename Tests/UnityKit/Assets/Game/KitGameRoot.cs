@@ -17,6 +17,7 @@ namespace OddAcre.KitGame
         private string _saves = string.Empty;
         private float _walked;
         private int _jumps;
+        private bool _isSqueezed;
         private bool _playing;
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
         private NetWatchr.GameKit? _kit;
@@ -65,9 +66,16 @@ namespace OddAcre.KitGame
 
         private void Choose(string what)
         {
+            if (what == "Nothing")
+            {
+                return;
+            }
             Say("button.pressed", ("button", what));
             switch (what)
             {
+                case "Fade":
+                    _shown.Fade(2f);
+                    break;
                 case "New game":
                     _shown.AskName();
                     Say("screen.opened", ("screen", "name"), ("interface", _shown.GetType().Name));
@@ -114,6 +122,12 @@ namespace OddAcre.KitGame
                 _jumps++;
                 Say("player.jumped", ("times", _jumps));
             }
+            float squeeze = pad?.rightTrigger.ReadValue() ?? 0f;
+            if (squeeze > 0.9f != _isSqueezed)
+            {
+                _isSqueezed = !_isSqueezed;
+                Say("trigger.squeezed", ("now", _isSqueezed));
+            }
             _shown.Note(FormattableString.Invariant($"Walked {_walked:0.0} m, jumped {_jumps}"));
         }
 
@@ -149,6 +163,9 @@ namespace OddAcre.KitGame
         void World(string greeting);
 
         void Note(string text);
+
+        /// <summary>Covers everything in black that lets the mouse through, for so long.</summary>
+        void Fade(float seconds);
 
         void Hide();
     }

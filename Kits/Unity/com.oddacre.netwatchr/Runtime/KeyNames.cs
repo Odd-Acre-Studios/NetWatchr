@@ -27,6 +27,7 @@ namespace OddAcre.NetWatchr
             ["a"] = GamepadButton.South, ["b"] = GamepadButton.East, ["x"] = GamepadButton.West, ["y"] = GamepadButton.North,
             ["up"] = GamepadButton.DpadUp, ["down"] = GamepadButton.DpadDown, ["left"] = GamepadButton.DpadLeft, ["right"] = GamepadButton.DpadRight,
             ["lb"] = GamepadButton.LeftShoulder, ["rb"] = GamepadButton.RightShoulder, ["ls"] = GamepadButton.LeftStick, ["rs"] = GamepadButton.RightStick,
+            ["lt"] = GamepadButton.LeftTrigger, ["rt"] = GamepadButton.RightTrigger,
             ["menu"] = GamepadButton.Start, ["view"] = GamepadButton.Select,
         };
 

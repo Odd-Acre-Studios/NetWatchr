@@ -126,6 +126,9 @@ namespace OddAcre.NetWatchr
             }
         }
 
+        /// <summary>Told when the mouse is on the words and about to press: what changes from here on, the click did.</summary>
+        internal Action? Pressing { get; set; }
+
         /// <summary>Clicks on these words, once they can be seen and a click would reach them.</summary>
         public IEnumerator Click(string words, MouseButton button = MouseButton.Left)
         {
@@ -148,6 +151,7 @@ namespace OddAcre.NetWatchr
                 }
                 yield return null;
             }
+            Pressing?.Invoke();
             yield return Press(button);
         }
 
@@ -237,16 +241,32 @@ namespace OddAcre.NetWatchr
             yield return Hold(Moment);
         }
 
-        /// <summary>Presses a button of a gamepad, holds it for so long, and lets go.</summary>
+        /// <summary>Presses a button or a trigger of a gamepad all the way, holds it for so long, and lets go.</summary>
         public IEnumerator Pad(string name, float seconds = Moment)
         {
             GamepadButton button = KeyNames.Button(name);
-            _held = _held.WithButton(button);
-            Feel();
+            Squeeze(button, true);
             yield return Hold(seconds);
-            _held = _held.WithButton(button, false);
-            Feel();
+            Squeeze(button, false);
             yield return Hold(Moment);
+        }
+
+        /// <summary>A trigger is no button to the device: it says how far it is pulled.</summary>
+        private void Squeeze(GamepadButton button, bool isDown)
+        {
+            switch (button)
+            {
+                case GamepadButton.LeftTrigger:
+                    _held.leftTrigger = isDown ? 1f : 0f;
+                    break;
+                case GamepadButton.RightTrigger:
+                    _held.rightTrigger = isDown ? 1f : 0f;
+                    break;
+                default:
+                    _held = _held.WithButton(button, isDown);
+                    break;
+            }
+            Feel();
         }
 
         /// <summary>Tilts a stick for so long (from -1 to 1 each way, up is positive), and lets it go back.</summary>
@@ -297,6 +317,9 @@ namespace OddAcre.NetWatchr
             {
                 return "nothing on the screen says \"" + words + "\"";
             }
+            // A heading may say the same as a button. The button is meant, and when it can't be clicked, the heading is no way around that.
+            List<Words> controls = found.Where(each => each.IsControl).ToList();
+            found = controls.Count > 0 ? controls : found;
             List<Words> free = found.Where(each => each.InTheWay() == null).ToList();
             if (free.Count == 0)
             {

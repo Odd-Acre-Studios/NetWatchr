@@ -8,6 +8,7 @@ namespace OddAcre.KitGame
     public sealed class PanelScreens : MonoBehaviour, IScreens
     {
         private VisualElement _root = null!;
+        private VisualElement _screen = null!;
         private Label _note = null!;
 
         public event Action<string>? Chosen;
@@ -29,18 +30,24 @@ namespace OddAcre.KitGame
             holder.SetActive(true);
             _root = document.rootVisualElement;
             _root.style.flexGrow = 1f;
-            _root.style.alignItems = Align.Center;
-            _root.style.justifyContent = Justify.Center;
             _root.pickingMode = PickingMode.Ignore;
         }
 
         public void Title(string save)
         {
             Clear("Kit Game, panel");
-            _root.Add(Say(save));
+            _screen.Add(Say(save));
+            // Headings that say the same as a button: one leaves the mouse to the screen under it, one takes it itself, as Unity's labels do.
+            _screen.Add(Say("Options"));
+            Label credits = Say("Credits");
+            credits.pickingMode = PickingMode.Position;
+            _screen.Add(credits);
             Button("New game");
             Button("<b>Options</b>");
             Button("Credits").SetEnabled(false);
+            Tab("Tab");
+            Button("Nothing");
+            Button("Fade");
             VisualElement fog = new VisualElement { name = "Fog" };
             fog.style.position = Position.Absolute;
             fog.style.left = fog.style.right = fog.style.top = fog.style.bottom = 0f;
@@ -48,11 +55,11 @@ namespace OddAcre.KitGame
             VisualElement under = new VisualElement();
             under.Add(Button("Covered"));
             under.Add(fog);
-            _root.Add(under);
+            _screen.Add(under);
             Button("Twice");
             Button("Twice");
             Button("Other interface");
-            _root.Add(_note);
+            _screen.Add(_note);
         }
 
         public void AskName()
@@ -60,7 +67,7 @@ namespace OddAcre.KitGame
             Clear("Who are you?");
             TextField field = new TextField { name = "Name" };
             field.style.width = 400f;
-            _root.Add(field);
+            _screen.Add(field);
             Button start = Button("Start");
             start.SetEnabled(false);
             field.RegisterValueChangedCallback(change => start.SetEnabled(change.newValue.Length > 0));
@@ -70,10 +77,19 @@ namespace OddAcre.KitGame
         public void World(string greeting)
         {
             Clear(greeting);
-            _root.Add(_note);
+            _screen.Add(_note);
         }
 
         public void Note(string text) => _note.text = text;
+
+        public void Fade(float seconds)
+        {
+            VisualElement fade = Filling("Fade");
+            fade.pickingMode = PickingMode.Ignore;
+            fade.style.backgroundColor = Color.black;
+            _root.Add(fade);
+            fade.schedule.Execute(fade.RemoveFromHierarchy).StartingIn((long)(seconds * 1000f));
+        }
 
         public void Hide() => _root.style.display = DisplayStyle.None;
 
@@ -81,7 +97,12 @@ namespace OddAcre.KitGame
         {
             _root.style.display = DisplayStyle.Flex;
             _root.Clear();
-            _root.Add(Say(title));
+            // Takes the mouse, as a screen does that keeps clicks from whatever lies under it.
+            _screen = Filling("Screen");
+            _screen.style.alignItems = Align.Center;
+            _screen.style.justifyContent = Justify.Center;
+            _root.Add(_screen);
+            _screen.Add(Say(title));
             _note = Say(string.Empty);
         }
 
@@ -89,17 +110,34 @@ namespace OddAcre.KitGame
         {
             Button button = new Button { text = words };
             button.style.width = 300f;
-            button.style.height = 50f;
-            button.style.fontSize = 24f;
+            button.style.height = 36f;
+            button.style.fontSize = 22f;
             button.clicked += () => Chosen?.Invoke(words.Replace("<b>", string.Empty).Replace("</b>", string.Empty));
-            _root.Add(button);
+            _screen.Add(button);
             return button;
+        }
+
+        /// <summary>A box of the game's own that answers to the mouse, with its words inside. Unity doesn't know it as a control.</summary>
+        private void Tab(string words)
+        {
+            VisualElement tab = new VisualElement { name = words };
+            tab.Add(Say(words));
+            tab.RegisterCallback<PointerDownEvent>(_ => Chosen?.Invoke(words));
+            _screen.Add(tab);
+        }
+
+        private static VisualElement Filling(string name)
+        {
+            VisualElement element = new VisualElement { name = name };
+            element.style.position = Position.Absolute;
+            element.style.left = element.style.right = element.style.top = element.style.bottom = 0f;
+            return element;
         }
 
         private static Label Say(string words)
         {
             Label label = new Label(words) { pickingMode = PickingMode.Ignore };
-            label.style.fontSize = 28f;
+            label.style.fontSize = 22f;
             label.style.color = Color.white;
             return label;
         }

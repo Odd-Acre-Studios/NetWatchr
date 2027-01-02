@@ -21,7 +21,7 @@ internal sealed class DriveCommand : Command<DriveCommand.Settings>
     {
         [CommandArgument(1, "[STEPS]")]
         [Description("What to do, separated by semicolons: click \"<words>\" or click <across> <down> (in thousandths of the picture), then left, right or middle; "
-            + "point <across> <down>, key <name> [[ms held]] (shift+w holds both), type <text>, pad <button> [[ms held]], stick <left|right> <across> <up> <ms> (from -100 to 100), "
+            + "point <across> <down>, key <name> [[ms held]] (shift+w holds both), type <text>, pad <button or lt, rt> [[ms held]], stick <left|right> <across> <up> <ms> (from -100 to 100), "
             + "see \"<words>\" [[most seconds]], gone \"<words>\" [[most seconds]], wait <seconds>, wait <event> [[name=value]]... [[most seconds]], shot [[label]], "
             + "or a command from the game's F1 table with its name=value. Put server before one for the game's own server.")]
         public string? Steps { get; init; }
@@ -102,6 +102,7 @@ internal sealed class DriveCommand : Command<DriveCommand.Settings>
             stop.Cancel();
         }
 
+        using WindowMemory memory = WindowMemory.Keep(game.Company, game.Product);
         DriveResult result = CliLoop.Run(() => session.RunAsync(game, plan, run, new Said(), stop.Token), monitor.Pump, TimeSpan.FromMilliseconds(30));
         foreach (DrivePicture picture in result.Pictures)
             Console.Out.WriteLine(picture.Path);

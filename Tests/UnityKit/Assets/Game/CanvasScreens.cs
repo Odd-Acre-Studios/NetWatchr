@@ -43,6 +43,8 @@ namespace OddAcre.KitGame
             Button("Twice", -90);
             Button("Twice", -150);
             Button("Other interface", -210);
+            Button("Nothing", 30, across: 350);
+            Button("Fade", -30, across: 350);
         }
 
         public void AskName()
@@ -62,6 +64,13 @@ namespace OddAcre.KitGame
 
         public void Note(string text) => _note.text = text;
 
+        public void Fade(float seconds)
+        {
+            Image fade = Box("Fade", 0, 4000, 4000, Color.black).GetComponent<Image>();
+            fade.raycastTarget = false;
+            Destroy(fade.gameObject, seconds);
+        }
+
         public void Hide() => _canvas.gameObject.SetActive(false);
 
         private void Clear(string title)
@@ -76,9 +85,10 @@ namespace OddAcre.KitGame
             _note = Say(string.Empty, -300);
         }
 
-        private Button Button(string words, float height, bool rich = false)
+        private Button Button(string words, float height, bool rich = false, float across = 0)
         {
             Button button = Box(words, height, 300, 50, new Color(0.2f, 0.3f, 0.5f)).AddComponent<Button>();
+            ((RectTransform)button.transform).anchoredPosition += new Vector2(across, 0f);
             if (rich)
             {
                 Rich(button.transform, "<b>" + words + "</b>", Color.white);

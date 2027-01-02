@@ -4,9 +4,6 @@ All dates in this file are UTC (YYYY-MM-DD).
 
 ## Open bugs
 
-- [ ] **The Unity kit takes plain text for a button** (reported by Unity 1's agent, 2027-01-02, kit 0.1.0; not checked here yet). With a container that
-  takes the mouse (`pickingMode` Position) under both, a button and a heading with the same words count as two things to click. In
-  `Words.cs`, `PanelWords.InTheWay`: an ancestor of the text that is picked counts as a hit.
 - [ ] **`build` leaves `ProjectSettings/ProjectSettings.asset` changed** (reported by the Unity template's agent, 2027-01-02; not checked here yet). A build
   has to leave the files git has as it found them, with a test on `Tests/UnityKit`. Taken with the build step of piece S.
 
@@ -14,21 +11,16 @@ All dates in this file are UTC (YYYY-MM-DD).
 
 `PLAN.md` has the plan, `HANDOFF.md` where the work stands.
 
-From Unity 1's report on the kit (2027-01-02, as reported; each is checked in the code first). Installing, the saves check, silence, clicks by
-words, events, failure messages and sheets worked there. Suggested for the release that brings the kit to the other games, with the bug above:
-
-- [ ] A click says "ran" when nothing happened: under a black fade that ignores the mouse, or on a screen that isn't listening yet.
-  It only shows at a later wait, after 60 s.
-- [ ] The README has to say that "disabled" is UI Toolkit's own state: a game with a gray style of its own must call `SetEnabled(false)`.
-- [ ] A driven run may leave its window size and mode in the registry, which the real game shares. Check whether `drive` does, and put them back.
-- [ ] The gamepad's triggers (`lt`, `rt`).
-
-Bigger, and only after Matt says so; that game's old tools can't go before:
+From Unity 1's report on the kit (2027-01-02). Its bug and the four small points are fixed (decisions below).
+The bigger ones wait until the shared scripts are done, then ask Matt. That game's old tools can't go before:
 
 - [ ] Hold a stick, trigger or key while other steps go on; turn with the mouse while something is watched; press an action by its
   name, whatever key it is on.
 - [ ] Play a release build, which has no kit.
 - [ ] A game that stays up between commands and takes pictures then (E); drawing without a window; an option's name instead of its number.
+
+- [ ] With the next release: raise the kit's own version (`package.json` and `GameKit.Version`, still 0.1.0). The kit in the 0.24.0 release has that number
+  too, so until then `kit check` tells a game with the released one that its files were changed.
 
 Later, only when Matt says so:
 
@@ -128,6 +120,16 @@ it's next touched, and take it off this list.
 
 ## Decisions (newest first)
 
+- **2027-01-02 (not released):** the Unity kit after Unity 1's report. Each fault was first seen on `Tests/UnityKit` with the old kit. Claude's choices:
+  - When a heading says the same as a control, the control is meant, even when it can't be clicked. The old kit also clicked the heading beside
+    a disabled button and said that it worked. Something that fills the screen takes the mouse for itself, not for the words on it.
+  - A click waits for a plain color over the words to go, and fails when it doesn't.
+  - A click on words that changes no words and logs no event is answered with that after a second. It isn't a failure, since it can be right.
+  - `drive` puts back what Unity remembers about the game's window (`WindowMemory`). `PlayerPrefs` stay shared.
+  - `pad lt` and `pad rt`.
+  - The tests of `DriveSession` now run on one thread, as the CLI does. They let it go on on a second one, and failed by chance (8 of 180 runs
+    on a busy computer, then 0 of 180).
+  **What changes for games:** a click may now fail where it used to hit a heading, a screen's background or words under a black fade.
 - **2027-01-02 (not released):** the three checks of piece S, as `spelling`, `architecture` and `build-limits` (Matt: the checks first, then a table of where old
   and new disagree). Each was compared with the old script on all nine games and the Unity template, the architecture check also with every part made
   to use every other. Claude's choices:

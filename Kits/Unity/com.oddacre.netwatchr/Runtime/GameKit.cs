@@ -40,6 +40,9 @@ namespace OddAcre.NetWatchr
         public const string Version = "0.1.0";
         public const string Quit = "app.quit";
 
+        /// <summary>How long a game gets to show that it heard a click.</summary>
+        private const float Reaction = 1f;
+
         private readonly Queue<(string Name, IReadOnlyDictionary<string, string> Values, Action<TelemetryCommandOutcome> Done)> _waiting =
             new Queue<(string, IReadOnlyDictionary<string, string>, Action<TelemetryCommandOutcome>)>();
         private readonly Stack<IEnumerator> _doing = new Stack<IEnumerator>();
@@ -48,6 +51,8 @@ namespace OddAcre.NetWatchr
         private Hands? _hands;
         private Action<TelemetryCommandOutcome>? _done;
         private int _pictures;
+        private int _events;
+        private string _answer = string.Empty;
         private bool _isConsoleOurs;
 
         /// <summary>The folder of the run NetWatchr started this game for, or null when a person plays it.</summary>
@@ -103,7 +108,11 @@ namespace OddAcre.NetWatchr
         public int Port => _hub.Port;
 
         /// <summary>One of the game's events, which NetWatchr shows and a run can wait for.</summary>
-        public void Event(string name, params (string Key, object? Value)[] fields) => _hub.Event(Now, name, fields);
+        public void Event(string name, params (string Key, object? Value)[] fields)
+        {
+            _events++;
+            _hub.Event(Now, name, fields);
+        }
 
         private double Now => _game.Seconds?.Invoke() ?? Time.realtimeSinceStartupAsDouble;
 
@@ -145,7 +154,12 @@ namespace OddAcre.NetWatchr
                     StartCoroutine(Picture());
                     return;
                 }
-                Step(() => _doing.Push(KitSteps.Start(_hands ??= new Hands(), name, values)));
+                _answer = TelemetryCommandOutcome.Done.Message;
+                Step(() =>
+                {
+                    IEnumerator step = KitSteps.Start(_hands ??= new Hands(), name, values);
+                    _doing.Push(name == "click" && values.ContainsKey("words") ? Watched(_hands, step) : step);
+                });
             }
             if (_doing.Count > 0)
             {
@@ -154,6 +168,29 @@ namespace OddAcre.NetWatchr
         }
 
         private void LateUpdate() => Hush();
+
+        /// <summary>
+        /// A game can take a click and do nothing with it, when its screen isn't listening yet, say. That may be right, so it isn't a failure, but
+        /// whoever reads the answer hears it.
+        /// </summary>
+        private IEnumerator Watched(Hands hands, IEnumerator click)
+        {
+            string before = string.Empty;
+            int events = 0;
+            hands.Pressing = () => (before, events) = (Words.All(), _events);
+            yield return click;
+            hands.Pressing = null;
+            float end = Time.realtimeSinceStartup + Reaction;
+            while (_events == events && Words.All() == before)
+            {
+                if (Time.realtimeSinceStartup >= end)
+                {
+                    _answer = "pressed, but in " + Reaction.ToString("0", System.Globalization.CultureInfo.InvariantCulture) + " s no words changed and the game logged no event";
+                    yield break;
+                }
+                yield return null;
+            }
+        }
 
         /// <summary>Goes on to where the step next waits for a frame.</summary>
         private void Continue()
@@ -173,7 +210,7 @@ namespace OddAcre.NetWatchr
                     return;
                 }
             }
-            Finish(TelemetryCommandOutcome.Done);
+            Finish(new TelemetryCommandOutcome(true, _answer));
         }
 
         private void Step(Action what)

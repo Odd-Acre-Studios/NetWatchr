@@ -229,7 +229,7 @@ game's F1 table like `command`; `{run}` in an argument is the run's folder. A Un
 desktop (`LimitedProcess.StartUnseen`) and `-netwatchrRun`, which switches on the kit's hands, pictures and silence, and `-saveFolder`,
 which the game obeys and reports back in its `hello`.
 Everything of a run is in `<playtests>/<UTC>-drive/`: the logs, `saves/`, `shots/` and `sheet.png`. A Windows job ends the game if NetWatchr is killed; processes the game started itself are left
-out of it, so a hidden server can save and close. `PlaytestCleanup.PruneDrives` keeps the newest 20 driven runs of a game.
+out of it, so a hidden server can save and close. `WindowMemory` puts back what Unity wrote to the registry about the game's window. `PlaytestCleanup.PruneDrives` keeps the newest 20 driven runs of a game.
 
 **The kit** (2027-01-02; `Kits/Unity/com.oddacre.netwatchr`, guide in `Kits/Unity/README.md`). `NetWatchr.Platform` carries its files as
 resources and `KitFiles` installs and checks them in a game. A game that has it is checked for `OddAcre.NetWatchr.Kit` in its development builds and

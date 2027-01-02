@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Text.Json;
 using Microsoft.Extensions.Time.Testing;
@@ -85,13 +86,28 @@ public sealed class DriveSessionTests
     /// <summary>
     /// Without xUnit's own context each step goes on inside the tick that lets it. With it, a step waits for a free thread.
     /// </summary>
+    /// <summary>Everything happens on one thread, as in the CLI: the session monitor is made for that.</summary>
+    private sealed class OneThread : SynchronizationContext
+    {
+        private readonly ConcurrentQueue<(SendOrPostCallback Callback, object? State)> _work = new();
+
+        public override void Post(SendOrPostCallback d, object? state) => _work.Enqueue((d, state));
+
+        public void Work()
+        {
+            while (_work.TryDequeue(out (SendOrPostCallback Callback, object? State) item))
+                item.Callback(item.State);
+        }
+    }
+
     private DriveResult Drive(string steps, Action<int>? eachTick = null, TimeSpan? most = null, CancellationTokenSource? stop = null)
     {
         SynchronizationContext? context = SynchronizationContext.Current;
-        SynchronizationContext.SetSynchronizationContext(null);
+        OneThread thread = new();
+        SynchronizationContext.SetSynchronizationContext(thread);
         try
         {
-            return DriveHere(steps, eachTick, most, stop);
+            return DriveHere(thread, steps, eachTick, most, stop);
         }
         finally
         {
@@ -99,7 +115,7 @@ public sealed class DriveSessionTests
         }
     }
 
-    private DriveResult DriveHere(string steps, Action<int>? eachTick, TimeSpan? most, CancellationTokenSource? stop)
+    private DriveResult DriveHere(OneThread thread, string steps, Action<int>? eachTick, TimeSpan? most, CancellationTokenSource? stop)
     {
         DiagLog log = new(new NullSink(), new LogRedactor());
         using SessionMonitor monitor = new(_game, _game, null, _time, log);
@@ -114,6 +130,7 @@ public sealed class DriveSessionTests
                 Thread.Sleep(1);
             eachTick?.Invoke(tick);
             _time.Advance(TimeSpan.FromMilliseconds(50));
+            thread.Work();
             monitor.Pump();
         }
         running.IsCompleted.Should().BeTrue("a run always ends");

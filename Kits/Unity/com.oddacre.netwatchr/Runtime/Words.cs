@@ -7,6 +7,7 @@ using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.UI;
 using UnityEngine.UIElements;
+using Image = UnityEngine.UI.Image;
 
 namespace OddAcre.NetWatchr
 {
@@ -17,6 +18,7 @@ namespace OddAcre.NetWatchr
     internal abstract class Words
     {
         private const float Faintest = 0.05f;
+        private const float Solid = 0.95f;
         private static readonly Regex Marks = new Regex("<[^<>]+>");
         private static readonly Regex Spaces = new Regex("\\s+");
 
@@ -26,6 +28,18 @@ namespace OddAcre.NetWatchr
         /// <summary>Why a click on their middle wouldn't work for a player, or null when it would.</summary>
         public abstract string? InTheWay();
 
+        /// <summary>Whether they belong to something Unity knows as a control, and not only to text or a box that may take a click.</summary>
+        public abstract bool IsControl { get; }
+
+        /// <summary>Every word on the screen, and whether somebody is writing: what a player would see change.</summary>
+        public static string All()
+        {
+            IEnumerable<string> canvases = UnityEngine.Object.FindObjectsByType<Graphic>(FindObjectsInactive.Exclude)
+                .Where(each => TextOf(each) != null && each.canvas != null && CanvasWords.IsShown(each)).Select(each => TextOf(each)!);
+            IEnumerable<string> panels = Documents().SelectMany(each => each.Query<TextElement>().ToList()).Where(PanelWords.IsShown).Select(each => each.text);
+            return string.Join("\n", canvases.Concat(panels).OrderBy(each => each, StringComparer.Ordinal)) + "\n" + IsWriting();
+        }
+
         /// <summary>Everything on the screen that says exactly this, whatever its case and markup.</summary>
         public static List<Words> Find(string words)
         {
@@ -33,20 +47,15 @@ namespace OddAcre.NetWatchr
             List<Words> found = new List<Words>();
             foreach (Graphic graphic in UnityEngine.Object.FindObjectsByType<Graphic>(FindObjectsInactive.Exclude))
             {
-                string? text = graphic is TMP_Text rich ? rich.text : graphic is Text plain ? plain.text : null;
+                string? text = TextOf(graphic);
                 if (text != null && Plain(text) == wanted && graphic.canvas != null && CanvasWords.IsShown(graphic))
                 {
                     found.Add(new CanvasWords(graphic));
                 }
             }
-            foreach (UIDocument document in UnityEngine.Object.FindObjectsByType<UIDocument>(FindObjectsInactive.Exclude))
+            foreach (VisualElement root in Documents())
             {
-                if (document.rootVisualElement?.panel == null)
-                {
-                    continue;
-                }
-                found.AddRange(document.rootVisualElement.Query<TextElement>().ToList()
-                    .Where(each => Plain(each.text) == wanted && PanelWords.IsShown(each)).Select(each => new PanelWords(each)));
+                found.AddRange(root.Query<TextElement>().ToList().Where(each => Plain(each.text) == wanted && PanelWords.IsShown(each)).Select(each => new PanelWords(each)));
             }
             return found.Where(each => each.Middle.x >= 0f && each.Middle.y >= 0f && each.Middle.x < Screen.width && each.Middle.y < Screen.height).ToList();
         }
@@ -62,6 +71,39 @@ namespace OddAcre.NetWatchr
             return UnityEngine.Object.FindObjectsByType<UIDocument>(FindObjectsInactive.Exclude)
                 .Select(each => each.rootVisualElement?.focusController?.focusedElement as VisualElement)
                 .Any(each => each != null && (each is ITextEdition || each.Q(className: TextField.ussClassName) != null || each.GetFirstAncestorOfType<TextField>() != null));
+        }
+
+        private static IEnumerable<VisualElement> Documents() => UnityEngine.Object.FindObjectsByType<UIDocument>(FindObjectsInactive.Exclude)
+            .Select(each => each.rootVisualElement).Where(each => each?.panel != null);
+
+        private static string? TextOf(Graphic graphic) => graphic is TMP_Text rich ? rich.text : graphic is Text plain ? plain.text : null;
+
+        private static string Hidden(string name) => "it is hidden behind " + (string.IsNullOrEmpty(name) ? "something without a name" : "\"" + name + "\"");
+
+        /// <summary>A plain color over this place in an interface drawn above this one, whether or not it takes the mouse: a black screen that fades, say.</summary>
+        private static string? PanelAbove(Vector2 at, float order, IPanel? own)
+        {
+            foreach (UIDocument document in UnityEngine.Object.FindObjectsByType<UIDocument>(FindObjectsInactive.Exclude))
+            {
+                VisualElement? root = document.rootVisualElement;
+                if (root?.panel != null && root.panel != own && document.panelSettings.targetTexture == null && document.panelSettings.sortingOrder > order
+                    && SolidAt(root, RuntimePanelUtils.ScreenToPanel(root.panel, new Vector2(at.x, Screen.height - at.y)), 1f) is { } above)
+                {
+                    return Hidden(above.name);
+                }
+            }
+            return null;
+        }
+
+        private static VisualElement? SolidAt(VisualElement element, Vector2 at, float alpha)
+        {
+            alpha *= element.resolvedStyle.opacity;
+            if (alpha < Solid || element.resolvedStyle.display == DisplayStyle.None)
+            {
+                return null;
+            }
+            return element.resolvedStyle.visibility == Visibility.Visible && element.resolvedStyle.backgroundColor.a * alpha >= Solid && element.worldBound.Contains(at)
+                ? element : element.hierarchy.Children().Select(each => SolidAt(each, at, alpha)).FirstOrDefault(each => each != null);
         }
 
         private static string Covered(string name, string otherwise) => "it is covered by " + (string.IsNullOrEmpty(name) ? otherwise : "\"" + name + "\"");
@@ -92,14 +134,18 @@ namespace OddAcre.NetWatchr
                 {
                     RectTransform rect = _text.rectTransform;
                     Canvas canvas = _text.canvas.rootCanvas;
-                    return RectTransformUtility.WorldToScreenPoint(canvas.renderMode == RenderMode.ScreenSpaceOverlay ? null : canvas.worldCamera, rect.TransformPoint(rect.rect.center));
+                    return RectTransformUtility.WorldToScreenPoint(Camera(canvas), rect.TransformPoint(rect.rect.center));
                 }
             }
 
-            public static bool IsShown(Graphic text)
+            public override bool IsControl => Control() != null;
+
+            public static bool IsShown(Graphic text) => text.isActiveAndEnabled && text.canvas.isActiveAndEnabled && !text.canvasRenderer.cull && Alpha(text) > Faintest;
+
+            private static float Alpha(Graphic graphic)
             {
-                float alpha = text.color.a;
-                foreach (CanvasGroup group in text.GetComponentsInParent<CanvasGroup>())
+                float alpha = graphic.color.a;
+                foreach (CanvasGroup group in graphic.GetComponentsInParent<CanvasGroup>())
                 {
                     alpha *= group.alpha;
                     if (group.ignoreParentGroups)
@@ -107,7 +153,7 @@ namespace OddAcre.NetWatchr
                         break;
                     }
                 }
-                return text.isActiveAndEnabled && text.canvas.isActiveAndEnabled && !text.canvasRenderer.cull && alpha * text.canvasRenderer.GetAlpha() > Faintest;
+                return alpha * graphic.canvasRenderer.GetAlpha();
             }
 
             public override string? InTheWay()
@@ -127,9 +173,36 @@ namespace OddAcre.NetWatchr
                 }
                 GameObject? hit = First(Middle)?.gameObject;
                 return hit == null ? "it takes no mouse at all"
-                    : hit == control || hit.transform.IsChildOf(control.transform) ? null
+                    : hit == control || hit.transform.IsChildOf(control.transform) ? Behind()
                     : Covered(hit.name, "something without a name");
             }
+
+            /// <summary>A picture may be clear anywhere, so only a plain color counts.</summary>
+            public static bool IsSolid(Graphic graphic) =>
+                (graphic is Image image ? image.sprite == null : graphic is RawImage raw && raw.texture == null) && graphic.canvas != null && IsShown(graphic) && Alpha(graphic) >= Solid;
+
+            private string? Behind()
+            {
+                Vector2 at = Middle;
+                Canvas canvas = _text.canvas.rootCanvas;
+                Graphic? above = UnityEngine.Object.FindObjectsByType<Graphic>(FindObjectsInactive.Exclude)
+                    .FirstOrDefault(each => IsSolid(each) && IsAbove(each)
+                        && RectTransformUtility.RectangleContainsScreenPoint(each.rectTransform, at, Camera(each.canvas.rootCanvas)));
+                return above != null ? Hidden(above.name)
+                    : PanelAbove(at, canvas.renderMode == RenderMode.ScreenSpaceOverlay ? canvas.sortingOrder : float.NegativeInfinity, null);
+            }
+
+            private bool IsAbove(Graphic other)
+            {
+                if (other.canvas == _text.canvas)
+                {
+                    return other.depth > _text.depth;
+                }
+                bool isOverlay = other.canvas.rootCanvas.renderMode == RenderMode.ScreenSpaceOverlay;
+                return isOverlay == (_text.canvas.rootCanvas.renderMode == RenderMode.ScreenSpaceOverlay) ? other.canvas.renderOrder > _text.canvas.renderOrder : isOverlay;
+            }
+
+            private static Camera? Camera(Canvas canvas) => canvas.renderMode == RenderMode.ScreenSpaceOverlay ? null : canvas.worldCamera;
 
             private GameObject? Control()
             {
@@ -143,7 +216,22 @@ namespace OddAcre.NetWatchr
         {
             private readonly TextElement _text;
 
-            public PanelWords(TextElement text) => _text = text;
+            /// <summary>
+            /// What these words are written on: the nearest part that can have the focus, as every control of Unity's can. Unity doesn't say
+            /// whether anything else answers to a click.
+            /// </summary>
+            private readonly VisualElement? _control;
+
+            public PanelWords(TextElement text)
+            {
+                _text = text;
+                for (VisualElement? at = text; at != null && _control == null; at = at.hierarchy.parent)
+                {
+                    _control = at.focusable && !(at is ScrollView) ? at : null;
+                }
+            }
+
+            public override bool IsControl => _control != null;
 
             public override Vector2 Middle
             {
@@ -183,9 +271,46 @@ namespace OddAcre.NetWatchr
                     return Covered(hit.name, "another panel");
                 }
                 VisualElement? picked = _text.panel.Pick(_text.worldBound.center);
-                return picked == null || picked == _text.panel.visualTree ? "nothing there takes a click"
-                    : picked == _text || picked.FindCommonAncestor(_text) == picked || picked.FindCommonAncestor(_text) == _text ? null
-                    : Covered(picked.name, "a " + picked.GetType().Name);
+                VisualElement on = _control ?? _text;
+                return picked == null ? "nothing there takes a click"
+                    : picked == on || on.Contains(picked) ? Behind()
+                    : !picked.Contains(on) ? Covered(picked.name, "a " + picked.GetType().Name)
+                    : _control != null || IsScreen(picked) ? "nothing there takes a click"
+                    : Behind();
+            }
+
+            /// <summary>Something that fills the whole screen takes the mouse for itself, not for the words on it.</summary>
+            private static bool IsScreen(VisualElement element)
+            {
+                Rect all = element.panel.visualTree.worldBound, its = element.worldBound;
+                return its.xMin <= all.xMin + 1f && its.yMin <= all.yMin + 1f && its.xMax >= all.xMax - 1f && its.yMax >= all.yMax - 1f;
+            }
+
+            /// <summary>What is drawn later, over these words: whatever comes after them, or after something they are in.</summary>
+            private string? Behind()
+            {
+                for (VisualElement at = _text; at.hierarchy.parent != null; at = at.hierarchy.parent)
+                {
+                    VisualElement parent = at.hierarchy.parent;
+                    float alpha = 1f;
+                    for (VisualElement? up = parent; up != null; up = up.hierarchy.parent)
+                    {
+                        alpha *= up.resolvedStyle.opacity;
+                    }
+                    VisualElement? above = parent.hierarchy.Children().Skip(parent.hierarchy.IndexOf(at) + 1)
+                        .Select(each => SolidAt(each, _text.worldBound.center, alpha)).FirstOrDefault(each => each != null);
+                    if (above != null)
+                    {
+                        return Hidden(above.name);
+                    }
+                }
+                UIDocument? own = UnityEngine.Object.FindObjectsByType<UIDocument>(FindObjectsInactive.Exclude).FirstOrDefault(each => each.rootVisualElement?.panel == _text.panel);
+                float order = own == null ? 0f : own.panelSettings.sortingOrder;
+                Vector2 middle = Middle;
+                Graphic? canvas = UnityEngine.Object.FindObjectsByType<Graphic>(FindObjectsInactive.Exclude)
+                    .FirstOrDefault(each => CanvasWords.IsSolid(each) && each.canvas.rootCanvas.renderMode == RenderMode.ScreenSpaceOverlay && each.canvas.rootCanvas.sortingOrder > order
+                        && RectTransformUtility.RectangleContainsScreenPoint(each.rectTransform, middle, null));
+                return canvas != null ? Hidden(canvas.name) : PanelAbove(middle, order, _text.panel);
             }
         }
     }

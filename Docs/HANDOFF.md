@@ -20,7 +20,8 @@ session.
   own saves, silence, no window on the desktop, the game gone when NetWatchr is killed, a release without the kit. Matt has a prompt for
   Unity 1's agent, which tries it first. What that agent finds wrong is fixed in the kit here.
 - Done 2027-01-02, not released: the three checks of piece S (`spelling`, `architecture`, `build-limits`). `workplan.md` says what they do differently.
-- Unity 1's agent has tried the kit. Its report is in `workplan.md`: one bug and four small things first, three bigger ones that wait for Matt.
+- Unity 1's agent has tried the kit. Its bug and four small points are fixed (2027-01-02, not released). Three bigger requests wait until the
+  shared scripts are done (`workplan.md`), then Matt is asked.
 - Not proven:
   - `spelling` and `architecture` on Linux.
   - `drive` on anything but Windows.
@@ -32,7 +33,7 @@ session.
 
 ## Next
 
-The kit fixes from Unity 1's report, then the rest of piece S: tests, building, handing over a build and the version bump, then release check, setup and publishing. The kit fixes and
+The rest of piece S: tests, building (with the `ProjectSettings.asset` bug), handing over a build and the version bump, then release check, setup and publishing. The kit fixes and
 piece S go out in one release (Matt), so the version stays until he says so. Only when Matt says so: the Unity template, B2 (the kit for Unreal), steps 2 to 4 of the plan, and the rest of "Later" in `workplan.md`. Step 2 starts
 with a question: `run` already means a server and clients of a game, and games' CI calls it.
 
