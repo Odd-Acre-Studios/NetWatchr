@@ -30,6 +30,17 @@ From the Unity template's move to 0.25.0 (2027-01-02; its session's report, not 
 - [ ] The Linux CLI needs the ICU package: in a plain `ubuntu:24.04` container `netwatchr-cli version` of 0.25.0 stops with "Couldn't find a valid ICU package" (reported from an Unreal game's
   session, not checked here).
 
+From Firefly Row's move to 0.25.0 (2027-01-02; its session's report, compared here with the kit's code and the game's staged `HandsInTests.cs`, nothing run). For the kit:
+
+- [ ] Missing in both kits: the wheel (above). Dragging as one step: both can already do it with `hold mouse left`, `point` and `let go`, which came after 0.25.0 and no game has tried.
+- [ ] Came after 0.25.0, so see whether the game can drop its own once it has them: looking around (`turn`), and keys that overlap (`hold key`). Its `During` also starts a second step partway
+  through a first one, and looks at the game in every frame of it.
+- [ ] Its other helpers, which every game's play tests could use: `While` (look at the game in every frame of a step), `Fails` (a step a player couldn't do has to fail, and say this), and a click on a
+  control by its object's name, for an icon or a slot without words.
+- [ ] The F1 window is drawn with IMGUI, whose words the kit can't see. Clicking a place in it hasn't been tried.
+- [ ] `test` runs play tests with drawing on, where a game's old script may not have. The game then makes its banner itself, on the same object as the rest of its interface, so a test that took the first picture there
+  measured another one. The report calls that one NetWatchr's, but the kit draws nothing: most likely it is the game's own. To say in the guide: a test asks for what it measures by name.
+
 Later, only when Matt says so:
 
 - [ ] Steps 2 to 4 of the plan, one at a time.
