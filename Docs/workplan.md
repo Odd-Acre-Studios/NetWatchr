@@ -19,8 +19,7 @@ The bigger ones come after the shared scripts; Matt wants all three (2027-01-02)
 - [ ] Play a release build, which has no kit.
 - [ ] A game that stays up between commands and takes pictures then (E); drawing without a window; an option's name instead of its number.
 
-- [ ] With the next release: raise the kit's own version (`package.json` and `GameKit.Version`, still 0.1.0). The kit in the 0.24.0 release has that number
-  too, so until then `kit check` tells a game with the released one that its files were changed.
+- [x] The kit's own version is 0.2.0 with 0.25.0 (`package.json` and `GameKit.Version`). Raise it with every release that changes the kit.
 
 Later, only when Matt says so:
 
@@ -120,11 +119,21 @@ it's next touched, and take it off this list.
 
 ## Decisions (newest first)
 
-- **2027-01-02 (not released):** an Unreal game's released server can start. Unreal puts how a program was compiled in its name (`<name>Server-Linux-Shipping`), and the `run.sh`
+- **0.25.0 (2027-01-02):** the scripts every game has a copy of are commands now (piece S of `PLAN.md`): `spelling`, `architecture`, `build-limits`, `test`, `build`,
+  `hand-over`, `bump` and `release`, with the kit 0.2.0 and the entries below. Unity 1's three bigger requests go in the release after it (Matt).
+  **What changes for games:**
+  - Every game: nothing breaks. What a game's CI calls today takes the same arguments and answers the same. Each game moves to the new commands once, by its own agent;
+    the entries below say what it changes for each.
+  - Except `check`, which looks at the right process now: a server in a container that leaves its session file behind is found, and fails.
+  - A game with the kit 0.1.0: `kit install`, commit the kit, and pin 0.25.0 in the same change. `kit check` of 0.25.0 fails on the older kit. Steps that clicked a heading
+    beside a disabled button fail now, as they should.
+  - Nothing of `release` was run against the real itch.io or GitHub yet. The first release of a game proves it: start with `release check`, then `release publish --dry-run`.
+
+- **2027-01-02 (0.25.0):** an Unreal game's released server can start. Unreal puts how a program was compiled in its name (`<name>Server-Linux-Shipping`), and the `run.sh`
   beside the server named the development one. `build` didn't notice, since it only looked for a file that begins with the right name; now it looks for the exact one, for the Windows
   game too. Found by starting the first one: it listens on its port in its container now.
 
-- **2027-01-02 (not released):** handing over a build, raising a version and releasing, the last parts of piece S that Matt listed. `hand-over give|take` replaces
+- **2027-01-02 (0.25.0):** handing over a build, raising a version and releasing, the last parts of piece S that Matt listed. `hand-over give|take` replaces
   `hand-over-build.ps1` and what each game's `ci.yml` copied by itself, `bump` replaces `bump-version.ps1`, and `release check|publish|setup` the other three. The copies differed in
   comments only, but for one rule of the Unity template. Nothing was uploaded, tagged or stored to prove them. Proven with builds of `Tests/UnityKit` and `Tests/UnrealKit`, `take` also on Linux
   with the shared folder read-only; a pretend butler and `gh`; a git repository on this computer as the remote. What `release check` decides is what the old script decides for all seven Unity
@@ -145,12 +154,12 @@ it's next touched, and take it off this list.
       `BUTLER_API_KEY`: "Is the version still unreleased?" and "Tag the release" go. The Linux job no longer finds `netwatchr-version.txt`: the workflow names the version once, for both.
     - Firefly Row: until it moves, its `ci.yml` has to copy `netwatchr.json` too. Its six rules may then find something.
     - Both Unreal games: the server arrives in `Build/LinuxServer` of the folder it is taken to, not in `<run id>/server`. Their jobs' requests to each other stay in `<run id>`.
-- **2027-01-02 (not released):** the network check no longer fails on another game's old registration (reported by the Unity template's agent). A killed game leaves
+- **2027-01-02 (0.25.0):** the network check no longer fails on another game's old registration (reported by the Unity template's agent). A killed game leaves
   its file in `Sessions`, and Windows gives its number out again. Seen once: a file two days old, of another game, had the number of a container's own command. NetWatchr only asked
   whether a file with that number was there. It now asks for the registration it saw itself, by its start time, and for a container by the container's name. So a server in a container that
   really leaves its file behind is found now too, which it wasn't. The app's "lost" flag had the same fault. Files of killed games are still not deleted: they are the games'.
 
-- **2027-01-02 (not released):** `build` makes every program a game has, the third part of piece S. It replaces `build.ps1`, the rest of `lib/UnityEditor.ps1`,
+- **2027-01-02 (0.25.0):** `build` makes every program a game has, the third part of piece S. It replaces `build.ps1`, the rest of `lib/UnityEditor.ps1`,
   `build-server.ps1`, `package.ps1` and `server/run.sh`. `build <folder>` and `--release` mean what they did, and the exit code is 0 or 1 as before. New: `--only
   game|server|linux-client|package`, `--il2cpp`, and for Unreal `--release`. Proven on
   `Tests/UnityKit` (every kind, a release that holds a `developmentOnly` name, and a Library for each target with CI's variable set) and on `Tests/UnrealKit` (the Linux
@@ -175,7 +184,7 @@ it's next touched, and take it off this list.
     - The Unity template: add `NetStatusLabel` to `developmentOnly`. Its next games have it from there.
     - Both Unreal games: nothing. Unreal 2 no longer gets a server beside its development client: `--only server` makes it, in `Build/LinuxServer`.
 
-- **2027-01-02 (not released):** `test`, the second part of piece S: a game's checks, its plain .NET tests, then its engine's tests. It replaces `test.ps1` and the
+- **2027-01-02 (0.25.0):** `test`, the second part of piece S: a game's checks, its plain .NET tests, then its engine's tests. It replaces `test.ps1` and the
   part of `lib/UnityEditor.ps1` that runs Unity, and shares `UnityRunner` with `build`. Proven on `Tests/UnityKit` and the new `Tests/UnrealKit`, each also with a failing
   test, a filter that matches nothing, and code that doesn't compile (Unity) or a crash (Unreal). The last results of all nine games and the template read the same as with
   their scripts. Claude's choices:
@@ -193,7 +202,7 @@ it's next touched, and take it off this list.
   **What changes for games:** nothing until they move over (B4), except that `build` no longer leaves those settings files changed. Then: Unity 1 has to
   declare its parts in `architecture/modules.json` and its .NET tests in `netwatchr.json`; Unreal 2's `CONTENT.md` names `-SkipBuild`; the Unity
   game with a `-Graphics` switch drops it, and its picture tests run by name with `--only play --filter`.
-- **2027-01-02 (not released):** the Unity kit after Unity 1's report. Each fault was first seen on `Tests/UnityKit` with the old kit. Claude's choices:
+- **2027-01-02 (0.25.0):** the Unity kit after Unity 1's report. Each fault was first seen on `Tests/UnityKit` with the old kit. Claude's choices:
   - When a heading says the same as a control, the control is meant, even when it can't be clicked. The old kit also clicked the heading beside
     a disabled button and said that it worked. Something that fills the screen takes the mouse for itself, not for the words on it.
   - A click waits for a plain color over the words to go, and fails when it doesn't.
@@ -203,7 +212,7 @@ it's next touched, and take it off this list.
   - The tests of `DriveSession` now run on one thread, as the CLI does. They let it go on on a second one, and failed by chance (8 of 180 runs
     on a busy computer, then 0 of 180).
   **What changes for games:** a click may now fail where it used to hit a heading, a screen's background or words under a black fade.
-- **2027-01-02 (not released):** the three checks of piece S, as `spelling`, `architecture` and `build-limits` (Matt: the checks first, then a table of where old
+- **2027-01-02 (0.25.0):** the three checks of piece S, as `spelling`, `architecture` and `build-limits` (Matt: the checks first, then a table of where old
   and new disagree). Each was compared with the old script on all nine games and the Unity template, the architecture check also with every part made
   to use every other. Claude's choices:
   - No new setting in `netwatchr.json`. What differs is already in each game's `architecture/modules.json`: one table of roles covers modules,

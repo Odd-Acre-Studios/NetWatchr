@@ -37,7 +37,7 @@ namespace OddAcre.NetWatchr
     [DefaultExecutionOrder(-10000)]
     public sealed class GameKit : MonoBehaviour
     {
-        public const string Version = "0.1.0";
+        public const string Version = "0.2.0";
         public const string Quit = "app.quit";
 
         /// <summary>How long a game gets to show that it heard a click.</summary>

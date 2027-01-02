@@ -21,7 +21,7 @@ build tool.
 
 ## Steps, each useful by itself
 
-1. **Folders.** (Done 2027-01-01, not released; `workplan.md` has the choices made.) One games folder and one apps folder in the settings; Refresh finds everything; no "Add folder...". Godot
+1. **Folders.** (Done 2027-01-01, 0.24.0; `workplan.md` has the choices made.) One games folder and one apps folder in the settings; Refresh finds everything; no "Add folder...". Godot
    too. Drop folders that are gone. A limit for playtest recordings (3 GB on 2027-01-01).
 2. **CLI for every target.** `netwatchr build <project> --target windows|mac|linux|linux-server`, plus `setup`, `test` and
    `run`. Released for Windows, Linux and Mac. (`run` already means a server and clients of a game, which CI uses: settle
@@ -93,8 +93,8 @@ The pieces, one at a time, each shown to Matt before the next:
   tests, and again on the first real game.
 - [ ] **S. The scripts every game has a copy of**, in this order (Matt, 2027-01-01): the checks (US English, architecture, build limits), then
   tests, then building, then handing over a build and the version bump, then release check, release setup and publishing. See the next
-  section. This is step 2 of the plan, for games. The three checks were built on 2027-01-02 (not released): `spelling`, `architecture`
-  and `build-limits`. Then `test`, the same day (not released).
+  section. This is step 2 of the plan, for games. The three checks were built on 2027-01-02 (0.25.0): `spelling`, `architecture`
+  and `build-limits`. Then `test`, the same day (0.25.0).
 - [ ] **B4. Every other game moves over**, each by its own agent with a prompt from here: once, for the kit and the shared scripts
   together: install the kit, delete its own telemetry, hands, and the scripts that B and S replace, and show one drive from its title screen into play. Done when all nine games have.
   Scripts that need C to F go when those pieces are there.

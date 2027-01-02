@@ -5,7 +5,7 @@ session.
 
 ## Where the work stands
 
-- v0.24.0 has everything below. It is released once Matt's commit of it is pushed and CI is done. `workplan.md` says what changes for games.
+- v0.25.0 has everything below. It is released once Matt's commit of it is pushed and CI is done. `workplan.md` says what changes for games.
 - Done 2027-01-01:
   - Step 1 of the plan: one games folder and one apps folder on a Settings page, Refresh, a filter by state,
     right-click to hide or unhide, Godot games listed, folders that are gone dropped, playtests limited to 2 GB.
@@ -19,12 +19,12 @@ session.
   `Tests/UnityKit` in a built game and in play tests, in uGUI and UI Toolkit: clicks by words, keys, typing, gamepad, pictures, its
   own saves, silence, no window on the desktop, the game gone when NetWatchr is killed, a release without the kit. Matt has a prompt for
   Unity 1's agent, which tries it first. What that agent finds wrong is fixed in the kit here.
-- Done 2027-01-02, not released: the three checks of piece S (`spelling`, `architecture`, `build-limits`). `workplan.md` says what they do differently.
-- Done 2027-01-02, not released: `test` (piece S), for Unity and Unreal, with a small Unreal game of this repo's own (`Tests/UnrealKit`). `workplan.md` has the choices and
+- Done 2027-01-02 (0.25.0): the three checks of piece S (`spelling`, `architecture`, `build-limits`). `workplan.md` says what they do differently.
+- Done 2027-01-02 (0.25.0): `test` (piece S), for Unity and Unreal, with a small Unreal game of this repo's own (`Tests/UnrealKit`). `workplan.md` has the choices and
   what each game must change.
-- Done 2027-01-02, not released: `build` (piece S) makes every program of a game, Unity and Unreal. `workplan.md` has the choices and what each game must change.
-- Done 2027-01-02, not released: `hand-over`, `bump` and `release` (piece S). `workplan.md` has the choices and what each game must change.
-- Unity 1's agent has tried the kit. Its bug and four small points are fixed (2027-01-02, not released). Three bigger requests (`workplan.md`) come
+- Done 2027-01-02 (0.25.0): `build` (piece S) makes every program of a game, Unity and Unreal. `workplan.md` has the choices and what each game must change.
+- Done 2027-01-02 (0.25.0): `hand-over`, `bump` and `release` (piece S). `workplan.md` has the choices and what each game must change.
+- Unity 1's agent has tried the kit. Its bug and four small points are fixed (0.25.0). Three bigger requests (`workplan.md`) come
   next: Matt wants all three (2027-01-02).
 - Not proven:
   - `spelling` and `architecture` on Linux.
@@ -41,8 +41,8 @@ session.
 
 ## Next
 
-Unity 1's three requests. Left of piece S, and not in Matt's list: one way to pin and fetch the CLI (`netwatchr.ps1`), and `import-art.ps1`. The kit fixes and
-piece S go out in one release (Matt), so the version stays until he says so. Only when Matt says so: the Unity template, B2 (the kit for Unreal), steps 2 to 4 of the plan, and the rest of "Later" in `workplan.md`. Step 2 starts
+Unity 1's three requests, which go in the release after 0.25.0 (Matt, 2027-01-02). Left of piece S, and not in Matt's list: one way to pin and fetch the CLI (`netwatchr.ps1`), and `import-art.ps1`. The kit fixes and
+piece S went out together in 0.25.0. Only when Matt says so: the Unity template, B2 (the kit for Unreal), steps 2 to 4 of the plan, and the rest of "Later" in `workplan.md`. Step 2 starts
 with a question: `run` already means a server and clients of a game, and games' CI calls it.
 
 ## Decisions to keep in mind
