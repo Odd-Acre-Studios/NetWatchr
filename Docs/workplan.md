@@ -85,6 +85,18 @@ From a fifth Unity game's move to 0.25.0 (2027-01-02; its session's report, comp
 - [ ] The right-hand Ctrl, Shift and Alt have no name in either kit: `ctrl`, `shift` and `alt` are the left ones. That game's talk key is right Ctrl, so neither `drive` nor its play tests can press it by name.
 - [ ] `release publish --dry-run` says it would upload to a target that isn't `user/game`. The real upload refuses it before anything is sent (`ReleaseRules.NotHere`); only the dry run leaves that check out. It should check a target that is set, and still run where none is.
 
+From a sixth Unity game's move to 0.25.0 (2027-01-02; its session's report, compared here with the code, nothing run):
+
+- [ ] `drive` asked for 1920x1080 and the pictures were 3440x1440. NetWatchr only passes the size at the start (`-screen-width`, `-screen-height`), so the game's own saved display settings probably win; not checked.
+  Keep the asked size, or say that the pictures have another.
+- [ ] `build --only server` and `--only linux-client` of a game without the kit make good builds and then fail: "missing NetWatchr's telemetry", with the name of an assembly that game never had. The name is guessed from
+  the game's other assemblies (`GameProject.TelemetryAssembly`). The message should say to run `kit install`. See too whether a release that still has a game's own telemetry gets through because of the same wrong guess.
+
+From a seventh Unity game's move to 0.25.0 (2027-01-02; its session's report, compared here with the code, nothing run):
+
+- [ ] `see` passes while the words are still behind something black: that game fades in, `see` passed at 0.2 s and the picture at 0.8 s was still nearly black. Both kits look only for the words, and only `click` checks
+  what hides them. `see` should wait until nothing plain covers them, and then `gone` has to agree with it. A fade made of a picture or a material stays unseen, as it is for `click`.
+
 Left out of `drive --players`, until Matt says so:
 
 - [ ] Players on a server in Unity games. There is no small networked Unity game here to prove it on.
