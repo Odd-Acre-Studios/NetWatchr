@@ -12,7 +12,7 @@ All dates in this file are UTC (YYYY-MM-DD).
 `PLAN.md` has the plan, `HANDOFF.md` where the work stands.
 
 From Unity 1's report on the kit (2027-01-02). Its bug and the four small points are fixed (decisions below).
-The bigger ones wait until the shared scripts are done, then ask Matt. That game's old tools can't go before:
+The bigger ones come after the shared scripts; Matt wants all three (2027-01-02). That game's old tools can't go before:
 
 - [ ] Hold a stick, trigger or key while other steps go on; turn with the mouse while something is watched; press an action by its
   name, whatever key it is on.
@@ -124,6 +124,27 @@ it's next touched, and take it off this list.
   beside the server named the development one. `build` didn't notice, since it only looked for a file that begins with the right name; now it looks for the exact one, for the Windows
   game too. Found by starting the first one: it listens on its port in its container now.
 
+- **2027-01-02 (not released):** handing over a build, raising a version and releasing, the last parts of piece S that Matt listed. `hand-over give|take` replaces
+  `hand-over-build.ps1` and what each game's `ci.yml` copied by itself, `bump` replaces `bump-version.ps1`, and `release check|publish|setup` the other three. The copies differed in
+  comments only, but for one rule of the Unity template. Nothing was uploaded, tagged or stored to prove them. Proven with builds of `Tests/UnityKit` and `Tests/UnrealKit`, `take` also on Linux
+  with the shared folder read-only; a pretend butler and `gh`; a git repository on this computer as the remote. What `release check` decides is what the old script decides for all seven Unity
+  games and the template, for a push to main, a pull request and a repository without a page. Claude's choices:
+  - The build for the network check is handed over like the release, with a hash. Debug folders stay behind in both.
+  - **The network check's handover brings `netwatchr.json`.** No game's `ci.yml` copied it, so Firefly Row's six gameplay rules were never checked in its CI.
+  - A release is looked at again before it is handed over: a game's development build is in the same folder.
+  - `take` only writes to a folder that is new or empty. The release's script emptied the one it was given.
+  - `give` removes this repository's handovers of more than a day ago.
+  - `bump` and `release check` refuse a version that is lower than the last release. Until now `release check` would have released it.
+  - `release publish` looks again, uploads and tags, in one step, and only in CI on `main`. By hand the old script uploaded without a tag, and CI then released the same version again.
+    `--dry-run` shows from any computer what would go.
+  - A build with NetWatchr's telemetry anywhere in it isn't published. A game that declares a server part must have both of its servers in it, as the template's had to.
+  - itch.io's butler is fetched anew for each release, as before.
+  - What games must change (each game's agent, when it moves over):
+    - Every Unity game, in `ci.yml`: both steps that hand over become `hand-over give`, and "Remove old handovers" goes. Each step has a `build-hash` in its outputs, which the other job
+      passes to `hand-over take --hash`. `release check` reads `ITCH_TARGET` from the environment and has no `-ItchTarget`. The release job is `hand-over take`, then `release publish` with
+      `BUTLER_API_KEY`: "Is the version still unreleased?" and "Tag the release" go. The Linux job no longer finds `netwatchr-version.txt`: the workflow names the version once, for both.
+    - Firefly Row: until it moves, its `ci.yml` has to copy `netwatchr.json` too. Its six rules may then find something.
+    - Both Unreal games: the server arrives in `Build/LinuxServer` of the folder it is taken to, not in `<run id>/server`. Their jobs' requests to each other stay in `<run id>`.
 - **2027-01-02 (not released):** the network check no longer fails on another game's old registration (reported by the Unity template's agent). A killed game leaves
   its file in `Sessions`, and Windows gives its number out again. Seen once: a file two days old, of another game, had the number of a container's own command. NetWatchr only asked
   whether a file with that number was there. It now asks for the registration it saw itself, by its start time, and for a container by the container's name. So a server in a container that

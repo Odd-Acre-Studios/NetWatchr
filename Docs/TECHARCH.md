@@ -219,6 +219,16 @@ part that fails. With `--only` or `--filter` the .NET tests are left out. `GameT
 - The old results are deleted first, so that they are never read for new ones. A project that is open in another Unity (`Temp/UnityLockfile` is held) is refused.
 - On GitHub Actions nothing draws, a run is stopped after 30 minutes, and `BuildServer` puts the engine's log on the page, folded.
 
+## Releasing a game from CI (2027-01-02)
+
+- **`hand-over give|take`** (`Handover` in Core, `Handovers` in Platform): a tested build goes to another job through the folder the runners share (`CI_HANDOFF`), as
+  `<owner_repo>/<run id>-check` or `-release`: the files, and a list of their SHA-256. The hash of that list travels through CI itself (`build-hash` in the step's outputs), so nothing
+  in the folder can change unseen. `take` checks its own copy, since that is what gets used. Links aren't followed.
+- **`bump`** (`VersionBump`, `ProjectVersions`): changes one line, `bundleVersion` or `ProjectVersion`, byte for byte. Which versions are released is asked at `origin`: the tags `v<version>`.
+- **`release check|publish|setup`** (`ReleaseRules`, `Releases`): `check` writes `version` and `release` to the step's outputs. `publish` runs only in CI on `main`. It looks at everything
+  before it sends anything, runs butler, then tags the commit at `origin`. Without a tag the next run tries again. The key goes from CI's secret to butler in the environment, and from `setup`
+  to `gh` on its input: never on a command line, in a log or in a file.
+
 ## Single player (M5 part 2)
 
 `PlaySession` (Core), with `PlayRecords` (Platform) and the CLI's `play` and the app's Play: what the template's

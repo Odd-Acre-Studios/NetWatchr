@@ -163,9 +163,9 @@ version that differs only by the game's name needs no setting but that name.
 | `server/run.sh` | Starts the server in its container | 2 / 2 | Names only. `build` writes it beside the server | built |
 | `lib/Unreal.ps1` | Finds and runs the engine | 2 / 2 | How often, and on what sign, a crashed editor is tried again; one starts test servers, the other stops games politely. `build` tries a crashed editor once more, and only on its crash messages | 2, half built |
 | `netwatchr.ps1` | Fetches and calls this CLI | 7 / 6 | The pinned version, and a fix that four games lack: with declared parameters PowerShell takes `--arg` for its own. Replaced by one way to pin and fetch the version, the same in CI and by hand. A game keeps only the version number and whatever has to run before NetWatchr is there; how small that can be is settled in S | 2 |
-| `hand-over-build.ps1` | Gives a tested build to the release job, by hash | 8 / 1 | Nowhere | 2 |
-| `release-check.ps1`, `bump-version.ps1` | Whether a version needs releasing; raising it | 8 / 2 each | Only comments | 2 |
-| `publish-itch.ps1`, `setup-release.ps1` | Publishing, and its first setup | 8 / 8 each | Names only | 2 |
+| `hand-over-build.ps1` | Gives a tested build to the release job, by hash | 8 / 1 | Nowhere. Now `hand-over`, for the network check's builds too, which every `ci.yml` copied by itself | built |
+| `release-check.ps1`, `bump-version.ps1` | Whether a version needs releasing; raising it | 8 / 2 each | Only comments. Now `release check` and `bump` | built |
+| `publish-itch.ps1`, `setup-release.ps1` | Publishing, and its first setup | 8 / 8 each | Names, and the template's rule that both servers go with a networked game. Now `release publish` and `release setup` | built |
 | `import-art.ps1` | Copies listed art into the game | 6 / 1 | Nowhere | 2, last |
 
 ## What it can't do here

@@ -35,6 +35,7 @@ keywords = ["http", "ws"]
     '''(?i)^(.+\.)?unity\.com$''',
     '''(?i)^(.+\.)?w3\.org$''',
     '''(?i)^scripts\.sil\.org$''',
+    '''(?i)^broth\.itch\.zone$''',
   ]
 
 [[rules]]

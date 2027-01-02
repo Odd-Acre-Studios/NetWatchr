@@ -23,12 +23,14 @@ session.
 - Done 2027-01-02, not released: `test` (piece S), for Unity and Unreal, with a small Unreal game of this repo's own (`Tests/UnrealKit`). `workplan.md` has the choices and
   what each game must change.
 - Done 2027-01-02, not released: `build` (piece S) makes every program of a game, Unity and Unreal. `workplan.md` has the choices and what each game must change.
-- Unity 1's agent has tried the kit. Its bug and four small points are fixed (2027-01-02, not released). Three bigger requests wait until the
-  shared scripts are done (`workplan.md`), then Matt is asked.
+- Done 2027-01-02, not released: `hand-over`, `bump` and `release` (piece S). `workplan.md` has the choices and what each game must change.
+- Unity 1's agent has tried the kit. Its bug and four small points are fixed (2027-01-02, not released). Three bigger requests (`workplan.md`) come
+  next: Matt wants all three (2027-01-02).
 - Not proven:
   - `spelling` and `architecture` on Linux.
   - `test` in a real CI run (tried here with CI's variables set), on a real crash of Unity's own (only a pretend one), and on a game: games aren't run from here.
   - `build` of a real game (games aren't run from here) and in a real CI run (tried here with CI's variable set). Files of the games' last builds were read with the new checks.
+  - `hand-over` and `release` in a real CI run, an upload by the real butler, and a key stored by the real `gh`. The first release of a game proves them.
   - The packaged Unreal games weren't started. Both servers were, in their container.
   - `drive` on anything but Windows.
   - The kit in an IL2CPP development build, and pressing keys in an untouched release build on a hidden desktop.
@@ -39,7 +41,7 @@ session.
 
 ## Next
 
-The rest of piece S: handing over a build and the version bump, then release check, setup and publishing. The kit fixes and
+Unity 1's three requests. Left of piece S, and not in Matt's list: one way to pin and fetch the CLI (`netwatchr.ps1`), and `import-art.ps1`. The kit fixes and
 piece S go out in one release (Matt), so the version stays until he says so. Only when Matt says so: the Unity template, B2 (the kit for Unreal), steps 2 to 4 of the plan, and the rest of "Later" in `workplan.md`. Step 2 starts
 with a question: `run` already means a server and clients of a game, and games' CI calls it.
 

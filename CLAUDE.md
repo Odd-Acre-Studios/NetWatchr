@@ -60,6 +60,12 @@ dotnet run --project Src/NetWatchr.Cli -- test <game folder> [--only edit|play] 
 dotnet run --project Src/NetWatchr.Cli -- spelling <folder>                 # US English, in any project
 dotnet run --project Src/NetWatchr.Cli -- architecture <game folder>        # its parts against architecture/modules.json
 dotnet run --project Src/NetWatchr.Cli -- build-limits                      # that a compiler gone wrong is stopped here
+dotnet run --project Src/NetWatchr.Cli -- hand-over give <game folder> --for check|release   # CI: a tested build, for another job
+dotnet run --project Src/NetWatchr.Cli -- hand-over take <new folder> --for check|release --hash <build-hash>
+dotnet run --project Src/NetWatchr.Cli -- bump <game folder> [--part patch|minor|major] [--to X.Y.Z]   # a game's version; commits nothing
+dotnet run --project Src/NetWatchr.Cli -- release check <game folder>
+dotnet run --project Src/NetWatchr.Cli -- release publish <game folder> --build <folder> [--dry-run]   # Claude: always --dry-run
+    # release setup <game folder> --itch <user/game> is Matt's alone: it asks for a key
 dotnet run --project Src/NetWatchr.Cli -- check <game folder> [--build development] [--clients 2] [--seconds 45] [--session <folder>]
 dotnet run --project Src/NetWatchr.Cli -- run <game folder> [--build development|release] [--clients 2] [--headless] [--bot]
     [--latency MS] [--loss PERCENT] [--seconds 45] [--record <folder>]   # what Claude uses: headless, never a window
