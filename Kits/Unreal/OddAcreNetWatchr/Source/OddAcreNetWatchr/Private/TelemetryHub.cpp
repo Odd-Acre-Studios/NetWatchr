@@ -24,6 +24,7 @@ namespace OddAcre::NetWatchr
 		constexpr double FlushEvery = 1.0;
 		constexpr int32 MostWatchers = 8;
 		constexpr int32 LongestRequest = 8192;
+		constexpr int32 MostUnheard = 500;
 		constexpr int32 MostUnsent = 4 * 1024 * 1024;
 
 		void Close(FSocket*& Socket)
@@ -151,9 +152,14 @@ namespace OddAcre::NetWatchr
 		}
 	}
 
-	void FTelemetryHub::Event(double Seconds, const FString& Name, const FTelemetryFields& Fields)
+	void FTelemetryHub::Event(double Seconds, const FString& Name, const FTelemetryFields& Fields, double Ago)
 	{
-		Record(FileFor(Name), TelemetryLines::Event(Seconds, Name, Fields));
+		const FString Line = TelemetryLines::Event(Seconds, Name, Fields, Ago);
+		if (LastWatcher == 0 && Unheard.Num() < MostUnheard)
+		{
+			Unheard.Add(Line);
+		}
+		Record(FileFor(Name), Line);
 	}
 
 	void FTelemetryHub::Tick(double Seconds, double FrameSeconds)
@@ -203,7 +209,13 @@ namespace OddAcre::NetWatchr
 				return;
 			}
 			Socket->SetNonBlocking(true);
-			Watchers.Add_GetRef(MakeUnique<FWatcher>(++LastWatcher, Socket))->Queue(TelemetryLines::Hello(Identity, Commands));
+			FWatcher& Watcher = *Watchers.Add_GetRef(MakeUnique<FWatcher>(++LastWatcher, Socket));
+			Watcher.Queue(TelemetryLines::Hello(Identity, Commands));
+			for (const FString& Line : Unheard)
+			{
+				Watcher.Queue(Line);
+			}
+			Unheard.Empty();
 		}
 	}
 
@@ -294,7 +306,7 @@ namespace OddAcre::NetWatchr
 				Json.WriteValue(TEXT("message"), Result.Message);
 			}));
 		}
-		Keep(TEXT("commands.jsonl"), TelemetryLines::Line(TEXT("request"), Now, [&](TelemetryLines::FWriter& Json) {
+		const FString Asked = TelemetryLines::Line(TEXT("request"), Now, [&](TelemetryLines::FWriter& Json) {
 			Json.WriteValue(TEXT("watcher"), WatcherId);
 			Json.WriteValue(TEXT("name"), Name);
 			Json.WriteObjectStart(TEXT("args"));
@@ -305,7 +317,16 @@ namespace OddAcre::NetWatchr
 			Json.WriteObjectEnd();
 			Json.WriteValue(TEXT("ran"), Result.bRan);
 			Json.WriteValue(TEXT("message"), Result.Message);
-		}));
+		});
+		Keep(TEXT("commands.jsonl"), Asked);
+		// The one who asked has the answer; the others hear that it was asked.
+		for (const TUniquePtr<FWatcher>& Watcher : Watchers)
+		{
+			if (Watcher->Id != WatcherId)
+			{
+				Watcher->Queue(Asked);
+			}
+		}
 	}
 
 	FTelemetryAnswer FTelemetryHub::Run(const FJsonObject& Message, const FString& Name, TMap<FString, int32>& OutArguments)

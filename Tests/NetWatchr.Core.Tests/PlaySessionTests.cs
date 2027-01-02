@@ -12,6 +12,17 @@ public sealed class PlaySessionTests
     private static readonly GameProject Game = new("G", "Woodland Game", "Odd Acre Studios", "0.1.4", "6000.7.0f1", Networked: false) { PlaytestsFolder = "P" };
     private static readonly GameProject Networked = Game with { Product = "Example Game", Networked = true };
 
+    /// <summary><b>What breaks if this fails:</b> every run of a fine game ends with errors that are none, or a real one is missed.</summary>
+    [Theory]
+    [InlineData("Unity.Entities.World:GetOrCreateSystemsAndLogException (Unity.Collections.NativeList`1<Unity.Entities.SystemTypeIndex>,int)", false)]
+    [InlineData("UnityEngine.StackTraceUtility:ExtractStringFromExceptionInternal(Object, String&, String&)", false)]
+    [InlineData("UnityEngine.Debug:LogError (object)", true)]
+    [InlineData("IndexOutOfRangeException: Index was outside the bounds of the array.", true)]
+    [InlineData("Error: Cannot create FMOD::Sound instance for clip \"\" (FMOD error: bad file)", true)]
+    [InlineData("Script error (SoundPlayer): Update() can not take parameters.", true)]
+    [InlineData("  at Moth.Save.ReadError () [0x00000] in Save.cs:3", true)]
+    public void AMethodNamedForErrorsIsNoError(string line, bool isShown) => PlayRules.IsShown(line).Should().Be(isShown);
+
     [Fact]
     public void APlaytestIsA1600By900WindowWithItsSeedAndANetworkedOneGetsEmulation()
     {

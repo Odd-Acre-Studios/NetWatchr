@@ -16,7 +16,7 @@ public static class UnityRules
         List<string> arguments = ["-screen-fullscreen", "0", "-screen-width", Text(plan.Width), "-screen-height", Text(plan.Height), "-logFile", log,
             "-label", DriveRules.Player, "-session", runFolder, "-telemetryLogs", Path.Combine(runFolder, DriveRules.Player),
             "-telemetrySessions", DriveRules.SessionsFolder(runFolder), "-netwatchrRun", runFolder, "-saveFolder", DriveRules.SavesFolder(runFolder)];
-        arguments.AddRange(plan.Extra.Select(each => DriveRules.Filled(each, runFolder)));
+        arguments.AddRange(DriveRules.ExtraFor(plan, 1, runFolder));
         string folder = plan.ReleaseFolder ?? game.BuildFolder;
         return new ProcessSpec(DriveRules.Player, Path.Combine(folder, Path.GetFileName(game.Executable)), folder, arguments, log, Windowed: true) { EndsWithNetWatchr = true, IsUnseen = true };
     }

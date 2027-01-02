@@ -131,6 +131,8 @@ void SKitScreens::World(const FString& Greeting) { Clear(Greeting); }
 
 void SKitScreens::Note(const FString& Text) { Said->SetText(FText::FromString(Text)); }
 
+void SKitScreens::Hear(const FString& Text) { Heard->SetText(FText::FromString(Text)); }
+
 void SKitScreens::Fade(float Seconds)
 {
 	const TSharedRef<SWidget> Black = SNew(SBorder).BorderImage(Flat()).BorderBackgroundColor(FLinearColor::Black).Visibility(EVisibility::HitTestInvisible).Tag(TEXT("Fade"));
@@ -150,6 +152,7 @@ void SKitScreens::Clear(const FString& Title)
 	Field.Reset();
 	Put(Say(Title), {0.0, -310.0}, {900.0, 50.0});
 	Put(SAssignNew(Said, STextBlock).Font(Font()).Justification(ETextJustify::Center), {0.0, 300.0}, {900.0, 50.0});
+	Put(SAssignNew(Heard, STextBlock).Font(Font()).Justification(ETextJustify::Center), {0.0, 240.0}, {900.0, 50.0});
 }
 
 void SKitScreens::Put(const TSharedRef<SWidget>& Widget, FVector2D At, FVector2D Size, float Order)

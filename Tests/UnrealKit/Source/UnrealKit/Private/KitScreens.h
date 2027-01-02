@@ -23,6 +23,7 @@ public:
 	void AskName();
 	void World(const FString& Greeting);
 	void Note(const FString& Text);
+	void Hear(const FString& Text);
 
 	/** Covers everything in black that lets the mouse through, for so long. */
 	void Fade(float Seconds);
@@ -35,6 +36,7 @@ private:
 
 	TSharedPtr<SConstraintCanvas> Canvas;
 	TSharedPtr<STextBlock> Said;
+	TSharedPtr<STextBlock> Heard;
 	TSharedPtr<SEditableTextBox> Field;
 	FKitSaid OnChosen;
 	FKitSaid OnNamed;

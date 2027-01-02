@@ -88,7 +88,7 @@ The pieces, one at a time, each shown to Matt before the next:
   hands replace, in its play tests too; and what the README lists as missing, when a game needs it.
 - [ ] **B2. The kit for Unreal**, the same way (`Kits/Unreal/README.md`, which lists what differs from Unity). The first version was built and proven on
   2027-01-02 on the small Unreal game here (`Tests/UnrealKit`); not released. It presses inside the engine, off screen, with the pointer really moving there. Unreal 1's agent
-  has tried it, and its faults are fixed; what it missed is in `workplan.md`. Still to do: Unreal 2, which is only played on a server and so needs C first.
+  has tried it, and its faults are fixed, and what it missed is built. Still to do: Unreal 2, which is only played on a server (C, built now).
 - [ ] **B3. The kit for Godot.** Nothing waits for it: there is no Godot game yet and that template is empty. It is proven on a small project in this repo's
   tests, and again on the first real game.
 - [ ] **S. The scripts every game has a copy of**, in this order (Matt, 2027-01-01): the checks (US English, architecture, build limits), then
@@ -100,7 +100,7 @@ The pieces, one at a time, each shown to Matt before the next:
   Scripts that need C to F go when those pieces are there.
   The kit and the new architecture check have to come in one change: seven Unity projects' own script refuses any assembly in `Packages/`, so it
   fails as soon as the kit is installed (tried 2027-01-02).
-- [ ] **C. Players on a Linux server**, each with their own steps. The server runs in its container (`Launcher` does that already)
+- [x] **C. Players on a Linux server**, each with their own steps. Built for Unreal 2027-01-02 (not released): `drive --players`, and `--from` for an earlier run's saves. Unity is left: no small networked Unity game to prove it on. The server runs in its container (`Launcher` does that already)
   with a world of its own, never the project's. Steps for the server too, and players who wait for each other.
 - [ ] **D. Checks by playing:** say what has to be true (an event, with its values, so often, before a time), and stop, crash or
   restart a process between steps. Exit code 0 only if everything held.
@@ -119,11 +119,11 @@ Two more that need B, and Matt's word before they start:
 | Game | Script | What is still missing |
 | --- | --- | --- |
 | Unreal 1 | `drive.ps1`, `drive.sh` | Nothing known: `drive`, and `--package`, played it with one player |
-| Unreal 1 | `duo.ps1` and its helpers | Two players and a Linux server, starting from a saved world and keeping it (C) |
+| Unreal 1 | `duo.ps1` and its helpers | Nothing known: `drive --players` and `--from`. Not tried there yet |
 | Unreal 1 | `botplay.ps1` | Nothing known: `--player-arg`, waits and pictures. Not tried yet |
-| Unreal 1 | `burst.py`, `duoburst.py` | Pictures at exact moments, milliseconds after a key, in slow motion (C) |
+| Unreal 1 | `burst.py`, `duoburst.py` | Pictures at exact moments, milliseconds after a key, in slow motion (D) |
 | Unreal 1 | `check-solo.ps1` | Crashing the hidden server on purpose, restarting on the same world, checking events, no process left behind (D) |
-| Unreal 1 | `check-online.ps1` | Two bots on a Linux server that restarts under them, and its server on another computer in CI (C, D) |
+| Unreal 1 | `check-online.ps1` | Two bots on a Linux server that restarts under them, and its server on another computer in CI (D) |
 | Unreal 1 | `benchmark.ps1` | The same measurement for several amounts, as a table (F) |
 | Unreal 2 | `look.ps1` | Its steps as F1 commands, which the game has to add; a fixed time step (A, later) |
 | Unreal 2 | `play.ps1` | A game and server that stay up, standing still between lists of steps (C, E); keys held, the wheel, pictures in a row (B) |

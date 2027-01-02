@@ -33,6 +33,18 @@ public sealed class LimitedProcessTests
     }
 
     [Theory]
+    [InlineData(1, 1, 15)]
+    [InlineData(4, 20, 50)]
+    public async Task AProgramGetsTheCoresItWasToldAndNoMoreHoweverManyItsThreadsWant(int cores, int atLeast, int atMost)
+    {
+        // Its threads burn for two seconds of the clock; it ends with how many tenths of a core that came to.
+        string burns = "Add-Type -TypeDefinition 'using System; using System.Diagnostics; using System.Threading; public static class Burn { public static int Run() { Stopwatch w = Stopwatch.StartNew(); Thread[] all = new Thread[8]; TimeSpan before = Process.GetCurrentProcess().TotalProcessorTime; for (int i = 0; i < 8; i++) { all[i] = new Thread(() => { while (w.ElapsedMilliseconds < 2000) { } }); all[i].Start(); } foreach (Thread each in all) each.Join(); return (int)((Process.GetCurrentProcess().TotalProcessorTime - before).TotalSeconds / w.Elapsed.TotalSeconds * 10); } }'; exit [Burn]::Run()";
+        string[] arguments = ["-NoProfile", "-EncodedCommand", Convert.ToBase64String(System.Text.Encoding.Unicode.GetBytes(burns))];
+        CompileRun run = await LimitedProcess.RunAsync(s_powerShell, arguments, 4096 * Megabyte, TimeSpan.FromMinutes(2), TestContext.Current.CancellationToken, cores: cores);
+        run.ExitCode.Should().BeInRange(atLeast, atMost, "tenths of a core");
+    }
+
+    [Theory]
     [InlineData(false)]
     [InlineData(true)]
     public async Task OneThatHangsOrIsCanceledEndsWithAllItStarted(bool canceled)

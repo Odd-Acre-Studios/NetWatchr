@@ -108,10 +108,13 @@ namespace OddAcre.NetWatchr
         public int Port => _hub.Port;
 
         /// <summary>One of the game's events, which NetWatchr shows and a run can wait for.</summary>
-        public void Event(string name, params (string Key, object? Value)[] fields)
+        public void Event(string name, params (string Key, object? Value)[] fields) => EventAt(Now, name, fields);
+
+        /// <summary>An event that happened before now, at this time of <see cref="KitGame.Seconds"/>: what the game logged before it had the kit.</summary>
+        public void EventAt(double seconds, string name, params (string Key, object? Value)[] fields)
         {
             _events++;
-            _hub.Event(Now, name, fields);
+            _hub.Event(seconds, name, fields, Math.Max(0.0, Now - seconds));
         }
 
         private double Now => _game.Seconds?.Invoke() ?? Time.realtimeSinceStartupAsDouble;
@@ -158,7 +161,7 @@ namespace OddAcre.NetWatchr
                 Step(() =>
                 {
                     IEnumerator step = KitSteps.Start(_hands ??= new Hands(), name, values);
-                    _doing.Push(name == "click" && values.ContainsKey("words") ? Watched(_hands, step) : step);
+                    _doing.Push(name == "type" || (name == "click" && values.ContainsKey("words")) ? Watched(_hands, step, name == "type") : step);
                 });
             }
             if (_doing.Count > 0)
@@ -170,22 +173,23 @@ namespace OddAcre.NetWatchr
         private void LateUpdate() => Hush();
 
         /// <summary>
-        /// A game can take a click and do nothing with it, when its screen isn't listening yet, say. That may be right, so it isn't a failure, but
+        /// A game can take a click or letters and do nothing with them, when its screen isn't listening yet, say. That may be right, so it isn't a failure, but
         /// whoever reads the answer hears it.
         /// </summary>
-        private IEnumerator Watched(Hands hands, IEnumerator click)
+        private IEnumerator Watched(Hands hands, IEnumerator step, bool isTyping)
         {
-            string before = string.Empty;
-            int events = 0;
+            // A click moves the mouse first, which may change words too. Letters have no such moment.
+            string before = isTyping ? Words.All() : string.Empty;
+            int events = _events;
             hands.Pressing = () => (before, events) = (Words.All(), _events);
-            yield return click;
+            yield return step;
             hands.Pressing = null;
             float end = Time.realtimeSinceStartup + Reaction;
             while (_events == events && Words.All() == before)
             {
                 if (Time.realtimeSinceStartup >= end)
                 {
-                    _answer = "pressed, but in " + Reaction.ToString("0", System.Globalization.CultureInfo.InvariantCulture) + " s no words changed and the game logged no event";
+                    _answer = (isTyping ? "typed" : "pressed") + ", but in " + Reaction.ToString("0", System.Globalization.CultureInfo.InvariantCulture) + " s no words changed and the game logged no event";
                     yield break;
                 }
                 yield return null;

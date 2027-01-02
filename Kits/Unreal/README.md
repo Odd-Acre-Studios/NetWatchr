@@ -48,6 +48,10 @@ Unreal compiles it into `Binaries` and `Intermediate` inside that folder. Git sh
    game **really** uses, not the argument again: NetWatchr compares them before the first step and won't play a game that saves elsewhere.
 5. Take `app.quit` out of the game's commands. The kit has it, and refuses a table that has it too.
 6. Delete the game's own telemetry.
+7. Only for a game with a server: give `FNetworkVersion::GetLocalNetworkVersionOverride` a number made from the game's own version. Otherwise Unreal compares the
+   engines' builds, and a development client never joins a server whose engine was made from source. `Tests/UnrealKit` shows it.
+
+What the game logged before it had the kit can be sent afterwards with its own time, which is a time of `Seconds`: `Kit->EventAt(Seconds, TEXT("game.awoke"))`.
 
 `netwatchr-cli build` looks at every program it makes: a release that has the kit in it fails, and so does a development game that should have it and hasn't.
 
@@ -56,7 +60,7 @@ A game that starts its own server with the engine should give that one `-Multipr
 ## Play a built game
 
 `netwatchr-cli drive <game> "<steps>"` starts the last development build, drawn off the screen: it has no window at all and no sound, and its saves are in
-the run's own folder. With `--package` it plays the game that `build --only package` made instead. The steps, `--stay`, `--more` and `--quit` are
+the run's own folder. `--from last` starts with a copy of the last run's saves and settings. With `--package` it plays the game that `build --only package` made instead. The steps, `--stay`, `--more` and `--quit` are
 in `../Unity/README.md`.
 
 What the hands do enters the game where Windows would hand it over, in Slate, and so goes through the game's bindings, its interface and whatever lies in the way.
@@ -65,7 +69,24 @@ They only work in a game without a window that `drive` started: there, Unreal ha
 A click on words fails, and says why, when they aren't on the screen, or are disabled, covered, hidden behind a plain color, take no click, or stand on two things.
 Words that take no mouse are judged with the mouse over them, since an interface may take it only then.
 
-**What the game has to do for that:**
+### Players on a server
+
+```bash
+netwatchr-cli drive <game> --players 2 "all click \"Play\"; server wait player.joined players=2; player1 key g; player2 see \"Ann waved\"; all shot both"
+```
+
+NetWatchr starts the last server that `build --only server` made, in its container, and then the players one after another. Nothing touches the world of the project: the
+server saves in the run's folder (`server/saves`), and each player in one of its own (`player1`, `player2`). `--from last` copies all of them.
+
+- A step says who does it: `player1`, `player2`, or `all` for everybody at once. `server` is for F1 commands and events of the server. Only `wait <seconds>` needs nobody.
+- Steps go in order, so one player waits for the other by `see`, `gone` or `wait <event>`.
+- `--player-arg "player2:-class=mage"` is only for that player, and `--server-arg` for the server.
+- When a player or the server closes by itself, the run fails and says which. A last step that quits the game may be for one player or for all.
+- A game that is only played on a server gets one player on one without `--players`. Its player still needs no name in a step.
+
+The game joins the address it is started with (Unreal does that by itself) and says hello to the kit once it has joined.
+
+**What the game has to do for the hands:**
 
 - Disabled is what Slate calls disabled: `IsEnabled`. A button that is only gray by the game's own style can be clicked, as it can by a player.
 - `press` knows the actions of Enhanced Input by their asset's name, with or without `IA_`, on the key they have now. A `move` needs its part: `up`,
@@ -86,7 +107,8 @@ Words that take no mouse are judged with the mouse over them, since an interface
 
 - Drag, turn the wheel, click twice as one, or repeat a key that is held, as Windows does for letters.
 - Hold the game still.
-- Play a game that is only played on a server, or anything on Linux or a Mac.
+- Play on Linux or a Mac (the server is a Linux one in a container), or players on a server with a release.
+- Stop, crash or restart one player or the server between steps, or take pictures in slow motion.
 - Use actions of the old input system, or ones that need more than one key at once.
 - Notice a fade made of a picture or a material: only a plain color counts as hiding something.
 

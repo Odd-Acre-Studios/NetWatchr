@@ -84,6 +84,11 @@ public static class GameProjectLoader
 /// </summary>
 public sealed class UnityWorkspace : IBuildWorkspace
 {
+    public int? Cores { get; init; }
+
+    public BuildTurn TakeTurn(string tool, string who) =>
+        OperatingSystem.IsWindows() ? BuildLocks.Take(tool, who, Path.GetTempPath(), DateTimeOffset.UtcNow) : new BuildTurn(new MemoryStream(), "");
+
     public string? EditorPath(string unityVersion)
     {
         foreach (string root in EditorRoots())
@@ -124,7 +129,7 @@ public sealed class UnityWorkspace : IBuildWorkspace
         // The limits are Windows' own; elsewhere the editor runs without them. What it leaves behind stays: Unity's license
         // helper serves every Unity on the machine, other projects' included.
         OperatingSystem.IsWindows()
-            ? await LimitedProcess.RunAsync(editor, arguments, EditorLimits.ProcessMemory, Timeout.InfiniteTimeSpan, cancellationToken, endsAll: false, environment).ConfigureAwait(false)
+            ? await LimitedProcess.RunAsync(editor, arguments, EditorLimits.ProcessMemory, Timeout.InfiniteTimeSpan, cancellationToken, endsAll: false, environment, Cores).ConfigureAwait(false)
             : new CompileRun(await RunPlainAsync(editor, arguments, cancellationToken).ConfigureAwait(false), false, 0);
 
     private static async Task<int> RunPlainAsync(string shell, IReadOnlyList<string> arguments, CancellationToken cancellationToken)
@@ -149,7 +154,7 @@ public sealed class UnityWorkspace : IBuildWorkspace
         CancellationToken cancellationToken) =>
         // Unreal's batch files are for Windows only, and so are the limits.
         OperatingSystem.IsWindows()
-            ? await LimitedProcess.RunAsync(tool, arguments, limits.ProcessMemory, limits.Time, cancellationToken, environment: environment).ConfigureAwait(false)
+            ? await LimitedProcess.RunAsync(tool, arguments, limits.ProcessMemory, limits.Time, cancellationToken, environment: environment, cores: Cores).ConfigureAwait(false)
             : new CompileRun(await RunPlainAsync(tool, arguments, cancellationToken).ConfigureAwait(false), false, 0);
 
     public async Task<(int ExitCode, string Output)> RunForTextAsync(string tool, IReadOnlyList<string> arguments, string folder, CancellationToken cancellationToken)
@@ -310,6 +315,8 @@ public sealed class ProcessHost : IProcessHost
             // so it neither shows nor fills a pipe and stalls the game.
             RedirectStandardOutput = true,
             RedirectStandardError = true,
+            // Kept open for as long as NetWatchr runs: such a container quits when its input ends.
+            RedirectStandardInput = spec.Container is not null && spec.EndsWithNetWatchr,
             CreateNoWindow = !spec.Windowed,
         };
         foreach (string argument in spec.Arguments)

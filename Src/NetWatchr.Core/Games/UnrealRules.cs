@@ -99,17 +99,54 @@ public static partial class UnrealRules
     /// <summary>
     /// A game that is driven: with no window and with a mouse and a keyboard that are only its own (<c>-RenderOffScreen</c>), yet drawn as for a player.
     /// </summary>
-    public static ProcessSpec Driven(GameProject game, DrivePlan plan, string runFolder)
+    /// <param name="port">The server's port on this computer; 0 plays without one.</param>
+    public static ProcessSpec Driven(GameProject game, DrivePlan plan, string runFolder, int number = 1, int port = 0)
     {
-        string log = Path.Combine(runFolder, DriveRules.Player + ".log");
-        List<string> arguments = plan.Packaged is null ? [game.ProjectFile, "-game"] : [];
-        arguments.AddRange([.. Common, "-UserDir=" + Path.Combine(runFolder, "user"), "-abslog=" + log, "-label=" + DriveRules.Player, "-session=" + runFolder,
-            "-telemetryLogs=" + Path.Combine(runFolder, DriveRules.Player), "-telemetrySessions=" + DriveRules.SessionsFolder(runFolder), "-netwatchrRun=" + runFolder,
-            "-saveFolder=" + DriveRules.SavesFolder(runFolder), "-RenderOffScreen", "-ForceRes", .. Window(plan.Width, plan.Height), "-nosound", "-unattended"]);
-        arguments.AddRange(plan.Extra.Select(each => DriveRules.Filled(each, runFolder)));
+        string name = DriveRules.PlayerName(number);
+        string home = DriveRules.HomeOf(runFolder, plan.Players, number);
+        string log = Path.Combine(runFolder, name + ".log");
+        // The engine takes the first argument without a dash as where to go, after the project when it is the editor's.
+        List<string> arguments = plan.Packaged is null ? [game.ProjectFile] : [];
+        if (port > 0)
+            arguments.Add("127.0.0.1:" + Text(port));
+        if (plan.Packaged is null)
+            arguments.Add("-game");
+        arguments.AddRange([.. Common, "-UserDir=" + Path.Combine(home, DriveRules.UserName), "-abslog=" + log, "-label=" + name, "-session=" + home,
+            "-telemetryLogs=" + Path.Combine(runFolder, name), "-telemetrySessions=" + DriveRules.SessionsFolder(runFolder), "-netwatchrRun=" + home,
+            "-saveFolder=" + DriveRules.SavesFolder(home), "-RenderOffScreen", "-ForceRes", .. Window(plan.Width, plan.Height), "-nosound", "-unattended"]);
+        arguments.AddRange(DriveRules.ExtraFor(plan, number, runFolder));
         string program = plan.Packaged ?? game.Executable;
-        return new ProcessSpec(DriveRules.Player, program, plan.Packaged is null ? game.Folder : Path.GetDirectoryName(program)!, arguments, log, Windowed: false) { EndsWithNetWatchr = true, IsUnseen = true };
+        return new ProcessSpec(name, program, plan.Packaged is null ? game.Folder : Path.GetDirectoryName(program)!, arguments, log, Windowed: false) { EndsWithNetWatchr = true, IsUnseen = true };
     }
+
+    /// <summary>Where the server of driven players saves, as it sees it.</summary>
+    public const string DrivenServerSaves = "/session/" + DriveRules.Server + "/" + DriveRules.SavesName;
+
+    /// <summary>
+    /// The server of driven players: like <see cref="Server"/>, but all it keeps is in the run's folder, never the project's, and it quits
+    /// when NetWatchr is gone, since nobody would find one that was left behind. Ending <c>docker run</c> doesn't end its container, but closes its input.
+    /// </summary>
+    public static ProcessSpec DrivenServer(GameProject game, DrivePlan plan, string runFolder, int port, int telemetryPort)
+    {
+        string container = LaunchRules.ServerContainers(game).Replace("-server-", "-driven-", StringComparison.Ordinal) + Text(port);
+        return new ProcessSpec(DriveRules.Server, "docker", game.Folder,
+            [
+                "run", "--rm", "-i", "--name", container,
+                "-p", "127.0.0.1:" + Text(port) + ":" + Text(port) + "/udp", "-p", "127.0.0.1:" + Text(telemetryPort) + ":" + Text(telemetryPort) + "/tcp",
+                "--mount", "type=bind,source=" + game.ServerBuildFolder + ",target=/server,readonly",
+                "--mount", "type=bind,source=" + Path.Combine(DriveRules.ServerHome(runFolder), DriveRules.UserName) + ",target=/user",
+                "--mount", "type=bind,source=" + runFolder + ",target=/session",
+                "--mount", "type=volume,source=" + LaunchRules.ServerContainer(game, 0).Replace("-server-0", "-builds", StringComparison.Ordinal) + ",target=/builds",
+                LaunchRules.ServerImage, "/bin/sh", "-c", DrivenServerScript, "sh",
+                game.ServerExecutableName, game.ProjectName, "-UserDir=/user", "-port=" + Text(port), "-unattended",
+                "-abslog=/session/server.log", "-label=" + DriveRules.Server, "-telemetryLogs=/session/server", "-telemetrySessions=/session/sessions",
+                "-telemetryContainer=" + container, "-telemetryPort=" + Text(telemetryPort), "-saveFolder=" + DrivenServerSaves, .. plan.ServerExtra,
+            ],
+            Path.Combine(runFolder, "server.log"), Windowed: false) { Container = container, EndsWithNetWatchr = true };
+    }
+
+    internal static readonly string DrivenServerScript = "exec 3<&0; " + ServerScript.Replace("exec setpriv", "setpriv", StringComparison.Ordinal)
+        + " </dev/null & game=$!; trap 'kill $game; wait $game' TERM; { cat <&3 >/dev/null; kill $game 2>/dev/null; } & wait $game";
 
     /// <summary>Where the program of the packaged development game may be. The one at the top of its folder only starts this one.</summary>
     public static IReadOnlyList<string> PackagedPrograms(GameProject game) =>

@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text.RegularExpressions;
 
 namespace NetWatchr.Core.Games;
 
@@ -33,7 +34,7 @@ public sealed record PlayPlan
 /// networked game's background server (<c>server.log</c>) and whatever the game saves there itself (its screenshots,
 /// told the folder with <c>-session</c>); the newest 20 kept.
 /// </summary>
-public static class PlayRules
+public static partial class PlayRules
 {
     public const int SessionsKept = 20;
     public const string PlayPrefix = "[play] ";
@@ -103,8 +104,17 @@ public static class PlayRules
 
     /// <summary>The game's own events, and anything that looks like a problem.</summary>
     public static bool IsShown(string line) =>
-        line.StartsWith(PlayPrefix, StringComparison.Ordinal) || line.Contains("Exception", StringComparison.Ordinal)
-        || line.Contains("error", StringComparison.Ordinal) || line.Contains("Error", StringComparison.Ordinal);
+        line.StartsWith(PlayPrefix, StringComparison.Ordinal) || ((line.Contains("Exception", StringComparison.Ordinal)
+        || line.Contains("error", StringComparison.Ordinal) || line.Contains("Error", StringComparison.Ordinal)) && !IsOnlyTrace(line));
+
+    /// <summary>
+    /// A line of a stack trace, whose method may be named for errors without one having happened: Unity writes the trace of ordinary messages
+    /// too (Unity.Entities.World:GetOrCreateSystemsAndLogException). Its own Debug:LogError stays: the error's text may not say that it is one.
+    /// </summary>
+    private static bool IsOnlyTrace(string line) => TraceLine().IsMatch(line) && !line.Contains("Debug:Log", StringComparison.Ordinal);
+
+    [GeneratedRegex(@"^[\w.+`/<>\[\]]+:[\w.`<>\[\],]+ ?\(.*\)")]
+    private static partial Regex TraceLine();
 
     /// <summary>Not one of the game's events: shown as a problem.</summary>
     public static bool IsProblem(string line) => !line.StartsWith(PlayPrefix, StringComparison.Ordinal);

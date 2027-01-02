@@ -18,8 +18,11 @@ public sealed partial class UnrealBuilder(IBuildWorkspace workspace, TimeProvide
 
     public static string LogPath(GameProject game) => Path.Combine(game.LogsFolder, "build-Win64-Unreal.log");
 
-    public static IReadOnlyList<string> Arguments(GameProject game, string logPath) =>
-        [game.ProjectName + "Editor", "Win64", "Development", "-Project=" + game.ProjectFile, "-WaitMutex", "-NoHotReloadFromIDE", "-Log=" + logPath];
+    public static IReadOnlyList<string> Arguments(GameProject game, string logPath, int? cores = null) =>
+        [game.ProjectName + "Editor", "Win64", "Development", "-Project=" + game.ProjectFile, "-WaitMutex", "-NoHotReloadFromIDE", "-Log=" + logPath, .. Cores(cores)];
+
+    /// <summary>Unreal's tool starts as many compilers as the computer has cores, whatever they may use, unless it is told.</summary>
+    internal static IReadOnlyList<string> Cores(int? cores) => cores is { } most ? ["-MaxParallelActions=" + most.ToString(CultureInfo.InvariantCulture)] : [];
 
     public async Task<BuildResult> BuildAsync(GameProject game, BuildKind kind, IProgress<string>? progress, CancellationToken cancellationToken)
     {
@@ -33,11 +36,12 @@ public sealed partial class UnrealBuilder(IBuildWorkspace workspace, TimeProvide
         else
         {
             progress?.Report("Building " + game.Product + " with Unreal " + game.EngineVersion + "...");
+            using IDisposable turn = await BuildTurns.WaitAsync(workspace, time, tool, game.Product, progress, cancellationToken).ConfigureAwait(true);
             CompileEnd end = await CompileLimits.Ours.RunAsync(
                 run =>
                 {
                     log.BuildStarted(game.Product, kind.ToString(), run);
-                    return workspace.CompileAsync(tool, Arguments(game, logPath), CompileLimits.Ours, null, cancellationToken);
+                    return workspace.CompileAsync(tool, Arguments(game, logPath, workspace.Cores), CompileLimits.Ours, null, cancellationToken);
                 },
                 () => workspace.ReadText(logPath) ?? "",
                 (run, why, again) =>

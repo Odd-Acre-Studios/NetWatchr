@@ -139,6 +139,9 @@ public sealed record ArgumentInfo(string Name, string Label, int Min, int Max, i
 /// <summary>A gameplay or network event (what the game's PlayLog logs), with its fields as text.</summary>
 public sealed record GameEvent(double Seconds, string Name, IReadOnlyList<KeyValuePair<string, string>> Fields) : TelemetryMessage(Seconds)
 {
+    /// <summary>What another watcher asked of the game, as an event.</summary>
+    public const string Asked = "command.asked";
+
     public string? Field(string key) => Fields.FirstOrDefault(f => f.Key == key).Value;
 }
 
@@ -180,6 +183,7 @@ public static class TelemetryParser
             {
                 "hello" => ReadHello(root),
                 "event" => new GameEvent(seconds, Text(root, "name") ?? "", ReadFields(root)),
+                "request" => new GameEvent(seconds, GameEvent.Asked, ReadRequest(root)),
                 "sample" => ReadSample(root, seconds),
                 "problem" => new Problem(seconds, Text(root, "kind") ?? "", Text(root, "text") ?? ""),
                 "result" => new CommandResult(seconds, Text(root, "requestId") ?? "", Text(root, "name") ?? "",
@@ -265,26 +269,28 @@ public static class TelemetryParser
         return new Sample(seconds, Number(root, "fps") ?? 0, Number(root, "worstFrameMs") ?? 0, gauges, connections, settings);
     }
 
-    private static List<KeyValuePair<string, string>> ReadFields(JsonElement root)
+    private static List<KeyValuePair<string, string>> ReadRequest(JsonElement root) =>
+        [new("name", Text(root, "name") ?? ""), .. ReadFields(root, "args"), new("ran", root.TryGetProperty("ran", out JsonElement ran) ? FieldText(ran) : "no"), new("message", Text(root, "message") ?? "")];
+
+    private static List<KeyValuePair<string, string>> ReadFields(JsonElement root, string name = "fields")
     {
         var fields = new List<KeyValuePair<string, string>>();
-        if (root.TryGetProperty("fields", out JsonElement map) && map.ValueKind == JsonValueKind.Object)
+        if (root.TryGetProperty(name, out JsonElement map) && map.ValueKind == JsonValueKind.Object)
         {
             foreach (JsonProperty field in map.EnumerateObject())
-            {
-                string value = field.Value.ValueKind switch
-                {
-                    JsonValueKind.String => field.Value.GetString() ?? "",
-                    JsonValueKind.Null => "none",
-                    JsonValueKind.True => "yes",
-                    JsonValueKind.False => "no",
-                    _ => field.Value.GetRawText(),
-                };
-                fields.Add(new(field.Name, value));
-            }
+                fields.Add(new(field.Name, FieldText(field.Value)));
         }
         return fields;
     }
+
+    private static string FieldText(JsonElement value) => value.ValueKind switch
+    {
+        JsonValueKind.String => value.GetString() ?? "",
+        JsonValueKind.Null => "none",
+        JsonValueKind.True => "yes",
+        JsonValueKind.False => "no",
+        _ => value.GetRawText(),
+    };
 
     private static List<int> Numbers(JsonElement element, string name) =>
         element.TryGetProperty(name, out JsonElement list) && list.ValueKind == JsonValueKind.Array

@@ -46,19 +46,20 @@ dotnet run --project Src/NetWatchr.App          # the app (a dev copy: %APPDATA%
 dotnet run --project Src/NetWatchr.Cli -- version
 dotnet run --project Src/NetWatchr.Cli -- sessions [--seconds 2] [--record <folder>] [--folder <sessions folder>]
 dotnet run --project Src/NetWatchr.Cli -- games [root folder...]            # the games (Unity, Unreal or Godot projects with a netwatchr.json) found
-dotnet run --project Src/NetWatchr.Cli -- build <game folder> [--release] [--only game|server|linux-client|package]   # or --il2cpp alone
+dotnet run --project Src/NetWatchr.Cli -- build <game folder> [--release] [--only game|server|linux-client|package] [--cores N]   # or --il2cpp alone
 dotnet run --project Src/NetWatchr.Cli -- run <game folder> [--build development|release] [--clients 2] [--headless]
     [--bot] [--latency MS] [--loss PERCENT] [--seconds 45] [--record <folder>]   # Claude: always --headless
 dotnet run --project Src/NetWatchr.Cli -- command <process id or label> [name] [--arg name=value]...   # no name: list them
 dotnet run --project Src/NetWatchr.Cli -- play <game folder> [--skip-build] [--il2cpp] [--fullscreen] [--seed N] [--headless] [--no-wait]
     # Claude: only --headless, then read player-headless.log among the game's playtests and stop it with app.quit
 dotnet run --project Src/NetWatchr.Cli -- drive <game folder> ["steps"] [--file <steps file>] [--size WxH] [--release]
+    [--players N] [--from <run folder>|last]   # --players: Unreal, on its Linux server, and steps begin with player1, player2, all or server
     # --stay keeps it up (run it in the background), then drive <game folder> "steps" --more, and --quit
     # one player where nobody sees or hears it: clicks, keys, waits, F1 commands, pictures on one sheet.
     # Only Unity and Unreal games with the kit (Docs/PLAN.md, "Driving a game"; the steps are in Kits/Unity/README.md).
     # Unreal: --package plays the packaged development game instead of the project with the engine; there is no --release
 dotnet run --project Src/NetWatchr.Cli -- kit install|check <game folder>   # NetWatchr's kit inside a Unity or Unreal game
-dotnet run --project Src/NetWatchr.Cli -- test <game folder> [--only edit|play] [--filter <names>]   # a game's checks, then its tests; no window
+dotnet run --project Src/NetWatchr.Cli -- test <game folder> [--only edit|play] [--filter <names>] [--cores N]   # a game's checks, then its tests; no window
 dotnet run --project Src/NetWatchr.Cli -- spelling <folder>                 # US English, in any project
 dotnet run --project Src/NetWatchr.Cli -- architecture <game folder>        # its parts against architecture/modules.json
 dotnet run --project Src/NetWatchr.Cli -- build-limits                      # that a compiler gone wrong is stopped here

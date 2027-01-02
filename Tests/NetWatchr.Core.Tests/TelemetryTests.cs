@@ -20,6 +20,16 @@ public sealed class TelemetryParserTests
         hello.Commands.Single().Should().BeEquivalentTo(new { Name = "gather.mode", Description = "Every node passive or hotspot.", RunsHere = false, Args = Array.Empty<ArgumentInfo>() });
     }
 
+    /// <summary><b>What breaks if this fails:</b> a game changes under somebody who watches it, and nothing says that another watcher did it.</summary>
+    [Fact]
+    public void WhatAnotherWatcherAskedIsAnEvent()
+    {
+        GameEvent asked = (GameEvent)TelemetryParser.Parse("""{"type":"request","t":4.5,"utc":"x","requestId":"n1","name":"money.give","args":{"amount":5},"ran":false,"message":"no player"}""")!;
+        asked.Name.Should().Be("command.asked");
+        asked.Seconds.Should().Be(4.5);
+        asked.Fields.Should().Equal(new("name", "money.give"), new("amount", "5"), new("ran", "no"), new("message", "no player"));
+    }
+
     [Fact]
     public void AnEventKeepsItsFieldsInOrderAsText()
     {

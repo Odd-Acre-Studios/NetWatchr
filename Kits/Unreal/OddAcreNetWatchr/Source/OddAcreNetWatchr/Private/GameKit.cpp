@@ -90,10 +90,12 @@ namespace OddAcre::NetWatchr
 
 		~FInside() { FTSTicker::RemoveTicker(Ticker); }
 
-		void Event(const FString& Name, const FTelemetryFields& Fields)
+		void Event(const FString& Name, const FTelemetryFields& Fields) { EventAt(Now(), Name, Fields); }
+
+		void EventAt(double Seconds, const FString& Name, const FTelemetryFields& Fields)
 		{
 			++Events;
-			Hub->Event(Now(), Name, Fields);
+			Hub->Event(Seconds, Name, Fields, FMath::Max(0.0, Now() - Seconds));
 		}
 
 	private:
@@ -154,7 +156,7 @@ namespace OddAcre::NetWatchr
 				}
 				Answer = FTelemetryAnswer().Message;
 				Done = MoveTemp(Next.Done);
-				Doing.Emplace(Next.Name == TEXT("click") && Next.Values.Contains(TEXT("words")) ? Watched(Next.Name, Next.Values) : KitSteps::Start(*Hands, Next.Name, Next.Values));
+				Doing.Emplace(Next.Name == TEXT("type") || (Next.Name == TEXT("click") && Next.Values.Contains(TEXT("words"))) ? Watched(Next.Name, Next.Values) : KitSteps::Start(*Hands, Next.Name, Next.Values));
 			}
 			if (Doing && !Doing->Continue())
 			{
@@ -166,24 +168,34 @@ namespace OddAcre::NetWatchr
 		}
 
 		/**
-		 * A game can take a click and do nothing with it, when its screen isn't listening yet, say. That may be right, so it isn't a failure, but
+		 * A game can take a click or letters and do nothing with them, when its screen isn't listening yet, say. That may be right, so it isn't a failure, but
 		 * whoever reads the answer hears it.
 		 */
 		FMotion Watched(FString Name, TMap<FString, FString> Values)
 		{
 			FString Before;
 			int32 EventsBefore = 0;
-			Hands->Pressing = [&] {
+			const auto Remember = [&] {
 				Before = Hands->Screen().All();
 				EventsBefore = Events;
 			};
+			// A click moves the mouse first, which may change words too. Letters have no such moment.
+			const bool bTyped = Name == TEXT("type");
+			if (bTyped)
+			{
+				Remember();
+			}
+			else
+			{
+				Hands->Pressing = Remember;
+			}
 			co_await KitSteps::Start(*Hands, Name, Values);
 			const double End = FPlatformTime::Seconds() + Reaction;
 			while (Events == EventsBefore && Hands->Screen().All() == Before)
 			{
 				if (FPlatformTime::Seconds() >= End)
 				{
-					Answer = FString::Printf(TEXT("pressed, but in %.0f s no words changed and the game logged no event"), Reaction);
+					Answer = FString::Printf(TEXT("%s, but in %.0f s no words changed and the game logged no event"), bTyped ? TEXT("typed") : TEXT("pressed"), Reaction);
 					co_return;
 				}
 				co_await FNextFrame();
@@ -244,6 +256,8 @@ namespace OddAcre::NetWatchr
 	FGameKit::~FGameKit() = default;
 
 	void FGameKit::Event(const FString& Name, const FTelemetryFields& Fields) { Inside->Event(Name, Fields); }
+
+	void FGameKit::EventAt(double Seconds, const FString& Name, const FTelemetryFields& Fields) { Inside->EventAt(Seconds, Name, Fields); }
 
 	const FString& FGameKit::RunFolder()
 	{

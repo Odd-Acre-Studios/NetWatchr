@@ -179,7 +179,7 @@ public sealed class Launcher(IProcessHost host, IWindowArranger windows, Session
         _restarting.Contains(spec) || _launched.Any(p => ReferenceEquals(p.Spec, spec) && !p.Process.HasExited);
 
     /// <summary>Refuses a launch whose server couldn't run: no Docker, or no Linux build of it.</summary>
-    private void CheckServer(GameProject game)
+    public void CheckServer(GameProject game)
     {
         if (host.DockerProblem() is { } docker)
             throw new LaunchRefusedException("Start Docker Desktop: the server runs in a Linux container. (" + docker + ")");
@@ -208,7 +208,16 @@ public sealed class Launcher(IProcessHost host, IWindowArranger windows, Session
         host.EnsureFolder(session);
         host.EnsureFolder(registrationsFolder);
         host.EnsureFolder(UnrealRules.SavedFolder(game));
-        LaunchedProcess server = Start(game, UnrealRules.Server(game, port, host.FreeTcpPort(), session, registrationsFolder), null);
+        await StartServerAsync(game, UnrealRules.Server(game, port, host.FreeTcpPort(), session, registrationsFolder), cancellationToken).ConfigureAwait(true);
+        await StartClientsAsync(game, plan, tileArea, (n, window) => UnrealRules.Client(game, n, port, plan, session, window), cancellationToken)
+            .ConfigureAwait(true);
+        return session;
+    }
+
+    /// <summary>Starts a server and waits until it has registered, which it does once it can be joined. Canceling while it loads stops it.</summary>
+    public async Task<LaunchedProcess> StartServerAsync(GameProject game, ProcessSpec spec, CancellationToken cancellationToken)
+    {
+        LaunchedProcess server = Start(game, spec, null);
         try
         {
             DateTimeOffset until = time.GetUtcNow() + UnrealRules.ServerWait;
@@ -229,9 +238,7 @@ public sealed class Launcher(IProcessHost host, IWindowArranger windows, Session
             Forget(server);
             throw;
         }
-        await StartClientsAsync(game, plan, tileArea, (n, window) => UnrealRules.Client(game, n, port, plan, session, window), cancellationToken)
-            .ConfigureAwait(true);
-        return session;
+        return server;
     }
 
     /// <summary>Starts the plan's clients, each window placed in its tile when there's an area to tile.</summary>

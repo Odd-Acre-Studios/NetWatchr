@@ -23,7 +23,8 @@ internal sealed class DriveCommand : Command<DriveCommand.Settings>
             + "point <across> <down>, key <name> [[ms held]] (shift+w holds both), type <text>, pad <button or lt, rt> [[ms held]], stick <left|right> <across> <up> <ms> (from -100 to 100), "
             + "turn <across> <down> <ms> (the mouse, in pixels a second), press <the game's own name for an action> [[pad]] [[ms held]], hold key|pad|stick|mouse|turn|action ... until let go [[what]], "
             + "see \"<words>\" [[most seconds]], gone \"<words>\" [[most seconds]], wait <seconds>, wait <event> [[name=value]]... [[most seconds]], shot [[label]], "
-            + "or a command from the game's F1 table with its name=value, a number or an option's name (place=\"The Old Mill\"). Put server before one for the game's own server.")]
+            + "or a command from the game's F1 table with its name=value, a number or an option's name (place=\"The Old Mill\"). Put server before one for the game's server. "
+            + "With several players a step begins with who does it: player1, player2, or all for everybody at once.")]
         public string? Steps { get; init; }
 
         [CommandOption("--file <PATH>")]
@@ -37,6 +38,14 @@ internal sealed class DriveCommand : Command<DriveCommand.Settings>
         [CommandOption("--package")]
         [Description("Unreal: play the packaged development game that build --only package makes, instead of the project with the engine.")]
         public bool Package { get; init; }
+
+        [CommandOption("--players <COUNT>")]
+        [Description("Unreal: so many players, from 1 to 8, on the game's Linux server in a container, with a world of this run's own.")]
+        public int? Players { get; init; }
+
+        [CommandOption("--from <RUN>")]
+        [Description("Go on where an earlier run ended, with a copy of its saves (and Unreal settings): its folder, or last for this game's last one.")]
+        public string? From { get; init; }
 
         [CommandOption("--stay")]
         [Description("Keep the game up after the steps, until --quit or --idle. This command keeps running too: start it in the background, then use --more.")]
@@ -71,16 +80,21 @@ internal sealed class DriveCommand : Command<DriveCommand.Settings>
         public int Most { get; init; } = 300;
 
         [CommandOption("--player-arg <ARGUMENT>")]
-        [Description("An extra argument for the game; repeat for more. {run} in one is this run's folder.")]
+        [Description("An extra argument for the game; repeat for more. {run} in one is this run's folder, and one that begins with player2: is only for that player.")]
         public string[] PlayerArguments { get; init; } = [];
+
+        [CommandOption("--server-arg <ARGUMENT>")]
+        [Description("An extra argument for the server that --players starts; repeat for more.")]
+        public string[] ServerArguments { get; init; } = [];
 
         public override ValidationResult Validate() =>
             (Stay ? 1 : 0) + (More ? 1 : 0) + (Quit ? 1 : 0) > 1 ? ValidationResult.Error("--stay, --more and --quit don't go together.")
-            : PlayerArguments.Any(each => each.TrimStart('-').StartsWith("saveFolder", StringComparison.OrdinalIgnoreCase))
-                ? ValidationResult.Error("Where a driven game saves is the run's own folder; -saveFolder can't be given.")
+            : PlayerArguments.Concat(ServerArguments).Any(each => each[(each.StartsWith(DriveRules.PlayerPrefix, StringComparison.Ordinal) ? each.IndexOf(':') + 1 : 0)..].TrimStart('-').StartsWith("saveFolder", StringComparison.OrdinalIgnoreCase))
+                ? ValidationResult.Error("Where a driven game saves is the run's own folder; -saveFolder can't be given. To start on an earlier run's saves, use --from.")
             : Quit && (Steps is not null || File is not null) ? ValidationResult.Error("--quit takes no steps: do them with --more first.")
             : Steps is not null && File is not null || (Steps is null && File is null && !Quit && !Stay) ? ValidationResult.Error("Give the steps, or --file with them.")
-            : (More || Quit) && (Release || Package || PlayerArguments.Length > 0) ? ValidationResult.Error("How the game is started is for --stay to say.")
+            : (More || Quit) && (Release || Package || PlayerArguments.Length + ServerArguments.Length > 0 || Players is not null || From is not null) ? ValidationResult.Error("How the game is started is for --stay to say.")
+            : Players is < 1 or > LaunchPlan.MostClients ? ValidationResult.Error("--players is from 1 to 8.")
             : Idle < 1 ? ValidationResult.Error("--idle must be 1 or more.")
             : ReadSize(Size) is null ? ValidationResult.Error("--size is width x height, from 320x180 to 7680x4320, such as 1920x1080.")
             : Most < 1 ? ValidationResult.Error("--most must be 1 or more.")
@@ -95,7 +109,8 @@ internal sealed class DriveCommand : Command<DriveCommand.Settings>
             return Fail("drive only works on Windows so far.");
         if (settings.Quit)
             return Ask(game, settings, null, cancellationToken);
-        if (!settings.More && DriveRules.Problem(game, settings.Release) is { } cannot)
+        int players = settings.Players ?? (game.Manifest.SinglePlayerOnServer && !settings.Release ? 1 : 0);
+        if (!settings.More && DriveRules.Problem(game, settings.Release, players) is { } cannot)
             return Fail(cannot);
         string? text;
         IReadOnlyList<DriveStep> steps;
@@ -112,6 +127,13 @@ internal sealed class DriveCommand : Command<DriveCommand.Settings>
             return Ask(game, settings, text, cancellationToken);
         if (settings.Release && ReleasePlay.Problem(steps) is { } notThere)
             return Fail(notThere);
+        if (!settings.More && DriveRules.StepsProblem(steps, players) is { } nobody)
+            return Fail(nobody);
+        if (settings.ServerArguments.Length > 0 && players == 0)
+            return Fail("--server-arg needs --players: without it there is no server.");
+        string? earlier = settings.From is { } meant ? EarlierRun.Find(game, meant, players) : null;
+        if (settings.From is not null && earlier is null)
+            return Fail(settings.From == EarlierRun.Last ? "No earlier run of this game left saves" + (players > 0 ? " of a server." : ".") : "There is no folder " + settings.From + ".");
         bool unity = game.Engine == GameEngine.Unity;
         if (settings.Package && unity)
             return Fail("--package is for Unreal: the development build of a Unity game is a game of its own already.");
@@ -129,9 +151,17 @@ internal sealed class DriveCommand : Command<DriveCommand.Settings>
         if (settings.Stay && desk is null)
             return Fail("This game is already up. Ask it with --more, end it with --quit, or give this one a --name of its own.");
 
+        string run = RunFolders.New(game, TimeProvider.System.GetUtcNow());
+        // Before the oldest runs go: it may be one of them.
+        if (earlier is not null && EarlierRun.CopyTo(earlier, run, players) is { } noSaves)
+        {
+            Directory.Delete(run, recursive: true);
+            return Fail(noSaves);
+        }
+        if (earlier is not null)
+            Console.Error.WriteLine("Goes on from " + earlier);
         Cli.PrunePlaytests();
         PlaytestCleanup.PruneDrives(PlayRules.PlaytestsOf(game));
-        string run = RunFolders.New(game, TimeProvider.System.GetUtcNow());
         string sessions = DriveRules.SessionsFolder(run);
         string? release = null;
         if (settings.Release)
@@ -148,14 +178,15 @@ internal sealed class DriveCommand : Command<DriveCommand.Settings>
         DrivePlan plan = new(steps)
         {
             Width = width, Height = height, Most = TimeSpan.FromSeconds(settings.Most),
-            Extra = settings.PlayerArguments, ReleaseFolder = release, Packaged = packaged, Trouble = saves is null ? null : saves.Problem,
+            Extra = settings.PlayerArguments, Players = players, ServerExtra = settings.ServerArguments, ReleaseFolder = release, Packaged = packaged, Trouble = saves is null ? null : saves.Problem,
             Orders = desk, Idle = TimeSpan.FromMinutes(settings.Idle),
         };
 
         DiagLog log = Cli.Log();
         ProcessHost host = new();
-        using SessionMonitor monitor = new(new SessionDirectory(sessions), new TcpTelemetryConnector(), null, TimeProvider.System, log);
-        Launcher launcher = new(host, new WindowArranger(), monitor, TimeProvider.System, log, new ContainerRegistry(), sessions);
+        ContainerRegistry containers = new();
+        using SessionMonitor monitor = new(new SessionDirectory(sessions, containers), new TcpTelemetryConnector(), null, TimeProvider.System, log);
+        Launcher launcher = new(host, new WindowArranger(), monitor, TimeProvider.System, log, containers, sessions);
         DriveSession session = new(host, monitor, launcher, new DrivePictures(), new PlayRecords(), TimeProvider.System);
         // Nobody can see this game, so nobody would find one that was left behind.
         using StopSignal stop = new(cancellationToken);

@@ -43,7 +43,8 @@ namespace OddAcre::NetWatchr
 
 		static FString DefaultSessionsFolder();
 
-		void Event(double Seconds, const FString& Name, const FTelemetryFields& Fields);
+		/** Ago is how many seconds before now it happened. */
+		void Event(double Seconds, const FString& Name, const FTelemetryFields& Fields, double Ago = 0.0);
 		void Tick(double Seconds, double FrameSeconds);
 
 		/** False when no port could be opened; the files are still written. */
@@ -73,6 +74,8 @@ namespace OddAcre::NetWatchr
 		FSocket* Listener = nullptr;
 		TArray<TUniquePtr<FWatcher>> Watchers;
 		int32 LastWatcher = 0;
+		/** Events from before anybody watched, for the first who does. */
+		TArray<FString> Unheard;
 		/** What each file has still to be given. */
 		TMap<FString, TArray<uint8>> Unwritten;
 		/** Touched only by what Writing runs: a slow disk holds up nobody's game. */

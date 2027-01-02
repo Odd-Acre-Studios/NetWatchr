@@ -30,12 +30,14 @@ session.
 - Done 2027-01-02 (not released): the first kit for Unreal (B2; `Kits/Unreal/README.md`), with `kit install`, `kit check`, `drive` and `drive --package`. Proven on `Tests/UnrealKit`, played with the
   engine and as the packaged program: every step, and clicks refused on a disabled, covered, hidden or doubled button. `workplan.md` has the choices, the guide what differs from Unity.
   Also fixed: two runs started in the same moment shared one folder.
+- Done 2027-01-02 (not released): what was left of Unreal 1's and Unreal 2's findings: `drive --players` (several players on a Linux server, Unreal), `--from` (an earlier run's saves), `--cores`, builds that say what
+  they wait for, early events with their own time, and commands that other watchers hear of. Tried on `Tests/UnrealKit`, which has a server and a wave that everybody sees now. `workplan.md` has the choices.
 - Proven 2027-01-02 in Unreal 1's CI, with the published 0.25.0 (its run passed in full): `test`, `build` of the game and the Linux server, and `hand-over give` on one computer with `take` on another, a Linux one.
 - Not proven:
-  - The Unreal kit: with UMG or CommonUI widgets, and with two players. Unreal 1's agent played its game with it, one player, in both builds; its report wasn't checked here. Once, when a new package was started for the first time four times at once beside a compile, two of the four took
+  - From the work on 2027-01-02: the kit's note that typed letters changed nothing, seen in Unreal only; `--from` while the earlier run is still played; more than two players; and all of it in a real game.
+  - The Unreal kit: with UMG or CommonUI widgets, and with two players in a real game. Unreal 1's agent played its game with it, one player, in both builds, and the five faults it found are gone there (its report; not checked here). Once, when a new package was started for the first time four times at once beside a compile, two of the four took
     more than the 10 seconds a game got to quit, and were closed by force. Not in 11 starts after it. A third took 9, so a game gets 30 now; why a first start is that slow isn't known.
   - Headless clients of `run` that were closed by force: three of five waited for Unreal's build tool, which is fixed, and one was still loading. One hung in the engine's own shutdown instead. It hasn't come back in 6 clients since.
-    On `Tests/UnrealKit` a client never joins the server: the installed engine and the one made from source call themselves different versions, and this small game does nothing about it.
   - `spelling` and `architecture` on Linux.
   - `test` in a Unity game's CI run, and on a real crash of Unity's own (only a pretend one).
   - `build` in a Unity game's CI run. Files of the games' last builds were read with the new checks.
@@ -53,7 +55,7 @@ session.
 ## Next
 
 Unreal 1's agent has tried the Unreal kit (its prompt is in `artifacts/prompts-unreal-kit`, ignored by git). Its faults are fixed. It gets a new build of the CLI, since 0.25.0 has no such kit, in a folder of
-`artifacts` named for the commit, and tries those again. What it missed is in `workplan.md` and waits for Matt. Unreal 2 needs C first.
+`artifacts` named for the commit, and tries those again: all five are gone. What it missed is built since. Both Unreal games can try `drive --players` once they have a newer CLI and its kit; Unreal 2 couldn't be driven before that.
 The release with Unity 1's three requests and the Unreal kit, when Matt says so; raise the Unity kit's version with it. Then their agents try them. Left of piece S, and not in Matt's list: one way to pin and fetch the CLI (`netwatchr.ps1`), and `import-art.ps1`. The kit fixes and
 piece S went out together in 0.25.0. Only when Matt says so: the Unity template, steps 2 to 4 of the plan, and the rest of "Later" in `workplan.md`. Step 2 starts
 with a question: `run` already means a server and clients of a game, and games' CI calls it.

@@ -8,7 +8,7 @@ namespace NetWatchr.Cli.Commands;
 /// <summary><c>netwatchr-cli test &lt;folder&gt;</c>: a game's checks and all its tests. Exit code 0 only if every part ran and passed.</summary>
 internal sealed class TestCommand : Command<TestCommand.Settings>
 {
-    public sealed class Settings : GameSettings
+    public sealed class Settings : EngineSettings
     {
         [CommandOption("--only <KIND>")]
         [Description("Only Unity's tests of one kind: edit or play.")]
@@ -26,7 +26,7 @@ internal sealed class TestCommand : Command<TestCommand.Settings>
         if (settings.Load(out string? problem) is not { } game)
             return ProjectCheckText.Fail(settings.Folder + ": " + problem);
         TestPlan plan = new(settings.Only switch { "edit" => UnityTests.EditMode, "play" => UnityTests.PlayMode, _ => null }, settings.Filter);
-        GameTester tester = new(new UnityWorkspace(), TimeProvider.System, Cli.Log());
+        GameTester tester = new(settings.Workspace(), TimeProvider.System, Cli.Log());
         using StopSignal stop = new(cancellationToken);
         TestsEnd end;
         try

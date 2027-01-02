@@ -25,6 +25,13 @@ public:
 	virtual void PlayerTick(float DeltaSeconds) override;
 	void Begin();
 
+	/** A wave goes to the server, which counts it and tells everybody. */
+	UFUNCTION(Server, Reliable)
+	void ServerWave(const FString& Who);
+
+	UFUNCTION(Client, Reliable)
+	void ClientWaved(const FString& Who, int32 Times);
+
 	float Walked = 0.0f;
 	float Turned = 0.0f;
 	int32 Jumps = 0;
@@ -47,6 +54,7 @@ class AKitGameMode final : public AGameModeBase
 
 public:
 	AKitGameMode();
+	virtual void PostLogin(APlayerController* Player) override;
 };
 
 /**
@@ -64,6 +72,11 @@ public:
 	bool IsPlaying() const { return bPlaying; }
 	void ShowTitle();
 	void Note(const FString& Text);
+	void Hear(const FString& Who, int32 Times);
+
+	/** One more wave in this world, which the server keeps in its save. */
+	int32 CountWave();
+	const FString& Named() const { return PlayerName; }
 	void Say(const FString& Name, const TArray<TPair<FString, FString>>& Fields = {});
 
 private:
@@ -76,6 +89,8 @@ private:
 	FTSTicker::FDelegateHandle Waiting;
 	TSharedPtr<SKitScreens> Screens;
 	FString Saves;
+	FString PlayerName;
+	double Awoke = 0.0;
 	bool bPlaying = false;
 
 #if !UE_BUILD_SHIPPING && !UE_BUILD_TEST

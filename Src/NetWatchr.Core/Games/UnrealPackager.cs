@@ -95,7 +95,7 @@ public sealed partial class UnrealPackager(IBuildWorkspace workspace, TimeProvid
             try
             {
                 await CompileAsync(game, kind, package.What + "'s code didn't build", Path.Combine(package.Compiler, "Engine", "Build", "BatchFiles", "Build.bat"),
-                    [package.Target, package.Platform, package.Configuration, "-Project=" + game.ProjectFile, "-WaitMutex", "-NoHotReloadFromIDE", "-Log=" + code],
+                    [package.Target, package.Platform, package.Configuration, "-Project=" + game.ProjectFile, "-WaitMutex", "-NoHotReloadFromIDE", "-Log=" + code, .. UnrealBuilder.Cores(workspace.Cores)],
                     s_code, environment, code, progress, cancellationToken).ConfigureAwait(true);
             }
             catch
@@ -130,6 +130,7 @@ public sealed partial class UnrealPackager(IBuildWorkspace workspace, TimeProvid
         async Task CompileAsync(GameProject of, BuildKind what, string failed, string tool, IReadOnlyList<string> arguments, CompileLimits limits,
             IReadOnlyDictionary<string, string> environment, string logPath, IProgress<string>? to, CancellationToken cancel)
         {
+            using IDisposable turn = await BuildTurns.WaitAsync(workspace, time, tool, of.Product, to, cancel).ConfigureAwait(true);
             CompileEnd end = await limits.RunAsync(
                 run =>
                 {

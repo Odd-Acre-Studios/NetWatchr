@@ -22,11 +22,13 @@ namespace OddAcre.NetWatchr
     {
         public const int MostWatchers = 8;
         public const int MostQueuedLines = 2000;
+        public const int MostUnheard = 500;
         public const int LongestLine = 8192;
 
         private readonly TcpListener _listener;
         private readonly Func<string> _hello;
         private readonly List<Watcher> _watchers = new List<Watcher>();
+        private readonly List<string> _unheard = new List<string>();
         private readonly object _gate = new object();
         private readonly Thread _acceptor;
         private int _nextId;
@@ -63,10 +65,15 @@ namespace OddAcre.NetWatchr
             }
         }
 
-        public void Broadcast(string line)
+        /// <summary>To everybody who watches. An event from before anybody did is kept for the first who does.</summary>
+        public void Broadcast(string line, bool isEvent = false)
         {
             lock (_gate)
             {
+                if (isEvent && _nextId == 0 && _unheard.Count < MostUnheard)
+                {
+                    _unheard.Add(line);
+                }
                 foreach (Watcher watcher in _watchers)
                 {
                     Send(watcher, line);
@@ -81,6 +88,20 @@ namespace OddAcre.NetWatchr
                 foreach (Watcher watcher in _watchers)
                 {
                     if (watcher.Id == watcherId)
+                    {
+                        Send(watcher, line);
+                    }
+                }
+            }
+        }
+
+        public void SendToOthers(int watcherId, string line)
+        {
+            lock (_gate)
+            {
+                foreach (Watcher watcher in _watchers)
+                {
+                    if (watcher.Id != watcherId)
                     {
                         Send(watcher, line);
                     }
@@ -120,6 +141,11 @@ namespace OddAcre.NetWatchr
                     watcher = new Watcher(++_nextId, client);
                     // The hello goes first, before any broadcast can reach this watcher's queue.
                     watcher.Outgoing.Add(_hello());
+                    foreach (string line in _unheard)
+                    {
+                        Send(watcher, line);
+                    }
+                    _unheard.Clear();
                     _watchers.Add(watcher);
                 }
                 new Thread(() => Write(watcher)) { IsBackground = true, Name = "Telemetry write " + watcher.Id }.Start();

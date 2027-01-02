@@ -41,6 +41,13 @@ public interface IBuildWorkspace
     /// <summary>On a build server: each of Unity's targets keeps a Library, and a run that hangs is stopped.</summary>
     bool IsBuildServer { get; }
 
+    /// <summary>How many of the processor's cores (as Windows counts them) everything run here may use together; null for all.</summary>
+    int? Cores => null;
+
+    /// <summary>Asks for the turn to run a build tool that runs once at a time on a computer.</summary>
+    /// <param name="who">Whose build it is, for whoever has to wait.</param>
+    BuildTurn TakeTurn(string tool, string who) => new(new MemoryStream(), "");
+
     /// <summary>The installed editor of that version, or null.</summary>
     string? EditorPath(string unityVersion);
 

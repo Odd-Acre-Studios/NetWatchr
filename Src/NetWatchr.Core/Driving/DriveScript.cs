@@ -4,7 +4,14 @@ namespace NetWatchr.Core.Driving;
 
 /// <summary>One thing to do while a game is driven, with its words as they were written.</summary>
 /// <param name="OnServer">Whether the game's server does it instead of the player's own process.</param>
-public abstract record DriveStep(string Text, bool OnServer);
+public abstract record DriveStep(string Text, bool OnServer)
+{
+    /// <summary>What <see cref="Player"/> is when all players do it at once.</summary>
+    public const int All = -1;
+
+    /// <summary>Which player does it, from 1; 0 when the step doesn't say, as it needn't with one player.</summary>
+    public int Player { get; init; }
+}
 
 /// <summary>Lets the game go on for a while.</summary>
 public sealed record WaitStep(string Text, bool OnServer, TimeSpan For) : DriveStep(Text, OnServer);
@@ -70,6 +77,12 @@ public static class DriveScript
     private static DriveStep Read(string step)
     {
         string[] words = Words(step);
+        if (Who(words[0]) is { } player)
+        {
+            string what = step[words[0].Length..].Trim();
+            return what.Length > 0 && Words(what)[0] is { } first && Who(first) is null && first != DriveRules.Server ? Read(what) with { Text = step, Player = player }
+                : throw Wrong(step, "expected " + words[0] + " and what to do, such as " + words[0] + " click \"Play\"");
+        }
         bool onServer = words[0] == "server";
         if (onServer)
             words = words[1..];
@@ -96,6 +109,11 @@ public static class DriveScript
             _ => Command(step, onServer, words[0], rest),
         };
     }
+
+    /// <summary>The player a step begins with: player1, player2, or all.</summary>
+    private static int? Who(string word) => word == "all" ? DriveStep.All
+        : word.StartsWith(DriveRules.PlayerPrefix, StringComparison.Ordinal) && int.TryParse(word.AsSpan(DriveRules.PlayerPrefix.Length), NumberStyles.None,
+            CultureInfo.InvariantCulture, out int number) && number > 0 ? number : null;
 
     private static HandsStep Hands(string step, string name, params IEnumerable<(string Key, string Value)> values) =>
         new(step, name, values.ToDictionary(each => each.Key, each => each.Value, StringComparer.Ordinal));

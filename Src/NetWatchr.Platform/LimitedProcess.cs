@@ -15,6 +15,8 @@ namespace NetWatchr.Platform;
 internal static partial class LimitedProcess
 {
     private const int ExtendedLimits = 9;
+    private const int ProcessorRate = 15;
+    private const uint RateIsHardCap = 0x1 | 0x4;
     private const uint LimitProcessMemory = 0x100;
     private const uint KillOnClose = 0x2000;
     private const uint LeavesChildrenOut = 0x1000;
@@ -24,13 +26,20 @@ internal static partial class LimitedProcess
     private const uint AllAccess = 0x10000000;
 
     public static async Task<CompileRun> RunAsync(string file, IReadOnlyList<string> arguments, long processMemory, TimeSpan time, CancellationToken cancellationToken,
-        bool endsAll = true, IReadOnlyDictionary<string, string>? environment = null)
+        bool endsAll = true, IReadOnlyDictionary<string, string>? environment = null, int? cores = null)
     {
         cancellationToken.ThrowIfCancellationRequested();
         using SafeFileHandle job = CreateJobObject(0, 0);
         Must(!job.IsInvalid);
         var limits = new Extended { Flags = LimitProcessMemory | (endsAll ? KillOnClose : 0), ProcessMemory = (nuint)processMemory };
         Must(SetInformationJobObject(job, ExtendedLimits, ref limits, Marshal.SizeOf<Extended>()));
+        if (cores is { } most && most < Environment.ProcessorCount)
+        {
+            // A share of all cores, not certain ones: two builds told to use four would otherwise get the same four. In hundredths of a percent.
+            Rate rate = new() { Flags = RateIsHardCap, Share = (uint)Math.Max(1, most * 10000 / Environment.ProcessorCount) };
+            Must(SetInformationJobObject(job, ProcessorRate, ref rate, Marshal.SizeOf<Rate>()));
+        }
+
 
         // Suspended until it is in the job, so that nothing it starts can slip out.
         Made made = Create(CommandLine(file, arguments), EnvironmentBlock(endsAll, environment), null, null, Suspended | UnicodeEnvironment | NoWindow);
@@ -233,6 +242,14 @@ internal static partial class LimitedProcess
         public nuint PeakJob;
     }
 
+    /// <summary>JOBOBJECT_CPU_RATE_CONTROL_INFORMATION.</summary>
+    [StructLayout(LayoutKind.Sequential)]
+    private struct Rate
+    {
+        public uint Flags;
+        public uint Share;
+    }
+
     /// <summary>STARTUPINFOW.</summary>
     [StructLayout(LayoutKind.Sequential)]
     private struct Startup
@@ -280,6 +297,10 @@ internal static partial class LimitedProcess
     [LibraryImport("kernel32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static partial bool SetInformationJobObject(SafeFileHandle job, int kind, ref Extended information, int size);
+
+    [LibraryImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool SetInformationJobObject(SafeFileHandle job, int kind, ref Rate information, int size);
 
     [LibraryImport("kernel32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]

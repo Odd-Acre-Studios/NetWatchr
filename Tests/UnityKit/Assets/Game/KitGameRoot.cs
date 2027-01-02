@@ -33,6 +33,7 @@ namespace OddAcre.KitGame
 
         private void Awake()
         {
+            double awoke = Time.realtimeSinceStartupAsDouble;
             string[] given = Environment.GetCommandLineArgs();
             int at = Array.IndexOf(given, "-saveFolder");
             _saves = at >= 0 && at + 1 < given.Length ? given[at + 1] : Application.persistentDataPath;
@@ -58,6 +59,7 @@ namespace OddAcre.KitGame
                 new NetWatchr.TelemetryCommand("place.go", "Goes to a place", NetWatchr.TelemetryCommandPlace.Here,
                     new[] { new NetWatchr.TelemetryArgument("place", "Place", 0, s_places.Length - 1, 0, Options: s_places) }),
             }, (name, values) => name == "place.go" ? Go(values["place"]) : Heard()));
+            _kit?.EventAt(awoke, "game.awoke");
 #endif
             // A game with only UI Toolkit has no uGUI event system, and then Unity hears the mouse another way.
             if (Array.IndexOf(given, "-panelOnly") < 0)

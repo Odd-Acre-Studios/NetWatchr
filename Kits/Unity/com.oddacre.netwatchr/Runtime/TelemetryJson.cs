@@ -24,14 +24,15 @@ namespace OddAcre.NetWatchr
             return text.ToString();
         }
 
-        public static void Stamp(JsonTextWriter json, string type, double seconds)
+        /// <param name="ago">How many seconds before now it was.</param>
+        public static void Stamp(JsonTextWriter json, string type, double seconds, double ago = 0.0)
         {
             json.WritePropertyName("type");
             json.WriteValue(type);
             json.WritePropertyName("t");
             json.WriteValue(Math.Round(seconds, 3, MidpointRounding.AwayFromZero));
             json.WritePropertyName("utc");
-            json.WriteValue(DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ss.fffZ", CultureInfo.InvariantCulture));
+            json.WriteValue(DateTime.UtcNow.AddSeconds(-ago).ToString("yyyy-MM-ddTHH:mm:ss.fffZ", CultureInfo.InvariantCulture));
         }
 
         /// <summary>A field's value as JSON: numbers and flags as themselves, anything else as its invariant text.</summary>

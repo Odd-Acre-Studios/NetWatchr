@@ -45,6 +45,9 @@ namespace OddAcre::NetWatchr
 		/** One of the game's events, which NetWatchr shows and a run can wait for. */
 		void Event(const FString& Name, const FTelemetryFields& Fields = {});
 
+		/** An event that happened before now, at this time of FKitGame::Seconds: what the game logged before it had the kit. */
+		void EventAt(double Seconds, const FString& Name, const FTelemetryFields& Fields = {});
+
 		/** The folder of the run NetWatchr started this game for, or empty when a person plays it. */
 		static const FString& RunFolder();
 

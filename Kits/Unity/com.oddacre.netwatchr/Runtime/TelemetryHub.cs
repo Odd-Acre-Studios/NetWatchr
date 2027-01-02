@@ -136,7 +136,8 @@ namespace OddAcre.NetWatchr
         }
 
         /// <summary>One of the game's events (what PlayLog logs), at the session's seconds.</summary>
-        public void Event(double seconds, string name, IReadOnlyList<(string Key, object? Value)> fields)
+        /// <param name="ago">How many seconds before now it happened.</param>
+        public void Event(double seconds, string name, IReadOnlyList<(string Key, object? Value)> fields, double ago = 0.0)
         {
             if (_disposed)
             {
@@ -144,12 +145,12 @@ namespace OddAcre.NetWatchr
             }
             string line = TelemetryJson.Line(json =>
             {
-                TelemetryJson.Stamp(json, "event", seconds);
+                TelemetryJson.Stamp(json, "event", seconds, ago);
                 json.WritePropertyName("name");
                 json.WriteValue(name);
                 TelemetryJson.Fields(json, fields);
             });
-            Record(FileFor(name), line);
+            Record(FileFor(name), line, isEvent: true);
         }
 
         /// <summary>
@@ -406,7 +407,7 @@ namespace OddAcre.NetWatchr
                 json.WriteValue(outcome.Message);
             });
             _server.SendTo(watcher, result);
-            Write("commands.jsonl", TelemetryJson.Line(json =>
+            string asked = TelemetryJson.Line(json =>
             {
                 TelemetryJson.Stamp(json, "request", _now);
                 json.WritePropertyName("watcher");
@@ -425,7 +426,10 @@ namespace OddAcre.NetWatchr
                 json.WriteValue(outcome.Ran);
                 json.WritePropertyName("message");
                 json.WriteValue(outcome.Message);
-            }));
+            });
+            Write("commands.jsonl", asked);
+            // The one who asked has the answer; the others hear that it was asked.
+            _server.SendToOthers(watcher, asked);
         }
 
         private void Problem(string kind, string text)
@@ -459,9 +463,9 @@ namespace OddAcre.NetWatchr
         }
 
         /// <summary>To the watchers and to its file.</summary>
-        private void Record(string file, string line)
+        private void Record(string file, string line, bool isEvent = false)
         {
-            _server.Broadcast(line);
+            _server.Broadcast(line, isEvent);
             Write(file, line);
         }
 

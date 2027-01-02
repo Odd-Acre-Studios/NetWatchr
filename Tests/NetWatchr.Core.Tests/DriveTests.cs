@@ -47,6 +47,18 @@ public sealed class DriveScriptTests
     }
 
     [Fact]
+    public void AStepSaysWhichPlayerDoesIt()
+    {
+        DriveStep[] steps = [.. DriveScript.Parse("player2 type Ann 7; all shot here; player1 wait ui.opened screen=bag 5; key w")];
+        steps.Select(each => each.Player).Should().Equal(2, DriveStep.All, 1, 0);
+        steps[0].Text.Should().Be("player2 type Ann 7");
+        ((HandsStep)steps[0]).Values["text"].Should().Be("Ann 7");
+        ((PictureStep)steps[1]).Label.Should().Be("here");
+        foreach (string wrong in new[] { "player1", "all", "player1 server place.go", "all player1 key w" })
+            FluentActions.Invoking(() => DriveScript.Parse(wrong)).Should().Throw<DriveScriptException>();
+    }
+
+    [Fact]
     public void WaitsPicturesAndCommandsAreRead()
     {
         IReadOnlyList<DriveStep> steps = DriveScript.Parse("wait 1.5; wait net.player players=2 90; shot the bag; server place.go room=2; wait net.localPlayer");
@@ -120,6 +132,7 @@ public sealed class DriveSessionTests
     }
 
     private IDriveOrders? _orders;
+    private int _players;
 
     private DriveResult Drive(string steps, Action<int>? eachTick = null, TimeSpan? most = null, CancellationTokenSource? stop = null)
     {
@@ -142,7 +155,7 @@ public sealed class DriveSessionTests
         using SessionMonitor monitor = new(_game, _game, null, _time, log);
         Launcher launcher = new(_game, _game, monitor, _time, log, new ContainerRegistry(), "R");
         DriveSession session = new(_game, monitor, launcher, _game, new NoLogs(), _time);
-        Task<DriveResult> running = session.RunAsync(_project, new DrivePlan(steps.Length == 0 ? [] : DriveScript.Parse(steps)) { Most = most ?? TimeSpan.FromMinutes(5), Orders = _orders, Idle = TimeSpan.FromMinutes(2) }, Run, new Listed(_said), stop?.Token ?? TestContext.Current.CancellationToken);
+        Task<DriveResult> running = session.RunAsync(_project, new DrivePlan(steps.Length == 0 ? [] : DriveScript.Parse(steps)) { Players = _players, Most = most ?? TimeSpan.FromMinutes(5), Orders = _orders, Idle = TimeSpan.FromMinutes(2) }, Run, new Listed(_said), stop?.Token ?? TestContext.Current.CancellationToken);
         Stopwatch real = Stopwatch.StartNew();
         for (int tick = 0; !running.IsCompleted && real.Elapsed < TimeSpan.FromSeconds(30); tick++)
         {
@@ -433,6 +446,89 @@ public sealed class DriveSessionTests
         PlayRules.IsSinglePlayer("check-drive").Should().BeFalse();
     }
 
+    private static readonly GameProject Raid = Game with { Engine = GameEngine.Unreal, ProjectName = "Raid", EngineFolder = "U", Networked = true };
+
+    private DriveResult DriveTwo(string steps, Action<int>? eachTick = null)
+    {
+        _project = Raid;
+        _players = 2;
+        return Drive(steps, eachTick);
+    }
+
+    /// <summary><b>What breaks if this fails:</b> the second player never plays, or both clicks land in one game.</summary>
+    [Fact]
+    public void TwoPlayersPlayOnAServerEachWithTheirOwnSteps()
+    {
+        DriveResult result = DriveTwo("player1 click \"Play\"; player2 key w 500; all shot both; server place.go room=2; wait 1");
+        result.Problem.Should().BeNull();
+        _game.Started.Select(each => each.Label).Should().Equal("server", "player1", "player2");
+        _game.Asked.Take(5).Should().Equal("player1: hands click words=Play button=left", "player2: hands key key=w ms=500", "player1: hands shot", "player2: hands shot", "server: place.go room=2");
+        _game.Asked[^1].Should().Be("server: app.quit", "no player sees the server go");
+        _game.Asked.Count(each => each.EndsWith("app.quit", StringComparison.Ordinal)).Should().Be(3);
+        result.Pictures.Select(each => each.Label.Split("  (")[0]).Should().Equal("1  player1  both", "2  player2  both");
+    }
+
+    /// <summary><b>What breaks if this fails:</b> a run with a server plays in the project's own world.</summary>
+    [Fact]
+    public void PlayersAndTheirServerKeepWhatTheySaveInTheRunsFolder()
+    {
+        DriveTwo("wait 1").Problem.Should().BeNull();
+        _game.Folders.Should().Contain([Path.Combine(Run, "server", "saves"), Path.Combine(Run, "server", "user")]);
+        ProcessSpec server = _game.Started[0];
+        server.Arguments.Should().Contain(["-i", "-saveFolder=/session/server/saves", "type=bind,source=" + Run + ",target=/session"]);
+        server.Arguments.Should().NotContain(each => each.Contains(UnrealRules.SavedFolder(Raid) + ",", StringComparison.Ordinal));
+        server.EndsWithNetWatchr.Should().BeTrue();
+        server.Container.Should().NotStartWith(LaunchRules.ServerContainers(Raid), "a game somebody wants to play would be refused because of it");
+        _game.Started[2].Arguments.Should().StartWith([Raid.ProjectFile, "127.0.0.1:7001", "-game"]).And.Contain(["-saveFolder=" + Path.Combine(Run, "player2", "saves"), "-netwatchrRun=" + Path.Combine(Run, "player2")]);
+
+        _game.Started.Clear();
+        _game.Asked.Clear();
+        _game.KeepsServerSaves = false;
+        DriveTwo("wait 1").Problem.Should().Contain("/user/Saved").And.Contain("Nothing was done in it");
+        _game.Started.Should().ContainSingle("no player joins such a server");
+    }
+
+    [Theory]
+    [InlineData("click \"Play\"", "say who does it")]
+    [InlineData("player3 click \"Play\"", "there are 2 players in this run")]
+    public void AStepThatFitsNoPlayerIsSaidBeforeAnythingStarts(string steps, string why)
+    {
+        DriveTwo(steps).Problem.Should().Contain(why);
+        _game.Started.Should().BeEmpty();
+    }
+
+    [Fact]
+    public void WhicheverProcessClosesIsNamed()
+    {
+        DriveTwo("wait 20", tick => { if (tick == 100) _game.End("player2", 3); }).Problem.Should().Be("player2 closed by itself (exit 3).");
+        DriveTwo("wait 20", tick => { if (tick == 100) _game.End("server", 9); }).Problem.Should().Be("The server closed by itself (exit 9).");
+    }
+
+    [Fact]
+    public void BothPlayersMayQuitByTheLastStep()
+    {
+        _game.OnCommand = name => { if (name == "click") { foreach (string each in new[] { "player1", "player2" }) { if (_game.Runs(each)) _game.End(each, 0); } } return null; };
+        DriveTwo("all click \"Quit\"").Problem.Should().BeNull();
+        _said.Should().Contain(each => each.EndsWith("player1 and player2 quit", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void AnArgumentCanBeForOnePlayer()
+    {
+        DrivePlan plan = new([]) { Extra = ["-calm", "player2:-class=mage"] };
+        DriveRules.ExtraFor(plan, 1, Run).Should().Equal("-calm");
+        DriveRules.ExtraFor(plan, 2, Run).Should().Equal("-calm", "-class=mage");
+    }
+
+    [Fact]
+    public void OnlyAnUnrealGameWithAServerCanHavePlayersOnOne()
+    {
+        DriveRules.Problem(Raid, players: 2).Should().BeNull();
+        DriveRules.Problem(Raid with { Networked = false }, players: 2).Should().Contain("has no server");
+        DriveRules.Problem(Game with { Networked = true }, players: 2).Should().Contain("only in Unreal games so far");
+        DriveRules.Problem(Game with { Networked = true }, isRelease: true, players: 2).Should().Contain("development build");
+    }
+
     private sealed class Listed(List<string> lines) : IProgress<string>
     {
         public void Report(string value) => lines.Add(value);
@@ -466,9 +562,14 @@ public sealed class DriveSessionTests
         private readonly Dictionary<int, Connection> _running = [];
         private readonly Queue<string> _early = [];
         private readonly List<string> _pictures = [];
+        private readonly Dictionary<int, Player> _processes = [];
         private Player? _player;
         private int _last = 100;
 
+        /// <summary>What was started, in order, and the folders made for it.</summary>
+        public List<ProcessSpec> Started { get; } = [];
+        public List<string> Folders { get; } = [];
+        public bool KeepsServerSaves { get; set; } = true;
         public List<string> Asked { get; } = [];
         public string? Sheet { get; private set; }
         public bool Killed => _player!.Killed;
@@ -485,20 +586,27 @@ public sealed class DriveSessionTests
 
         public void StartServer() => Register(Server, "server", "server");
 
-        public void Crash(int exit = 3)
+        public void Crash(int exit = 3) => End(_player!.Id, exit);
+
+        public bool Runs(string label) => _processes.Values.Any(each => each.Label == label && !each.HasExited);
+
+        /// <summary>Ends one of the processes that were started, by its label.</summary>
+        public void End(string label, int exit) => End(_processes.First(each => each.Value.Label == label).Key, exit);
+
+        private void End(int id, int exit)
         {
-            _player!.Exit = exit;
-            _player.HasExited = true;
-            _running[_player.Id].IsOpen = false;
-            _running.Remove(_player.Id);
+            _processes[id].Exit = exit;
+            _processes[id].HasExited = true;
+            _running[id].IsOpen = false;
+            _running.Remove(id);
         }
 
-        private void Register(int id, string role, string label)
+        private void Register(int id, string role, string label, string? savesTo = null)
         {
             Connection connection = new(line => Answer(id, line));
             connection.Lines.Enqueue("""{"type":"hello","t":0,"protocol":1,"product":"Example Farm","version":"0.0.1","role":"ROLE","label":"LABEL","pid":1,"startedUtc":"2027-01-01T05:00:00Z","logs":"l","commands":"""
                 .Replace("ROLE", role, StringComparison.Ordinal).Replace("LABEL", label, StringComparison.Ordinal) + Commands
-                + (Kit is { } kit ? ",\"kit\":" + JsonSerializer.Serialize(new { version = "0.1.0", savesTo = kit.SavesTo, can = kit.Can.Split(',') }) : "") + "}");
+                + (Kit is { } kit ? ",\"kit\":" + JsonSerializer.Serialize(new { version = "0.1.0", savesTo = savesTo ?? kit.SavesTo, can = kit.Can.Split(',') }) : "") + "}");
             while (_early.TryDequeue(out string? line))
                 connection.Lines.Enqueue(line);
             _running[id] = connection;
@@ -510,15 +618,15 @@ public sealed class DriveSessionTests
             string name = document.RootElement.GetProperty("name").GetString()!;
             string values = string.Concat(document.RootElement.GetProperty("args").EnumerateObject().Select(each => " " + each.Name + "=" + each.Value));
             bool isHands = document.RootElement.GetProperty("type").GetString() == "hands";
-            Asked.Add((id == Server ? "server: " : "") + (isHands ? "hands " : "") + name + values);
+            Asked.Add((id == Server ? "server: " : _processes.ContainsKey(Server) ? _processes[id].Label + ": " : "") + (isHands ? "hands " : "") + name + values);
             if (name == "app.quit")
             {
                 if (id == Server && !ServerQuits)
                     return;
                 _running[id].IsOpen = false;
                 _running.Remove(id);
-                if (id != Server)
-                    _player!.HasExited = true;
+                if (_processes.TryGetValue(id, out Player? ended))
+                    ended.HasExited = true;
                 return;
             }
             bool ran = Refusals == 0;
@@ -538,40 +646,46 @@ public sealed class DriveSessionTests
 
         public IGameProcess Start(ProcessSpec spec)
         {
-            _player = new Player(++_last);
-            Register(_last, "client", DriveRules.Player);
-            return _player;
+            Started.Add(spec);
+            bool isServer = spec.Container is not null;
+            int id = isServer ? Server : ++_last;
+            Player started = new(id, spec.Label);
+            _processes[id] = started;
+            if (!isServer)
+                _player = started;
+            bool isOnServer = _processes.ContainsKey(Server);
+            Register(id, isServer ? "server" : "client", spec.Label, isServer ? KeepsServerSaves ? UnrealRules.DrivenServerSaves : "/user/Saved" : isOnServer ? Path.Combine(Run, spec.Label, "saves") : null);
+            return started;
         }
 
         public void WriteText(string path, string text) => throw new InvalidOperationException();
-        public int FreeUdpPort() => throw new InvalidOperationException();
-        public int FreeTcpPort() => throw new InvalidOperationException();
-        public string? DockerProblem() => throw new InvalidOperationException();
+        public int FreeUdpPort() => 7001;
+        public int FreeTcpPort() => 7002;
+        public string? DockerProblem() => null;
         public void KillContainer(string container) => throw new InvalidOperationException();
         public bool FileExists(string path) => true;
-        public void EnsureFolder(string path)
-        {
-        }
+        public void EnsureFolder(string path) => Folders.Add(path);
 
         public WindowRect ClientArea(WindowRect outer) => throw new InvalidOperationException();
         public Task<bool> PlaceAsync(int processId, WindowRect outer, CancellationToken cancellationToken) => throw new InvalidOperationException("There's no window.");
 
         public IReadOnlyList<SessionRegistration> Scan() => _running.Keys.Select(id => new SessionRegistration(1, id, 9000 + id, "Example Farm", "0.0.1",
-            id == Server ? "server" : "client", id == Server ? "server" : DriveRules.Player, "l")).ToList();
+            id == Server ? "server" : "client", id == Server ? "server" : _processes[id].Label, "l")).ToList();
         public bool IsRegistered(SessionRegistration registered) => _running.ContainsKey(registered.ProcessId);
         public bool IsAlive(int processId) => _running.ContainsKey(processId);
         public ITelemetryConnection? Connect(int port) => _running.GetValueOrDefault(port - 9000);
 
         public IReadOnlyList<string> Finished(string folder)
         {
-            folder.Should().Be(Path.Combine(Run, "shots"));
+            folder.Should().BeOneOf([Path.Combine(Run, "shots"), .. _processes.Values.Select(each => Path.Combine(Run, each.Label, "shots"))]);
             return _pictures.ToList();
         }
 
         public void WriteSheet(IReadOnlyList<DrivePicture> pictures, string path) => Sheet = path;
 
-        private sealed class Player(int id) : IGameProcess
+        private sealed class Player(int id, string label) : IGameProcess
         {
+            public string Label { get; } = label;
             public int Id { get; } = id;
             public bool HasExited { get; set; }
             public int Exit { get; set; } = 3;

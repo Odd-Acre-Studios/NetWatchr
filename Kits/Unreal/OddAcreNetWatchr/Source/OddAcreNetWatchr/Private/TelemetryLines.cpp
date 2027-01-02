@@ -36,12 +36,12 @@ namespace OddAcre::NetWatchr::TelemetryLines
 		}
 	}
 
-	FString Line(const TCHAR* Type, double Seconds, TFunctionRef<void(FWriter&)> Fill)
+	FString Line(const TCHAR* Type, double Seconds, TFunctionRef<void(FWriter&)> Fill, double Ago)
 	{
 		return Object([&](FWriter& Json) {
 			Json.WriteValue(TEXT("type"), Type);
 			Json.WriteValue(TEXT("t"), FMath::RoundToDouble(Seconds * 1000.0) / 1000.0);
-			Json.WriteValue(TEXT("utc"), FDateTime::UtcNow().ToIso8601());
+			Json.WriteValue(TEXT("utc"), (FDateTime::UtcNow() - FTimespan::FromSeconds(Ago)).ToIso8601());
 			Fill(Json);
 		});
 	}
@@ -95,7 +95,7 @@ namespace OddAcre::NetWatchr::TelemetryLines
 		});
 	}
 
-	FString Event(double Seconds, const FString& Name, const FTelemetryFields& Fields)
+	FString Event(double Seconds, const FString& Name, const FTelemetryFields& Fields, double Ago)
 	{
 		return Line(TEXT("event"), Seconds, [&](FWriter& Json) {
 			Json.WriteValue(TEXT("name"), Name);
@@ -105,7 +105,7 @@ namespace OddAcre::NetWatchr::TelemetryLines
 				Json.WriteValue(Field.Key, Field.Value);
 			}
 			Json.WriteObjectEnd();
-		});
+		}, Ago);
 	}
 
 	FString Sample(double Seconds, double FramesPerSecond, double WorstFrameMs, int32 Watchers, const FTelemetryReadings& Readings)

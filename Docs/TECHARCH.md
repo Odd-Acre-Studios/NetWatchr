@@ -69,7 +69,8 @@ games folder and the apps folder in the settings are looked in at start and on R
   folder; a file whose process has gone is a session that ended without cleaning up.
 - **The socket:** TCP on the loopback address only, a port the system picks, UTF-8, one JSON object per line.
   Out: `hello` (identity and the command table, first), `event` (every PlayLog event), `sample` (four a second: fps,
-  worst frame, named gauges, connections with round trips), `result` (to the watcher that sent a command). In: only
+  worst frame, named gauges, connections with round trips), `result` (to the watcher that sent a command), `request` (to all the others: which command ran, with what, and whether it did;
+  NetWatchr shows it as the event `command.asked`). Events from before anybody connected go to the first watcher, right after the hello. In: only
   `{"type":"command","requestId":..,"name":..,"args":{"node":..,"choice":..}}`, run on the main thread only if the name
   is in the command table; anything else is answered `ran: false` with why. Every line carries `t` (seconds since the
   process's session started) and `utc`.
@@ -256,6 +257,14 @@ desktop (`LimitedProcess.StartUnseen`) and `-netwatchrRun`, which switches on th
 which the game obeys and reports back in its `hello`.
 Everything of a run is in `<playtests>/<UTC>-drive/`: the logs, `saves/`, `shots/` and `sheet.png`. A Windows job ends the game if NetWatchr is killed; processes the game started itself are left
 out of it, so a hidden server can save and close. `WindowMemory` puts back what Unity wrote to the registry about the game's window. `PlaytestCleanup.PruneDrives` keeps the newest 20 driven runs of a game.
+
+**Players on a server** (2027-01-02; `drive --players`, Unreal). `DriveSession` starts `UnrealRules.DrivenServer` in its container, waits until it can be joined, and starts one game after another.
+Each has a home in the run's folder (`DriveRules.HomeOf`), the server's is mounted. The container reads the input NetWatchr keeps open and quits when that ends, so none is left when NetWatchr is killed.
+It is named `-driven-`, not `-server-`, so it is no reason to refuse a session. `EarlierRun` (Platform; `--from`) copies saves and settings of an earlier run into the new one before the games start.
+
+**Builds that wait** (2027-01-02). Unreal's build tool does one thing at a time for each engine and says nothing while it waits. `BuildTurns` (Core) asks for a turn before each compile: `BuildLocks`
+(Platform) holds a file of NetWatchr's own in the temp folder that says who builds since when, and looks at the one Unreal's `Build.bat` holds, for builds that NetWatchr didn't start. Waiting no longer counts
+toward a compile's time limit. `--cores` is `-MaxParallelActions` for Unreal's build tool, and for everything else a limit of the Windows job on processor time.
 
 **A game that stays up** (2027-01-02; `drive --stay`, `--more`, `--quit`). The command that started the game owns it to its end: its job, its saves, its pictures. Later commands hand
 it steps through `DriveDesk` (Platform), a named pipe only this user can open, named for the game's folder and `--name`. `DriveSession` takes them one at a time (`IDriveOrders`), on the

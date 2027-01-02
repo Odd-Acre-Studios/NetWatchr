@@ -57,7 +57,13 @@ void AKitPlayer::SetupInputComponent()
 	Way(EKeys::H, false, false);
 	Way(EKeys::Gamepad_Left2D, false, false);
 	Input->AddMappingContext(Keys, 0);
-	Ears->BindActionValueLambda(Wave, ETriggerEvent::Started, [this](const FInputActionValue&) { ++Waves; });
+	Ears->BindActionValueLambda(Wave, ETriggerEvent::Started, [this](const FInputActionValue&) {
+		++Waves;
+		if (const UKitGameInstance* Game = GetGameInstance<UKitGameInstance>(); Game && Game->IsPlaying())
+		{
+			ServerWave(Game->Named());
+		}
+	});
 	Ears->BindActionValueLambda(Move, ETriggerEvent::Triggered, [this](const FInputActionValue& Value) { Walked += Value.Get<FVector2D>().Y * GetWorld()->GetDeltaSeconds(); });
 }
 
@@ -66,6 +72,25 @@ void AKitPlayer::Begin()
 	Walked = Turned = 0.0f;
 	Jumps = Waves = 0;
 }
+
+void AKitPlayer::ServerWave_Implementation(const FString& Who)
+{
+	UKitGameInstance* Game = GetGameInstance<UKitGameInstance>();
+	const int32 Times = Game->CountWave();
+	if (IsRunningDedicatedServer())
+	{
+		Game->Say(TEXT("player.waved"), {{TEXT("who"), Who}, {TEXT("times"), LexToString(Times)}});
+	}
+	for (FConstPlayerControllerIterator Each = GetWorld()->GetPlayerControllerIterator(); Each; ++Each)
+	{
+		if (AKitPlayer* Other = Cast<AKitPlayer>(Each->Get()))
+		{
+			Other->ClientWaved(Who, Times);
+		}
+	}
+}
+
+void AKitPlayer::ClientWaved_Implementation(const FString& Who, int32 Times) { GetGameInstance<UKitGameInstance>()->Hear(Who, Times); }
 
 void AKitPlayer::PlayerTick(float DeltaSeconds)
 {
@@ -103,11 +128,21 @@ AKitGameMode::AKitGameMode()
 	DefaultPawnClass = nullptr;
 }
 
+void AKitGameMode::PostLogin(APlayerController* Player)
+{
+	Super::PostLogin(Player);
+	if (IsRunningDedicatedServer())
+	{
+		GetGameInstance<UKitGameInstance>()->Say(TEXT("player.joined"), {{TEXT("players"), LexToString(GetNumPlayers())}});
+	}
+}
+
 // The game
 
 void UKitGameInstance::OnStart()
 {
 	Super::OnStart();
+	Awoke = FPlatformTime::Seconds() - GStartTime;
 	if (!FParse::Value(FCommandLine::Get(), TEXT("-saveFolder="), Saves, false))
 	{
 		Saves = FPaths::ProjectSavedDir() / TEXT("Names");
@@ -128,11 +163,12 @@ bool UKitGameInstance::BeginScreens(float)
 		return false;
 	}
 	UGameViewportClient* View = GetGameViewportClient();
-	if (!View || !GetFirstLocalPlayerController())
+	// What is on the screen goes away when a game joins a server.
+	if (!View || !GetFirstLocalPlayerController() || (GetWorldContext() && GetWorldContext()->PendingNetGame))
 	{
 		return true;
 	}
-	StartKit(TEXT("local"));
+	StartKit(GetWorld()->GetNetMode() == NM_Client ? TEXT("client") : TEXT("local"));
 	SAssignNew(Screens, SKitScreens).OnChosen(FKitSaid::CreateUObject(this, &UKitGameInstance::Choose)).OnNamed(FKitSaid::CreateUObject(this, &UKitGameInstance::Play));
 	View->AddViewportWidgetContent(Screens.ToSharedRef());
 	ShowTitle();
@@ -158,17 +194,25 @@ void UKitGameInstance::StartKit(const FString& Role)
 	FKitGame Game;
 	Game.Role = Role;
 	Game.SavesTo = Saves;
+	Game.Seconds = [] { return FPlatformTime::Seconds() - GStartTime; };
 	Game.Commands = {
 		{TEXT("sound.check"), TEXT("Refuses when this game could be heard"), {}, [](const TMap<FString, int32>&) {
 			return GEngine->GetMainAudioDevice() ? FTelemetryAnswer::Refused(TEXT("this game can be heard")) : FTelemetryAnswer();
 		}},
-		{TEXT("place.go"), TEXT("Goes to a place"), {Place}, [this, Places](const TMap<FString, int32>& Given) {
+	};
+	if (Role != TEXT("server"))
+	{
+		Game.Commands.Add({TEXT("place.go"), TEXT("Goes to a place"), {Place}, [this, Places](const TMap<FString, int32>& Given) {
 			const int32 To = Given[TEXT("place")];
 			To == 0 ? ShowTitle() : To == 1 ? Choose(TEXT("New game")) : Play(Places[To]);
 			return FTelemetryAnswer();
-		}},
-	};
+		}});
+	}
 	Kit = FGameKit::Start(MoveTemp(Game));
+	if (Kit)
+	{
+		Kit->EventAt(Awoke, TEXT("game.awoke"));
+	}
 #endif
 }
 
@@ -212,6 +256,7 @@ void UKitGameInstance::Choose(const FString& What)
 void UKitGameInstance::Play(const FString& Name)
 {
 	FFileHelper::SaveStringToFile(Name, *SaveFile());
+	PlayerName = Name;
 	bPlaying = true;
 	Screens->World(UnrealKit::GreetingTo(Name));
 	APlayerController* Player = GetFirstLocalPlayerController();
@@ -219,6 +264,26 @@ void UKitGameInstance::Play(const FString& Name)
 	Player->SetShowMouseCursor(false);
 	CastChecked<AKitPlayer>(Player)->Begin();
 	Say(TEXT("game.started"), {{TEXT("name"), Name}});
+}
+
+void UKitGameInstance::Hear(const FString& Who, int32 Times)
+{
+	if (!Screens)
+	{
+		return;
+	}
+	Screens->Hear(FString::Printf(TEXT("%s waved, %d in this world"), *Who, Times));
+	Say(TEXT("wave.seen"), {{TEXT("who"), Who}, {TEXT("times"), LexToString(Times)}});
+}
+
+int32 UKitGameInstance::CountWave()
+{
+	const FString File = Saves / TEXT("waves.txt");
+	FString Before;
+	FFileHelper::LoadFileToString(Before, *File, FFileHelper::EHashOptions::None, FILEREAD_Silent);
+	const int32 Now = FCString::Atoi(*Before) + 1;
+	FFileHelper::SaveStringToFile(LexToString(Now), *File);
+	return Now;
 }
 
 void UKitGameInstance::Note(const FString& Text) { Screens->Note(Text); }

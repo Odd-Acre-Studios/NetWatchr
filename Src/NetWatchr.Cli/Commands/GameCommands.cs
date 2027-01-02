@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using System.Globalization;
 using NetWatchr.Core.Diagnostics;
 using NetWatchr.Core.Games;
 using NetWatchr.Core.Presentation;
@@ -24,10 +25,24 @@ internal class GameSettings : CommandSettings
     }
 }
 
+/// <summary>A game command that runs the engine for long.</summary>
+internal class EngineSettings : GameSettings
+{
+    [CommandOption("--cores <COUNT>")]
+    [Description("Use at most so much of the processor, in cores as Windows counts them, to leave the rest to other work. Without it, all.")]
+    public int? Cores { get; init; }
+
+    public override ValidationResult Validate() =>
+        Cores is not { } most || (most >= 1 && most <= Environment.ProcessorCount) ? ValidationResult.Success()
+            : ValidationResult.Error("--cores is from 1 to " + Environment.ProcessorCount.ToString(CultureInfo.InvariantCulture) + " here.");
+
+    public UnityWorkspace Workspace() => new() { Cores = Cores };
+}
+
 /// <summary><c>netwatchr-cli build &lt;folder&gt; [--release]</c>: the game's Windows player, as the app builds it.</summary>
 internal sealed class BuildCommand : Command<BuildCommand.Settings>
 {
-    public sealed class Settings : GameSettings
+    public sealed class Settings : EngineSettings
     {
         [CommandOption("--release")]
         [Description("A release build (no network emulation, no telemetry) instead of a development one.")]
@@ -45,7 +60,7 @@ internal sealed class BuildCommand : Command<BuildCommand.Settings>
             Only is not (null or "game" or "server" or "linux-client" or "package") ? ValidationResult.Error("--only is game, server, linux-client or package.")
             : Il2Cpp && (Release || Only is not null) ? ValidationResult.Error("--il2cpp goes alone: it is a release of the Windows game.")
             : Release && Only is ("linux-client" or "package") ? ValidationResult.Error("--only " + Only + " is always a development build.")
-            : ValidationResult.Success();
+            : base.Validate();
 
         /// <summary>The one kind asked for, or null for all that a session runs.</summary>
         public BuildKind? Kind => Il2Cpp ? BuildKind.Il2Cpp : Only switch
@@ -65,7 +80,7 @@ internal sealed class BuildCommand : Command<BuildCommand.Settings>
             AnsiConsole.MarkupLine("[red]" + Markup.Escape(settings.Folder + ": " + problem) + "[/]");
             return 1;
         }
-        GameBuilder builder = new(new UnityWorkspace(), TimeProvider.System, Cli.Log());
+        GameBuilder builder = new(settings.Workspace(), TimeProvider.System, Cli.Log());
         using StopSignal stop = new(cancellationToken);
         BuildResult result;
         try

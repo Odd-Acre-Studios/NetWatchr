@@ -23,6 +23,13 @@ internal sealed class MemoryWorkspace : IBuildWorkspace
 
     public bool IsBuildServer { get; set; }
 
+    public int? Cores { get; set; }
+
+    /// <summary>Another build that has the engine's tool now.</summary>
+    public string? Builds { get; set; }
+
+    public BuildTurn TakeTurn(string tool, string who) => Builds is { } other ? new BuildTurn(null, other) : new BuildTurn(new MemoryStream(), "");
+
     public string? EditorPath(string unityVersion) => "unity.exe";
 
     public string? EnvironmentVariable(string name) => Variables.GetValueOrDefault(name);

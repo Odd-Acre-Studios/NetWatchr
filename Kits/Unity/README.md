@@ -27,6 +27,8 @@ netwatchr-cli kit check <game>       # fails when it was changed or isn't this N
 4. Take `app.quit` out of the game's commands. The kit has it, and refuses a table that has it too.
 5. Delete the game's own telemetry assembly.
 
+What the game logged before it had the kit can be sent afterwards with its own time, which is a time of `Seconds`: `kit.EventAt(seconds, "game.awoke")`.
+
 It compiles only in the editor and in development builds. A release has none of it.
 
 ## Play a built game
@@ -39,7 +41,7 @@ silent, and with its saves in the run's own folder. It stops at the first step t
 | `click "New game"` | Waits up to 5 seconds until the words can be seen and clicked, moves the mouse there and clicks. Then `right` or `middle`. When no words change and the game logs no event in the second after it, the answer says so instead of `ran` |
 | `click 500 300`, `point 500 300` | At a place, in thousandths of the picture from its top left |
 | `key w 1500`, `key shift+w 1500` | Presses, holds for so many milliseconds, lets go |
-| `type Ann` | Writes into the text field that has the focus |
+| `type Ann` | Writes into the text field that has the focus. When nothing comes of it, the answer says so, as for a click |
 | `pad a`, `pad rt 800`, `stick left 0 100 800` | A gamepad's button, a trigger (`lt`, `rt`) pulled all the way, and a stick: across and up from -100 to 100, for so long |
 | `turn 300 0 1500` | The mouse turns for so long: across and down in pixels a second, up is less than zero |
 | `press confirm`, `press move:up pad 400` | One of the game's `InputAction`s by its name, on whatever key, mouse button or gamepad button it is set to now. One made of parts (`move`) needs the part |
@@ -49,13 +51,20 @@ silent, and with its saves in the run's own folder. It stops at the first step t
 | `wait 2`, `wait ui.opened screen=title 30` | Waits for a time, or for one of the game's events since the last thing done. A field that is true or false is written `yes` or `no` |
 | `shot the title` | A picture. All of them end up on one sheet |
 | `money.give amount=5`, `place.go place="The Old Mill"` | One of the game's F1 commands, to set something up: a number, or an option's name when the game gives the argument `Options`. It proves nothing about playing |
-| `server place.go ...`, `server wait <event>` | The same two on the server the game started by itself |
+| `server place.go ...`, `server wait <event>` | The same two on the server: the one the game started by itself, or the one of `--players` |
+| `player1 click "Play"`, `all shot both` | Who does it, when several play on a server (only Unreal so far, see its guide) |
 
 A last step may quit the game, such as a click on its own "Quit". When the game closes by itself before that, or ends with an error, the run fails.
 
 A click on words fails, and says why, when they aren't on the screen, or are disabled, covered, hidden behind a plain color (a black
 fade, even one that lets the mouse through), take no click, or stand on two things. When a heading says the same as a button, the button is meant.
 Typing fails when no text field has the focus.
+
+### On an earlier run's saves
+
+`--from last` goes on where this game's last driven run ended, and `--from <folder>` where any other did: it starts with a copy of its saves, so the
+earlier run stays as it was and can be gone on from again. A folder of your own works too, when the saves are in a folder `saves` inside it.
+Unity keeps a game's settings in the registry, so those aren't part of it. A run that is still being played is refused.
 
 ### A game that stays up
 

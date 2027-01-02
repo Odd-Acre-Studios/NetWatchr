@@ -23,7 +23,7 @@ The bigger ones are built (2027-01-02, not released). That game's old tools can 
 
 From the Unity template's move to 0.25.0 (2027-01-02; its session's report, not checked here). For the next release:
 
-- [ ] `drive` reports two errors at every start that are none: a stack trace names a method with "Exception" in its name.
+- [x] `drive` reports two errors at every start that are none: a stack trace names a method with "Exception" in its name. Another Unity game reported the same.
 - [ ] A client that starts over alone is still reported as a client. The role is given once, at the start, in the Unreal kit too.
 - [ ] The Unity kit's hands have no mouse wheel; the Unreal kit's neither. Looking around: `turn` came after 0.25.0. Compare it with what the template added to its `HandsInTests`,
   and see that a game's play tests can use it.
@@ -42,16 +42,40 @@ From Firefly Row's move to 0.25.0 (2027-01-02; its session's report, compared he
   measured another one. The report calls that one NetWatchr's, but the kit draws nothing: most likely it is the game's own. To say in the guide: a test asks for what it measures by name.
 
 From Unreal 1's trial of the Unreal kit (2027-01-02; its session's report). One player with real clicks, keys and gamepad passed there in both builds, and its release has none of the kit.
-Its five faults are fixed (decisions below). What it missed waits for Matt:
+Its five faults are fixed, and what it missed is built (2027-01-02, not released; decisions below):
 
-- [ ] An event takes no time of its own, so what a game logged before the kit started gets the time the kit heard of it.
-- [ ] Watchers hear nothing of a command another one ran: `commands.jsonl` has a `request` line, where that game's own telemetry sent a `command.run` event. Both kits are the same.
-- [ ] `drive` can't start on an earlier run's saves. `-saveFolder` through `--player-arg` is refused now instead of ignored.
-- [ ] A build that waits for another game's doesn't say so. One waited about 45 minutes.
-- [ ] Two players (C). Until then that game keeps its own clicks, keys and picture for them.
+- [x] An event takes no time of its own, so what a game logged before the kit started gets the time the kit heard of it.
+- [x] Watchers hear nothing of a command another one ran: `commands.jsonl` has a `request` line, where that game's own telemetry sent a `command.run` event. Both kits are the same.
+- [x] `drive` can't start on an earlier run's saves. `-saveFolder` through `--player-arg` is refused now instead of ignored.
+- [x] A build that waits for another game's doesn't say so. One waited about 45 minutes.
+- [x] Two players (C). That game can drop its own clicks, keys and picture for them once it has tried `drive --players`.
 - [ ] Words that one widget paints, behind a screen the same widget paints: the click is made, and the answer says nothing changed. The kit can't know better unless the game tells it.
-- [ ] From Unreal 2's move to 0.25.0 (its session's report): `build` and `test` can't be told to use fewer cores, which it needs while other games are built on the same computer. Its old script gave
-  Unreal's build tool `-MaxParallelActions`. What Unity has for this isn't looked up yet.
+- [x] From Unreal 2's move to 0.25.0 (its session's report): `build` and `test` can't be told to use fewer cores, which it needs while other games are built on the same computer. Its old script gave
+  Unreal's build tool `-MaxParallelActions`. Unity gets a limit on its processor time instead.
+
+From Unreal 1, which tried the fixes of the five faults (2027-01-02; its session's report): all five are gone there, in both builds.
+
+- [x] `type` said "ran" when its letters went nowhere. That game paints its whole interface in one widget, so the kit can't know whether a field is being written in. Both kits now answer as for a click: no
+  words changed and no event was logged.
+
+From another Unity game's move to 0.25.0 (2027-01-02; its session's report, not checked here):
+
+- [x] A key that did nothing in one of seven drives was most likely the game's own (its later report): it ignores keys while it is landing, which took about as long as the script's fixed wait. Wait for words or an
+  event there, not for a time.
+- [ ] `click "<words>"` refuses a button under a tooltip, though the tooltip goes away as the mouse moves there (Unity kit). The Unreal kit moves the mouse first and judges then.
+- [ ] Its play tests keep a small `HandsInTests` for looking around, dragging, the wheel, and clicking pictures by name. `turn` is there since; the other three are listed above.
+
+From a third Unity game's move to 0.25.0 (2027-01-02; its session's report, not checked here):
+
+- [x] `wait ui.opened screen=splash` failed in one of two runs: the game logged it before NetWatchr was connected, and such an event reached nobody. Both kits keep events for the first watcher now.
+- [ ] `spelling` sees only whole words, so it misses `ColourPicker` and `_centre_`. That game's own test looks inside names and can go once `spelling` does.
+- [ ] `architecture` has no role for a game with only rules and a screen: its rules have to be called `contracts`.
+- [ ] `build` prints "Build succeeded" twice (seen here for Unreal too), and the count at the end of `test` ("60 passed") leaves out the .NET tests, 52 there.
+
+Left out of `drive --players`, until Matt says so:
+
+- [ ] Players on a server in Unity games. There is no small networked Unity game here to prove it on.
+- [ ] Stopping, crashing or restarting a player or the server between steps (D), and pictures in slow motion, milliseconds after a key.
 
 Later, only when Matt says so:
 
@@ -151,6 +175,22 @@ it's next touched, and take it off this list.
 
 ## Decisions (newest first)
 
+- **2027-01-02 (not released):** what was left of Unreal 1's and Unreal 2's findings (Matt: build it all). Claude's choices:
+  - **Two players** (`drive --players N`, 1 to 8): the game's Linux server in its container, then the players one after another, so they always join in the same order. Steps begin with `player1`,
+    `player2`, `all` or `server`, and go in order: one player waits for the other with `see` or `wait`. With several players a step that doesn't say who is refused before anything starts.
+  - **Every run has its own world.** The server saves in the run's folder, never in the project's `Saved`, and must say so in its hello, or no player joins.
+  - **The server goes with NetWatchr.** Its container quits when NetWatchr is killed, since nobody would find it.
+  - **A game that is only played on a server** gets one player on one without asking. That was refused before.
+  - **An earlier run's saves** (`--from last` or a folder) are copied, for Unreal with its settings. The earlier run is never changed. A run of one player can't go on as one with a server, or the other way
+    round: the world is in another place.
+  - **Early events** go out with their own time through `EventAt`, in both kits. The game says when, since only it knows.
+  - **Events from before anybody watches** (up to 500) are kept in the game and go to the first watcher, right after the hello. A `wait` in the first step can't miss them by chance any more.
+  - **A command another watcher ran** reaches everybody else as `command.asked`, with what was asked and whether it ran. It is not `command.run`, which a game may send itself for its own reasons.
+  - **A build that waits** says whose build it waits for and since when, again every 5 minutes, and how long it took. Waiting no longer uses up the 30 minutes a compile may take.
+  - **`--cores N`** for `build` and `test`. Unreal's build tool runs so many compilers. Unity, and what else a build starts, get no more processor time than so many cores have: nothing is pinned to a core.
+  - `NetWatchr` calls a line of a stack trace no error any more, unless it is Unity's own `Debug:LogError`.
+  **What changes for games:** nothing breaks. Both kits have to be installed again for the events and commands.
+
 - **2027-01-02 (not released):** what Unreal 1's trial of the kit found wrong. Each was seen on `Tests/UnrealKit` or has a test that fails on the old code. Claude's choices:
   - **A game no longer waits for somebody's build.** Run with the engine, every Unreal game asked Unreal's build tool which platforms it has, and that waits for any build in progress: two clients
     were killed while they waited. NetWatchr starts them with `-Multiprocess`, which leaves that out, and `-MultiprocessSaveConfig`, so that they still save their settings. Six clients of six quit by
@@ -169,7 +209,7 @@ it's next touched, and take it off this list.
     every program it makes.
   - `drive` plays what `build` makes for sessions, the project with the engine. `--package` plays the packaged development game. `--release` is refused for Unreal.
   - Left out until a game needs it: dragging, the wheel, and hands in a game's own engine tests.
-  **What changes for games:** nothing breaks. An Unreal game with the kit can be driven. Unreal 2 can't yet: it is only played on a server (C).
+  **What changes for games:** nothing breaks. An Unreal game with the kit can be driven. Unreal 2 could not at first: it is only played on a server (C, built the same day).
 
 - **2027-01-02 (not released):** two driven runs of one game that started in the same moment got the same folder, and played each other's game. `RunFolders` gives each its own now, for Unity
   too. Found by starting four at once.
