@@ -32,9 +32,10 @@ public sealed class UnrealPackagerTests
     private void Stage(IReadOnlyList<string> arguments)
     {
         bool server = arguments.Contains("-server");
-        string target = server ? "RaidServer" : arguments.Single(each => each.StartsWith("-target=", StringComparison.Ordinal))["-target=".Length..];
+        // Unreal says in a program's name how it was compiled, unless that is Development.
+        string target = server ? "RaidServer" + (arguments.Contains("-serverconfig=Shipping") ? "-Linux-Shipping" : "") : arguments.Single(each => each.StartsWith("-target=", StringComparison.Ordinal))["-target=".Length..];
         string folder = Path.Combine("G", "Saved", "StagedBuilds", server ? "LinuxServer" : arguments.Contains("-client") ? "WindowsClient" : "Windows");
-        _workspace.Disk[Path.Combine(folder, "Raid", "Binaries", server ? "Linux" : "Win64", target + (server ? "" : ".exe"))] = "program";
+        _workspace.Disk[Path.Combine(folder, "Raid", "Binaries", server ? "Linux" : "Win64", target + (server ? "" : arguments.Contains("-clientconfig=Shipping") ? "-Win64-Shipping.exe" : ".exe"))] = "program";
         _workspace.Disk[Path.Combine(folder, "Manifest_UFSFiles_X.txt")] = "Raid/Content/World/Maps/Town.umap\t2027";
     }
 
@@ -54,6 +55,15 @@ public sealed class UnrealPackagerTests
         _workspace.Ran.Should().OnlyContain(each => each.Environment!["LINUX_MULTIARCH_ROOT"] == Path.Combine("U", "LinuxToolchain", "v26") + Path.DirectorySeparatorChar);
         string start = _workspace.Disk[Path.Combine("G", "Build", "LinuxServer", "run.sh")];
         start.Should().StartWith("#!/bin/sh\n").And.Contain("Raid/Binaries/Linux/RaidServer Raid").And.NotContain("\r");
+    }
+
+    /// <summary><b>What breaks if this fails:</b> the server that ships can't start: run.sh looks for the development one (2027-01-02).</summary>
+    [Fact]
+    public async Task TheReleasedServersStartScriptNamesTheProgramThatIsThere()
+    {
+        (await Build(BuildKind.LinuxServerRelease)).Message.Should().Contain("(Shipping,");
+        _workspace.Disk[Path.Combine("G", "Build", "LinuxServer-Release", "run.sh")].Should().Contain("set -- Raid/Binaries/Linux/RaidServer-Linux-Shipping Raid ");
+        _workspace.Disk.Should().ContainKey(Path.Combine("G", "Build", "LinuxServer-Release", "Raid", "Binaries", "Linux", "RaidServer-Linux-Shipping"));
     }
 
     /// <summary>Both at once take more memory than the build server has. Here they save minutes.</summary>

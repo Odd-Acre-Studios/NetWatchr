@@ -29,7 +29,7 @@ session.
   - `spelling` and `architecture` on Linux.
   - `test` in a real CI run (tried here with CI's variables set), on a real crash of Unity's own (only a pretend one), and on a game: games aren't run from here.
   - `build` of a real game (games aren't run from here) and in a real CI run (tried here with CI's variable set). Files of the games' last builds were read with the new checks.
-  - `build --only server --release` of an Unreal game: its first run hadn't ended when this was written. The packaged Unreal games weren't started.
+  - The packaged Unreal games weren't started. Both servers were, in their container.
   - `drive` on anything but Windows.
   - The kit in an IL2CPP development build, and pressing keys in an untouched release build on a hidden desktop.
   - Unreal: `drive` refuses it until its kit is there (B2). Piece A's clicks through F1 commands were taken out before 0.24.0.

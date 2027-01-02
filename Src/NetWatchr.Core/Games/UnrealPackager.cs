@@ -33,7 +33,11 @@ public sealed partial class UnrealPackager(IBuildWorkspace workspace, TimeProvid
     /// <param name="Target">The build target's name.</param>
     /// <param name="Content">The platform its content is prepared for, which its staged folder is named for too.</param>
     /// <param name="Staging">What only this kind tells the staging step.</param>
-    private sealed record Package(string What, string Target, string Platform, string Configuration, string Content, string Compiler, string Output, IReadOnlyList<string> Staging, bool IsServer);
+    private sealed record Package(string What, string Target, string Platform, string Configuration, string Content, string Compiler, string Output, IReadOnlyList<string> Staging, bool IsServer)
+    {
+        /// <summary>Its program without an extension: Unreal says in the name how it was compiled, unless that is Development.</summary>
+        public string Program => Target + (Configuration == "Development" ? "" : "-" + Platform + "-" + Configuration);
+    }
 
     public static string LogsFolder(GameProject game, BuildKind kind) =>
         Path.Combine(game.LogsFolder, kind switch
@@ -70,7 +74,7 @@ public sealed partial class UnrealPackager(IBuildWorkspace workspace, TimeProvid
         async Task<string> MakeAsync()
         {
             Package package = Plan(game, kind);
-            string start = package.IsServer ? StartScript(game) : "";
+            string start = package.IsServer ? StartScript(game, package.Program) : "";
             string settings = package.Configuration + " " + Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(Encoding.UTF8.GetBytes(start)))[..12];
             string mark = Path.Combine(package.Output, MarkName);
             DateTimeOffset began = time.GetUtcNow();
@@ -242,8 +246,9 @@ public sealed partial class UnrealPackager(IBuildWorkspace workspace, TimeProvid
     private void Look(GameProject game, Package package, string staged, string logPath)
     {
         string binaries = Path.Combine(staged, game.ProjectName, "Binaries", package.Platform);
-        if (workspace.Files(binaries, package.Target + "*").Count == 0)
-            throw new PackagingException(package.What + " has no program in " + binaries + ".", logPath);
+        string program = Path.Combine(binaries, package.Program + (package.Platform == "Win64" ? ".exe" : ""));
+        if (!workspace.FileExists(program))
+            throw new PackagingException(package.What + " has no program: " + program + " is missing.", logPath);
         if (workspace.Files(staged, "*Server*.exe") is { Count: > 0 } servers)
             throw new PackagingException("There is a Windows server in it, and none ever runs on Windows: " + servers[0], logPath);
         string contents = string.Concat(workspace.Files(staged, "Manifest_UFSFiles_*.txt").Select(workspace.ReadText));
@@ -255,10 +260,10 @@ public sealed partial class UnrealPackager(IBuildWorkspace workspace, TimeProvid
     }
 
     /// <summary>What the server's container runs (<see cref="UnrealRules.Server"/>), as a file: <c>/bin/sh /server/run.sh &lt;arguments&gt;</c>.</summary>
-    private static string StartScript(GameProject game) =>
+    private static string StartScript(GameProject game, string program) =>
         "#!/bin/sh\n# Starts the server in its container: docker run ... /bin/sh /server/run.sh <arguments>\n"
         + "mkdir -p /user/Saved\nchown 1000:1000 /user /user/Saved 2>/dev/null || true\n"
-        + "set -- " + game.ServerExecutableName + " " + game.ProjectName + " \"$@\"\n"
+        + "set -- " + game.ProjectName + "/Binaries/Linux/" + program + " " + game.ProjectName + " \"$@\"\n"
         + UnrealRules.ServerScript.Replace("; ", "\n", StringComparison.Ordinal) + "\n";
 
     private static string F(FormattableString text) => text.ToString(CultureInfo.InvariantCulture);

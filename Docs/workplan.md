@@ -120,6 +120,10 @@ it's next touched, and take it off this list.
 
 ## Decisions (newest first)
 
+- **2027-01-02 (not released):** an Unreal game's released server can start. Unreal puts how a program was compiled in its name (`<name>Server-Linux-Shipping`), and the `run.sh`
+  beside the server named the development one. `build` didn't notice, since it only looked for a file that begins with the right name; now it looks for the exact one, for the Windows
+  game too. Found by starting the first one: it listens on its port in its container now.
+
 - **2027-01-02 (not released):** the network check no longer fails on another game's old registration (reported by the Unity template's agent). A killed game leaves
   its file in `Sessions`, and Windows gives its number out again. Seen once: a file two days old, of another game, had the number of a container's own command. NetWatchr only asked
   whether a file with that number was there. It now asks for the registration it saw itself, by its start time, and for a container by the container's name. So a server in a container that
