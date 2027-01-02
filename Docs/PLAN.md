@@ -47,7 +47,7 @@ game's content (places, enemies, gear) stays in its F1 commands.
 device sends it, never the method behind it. F1 commands are for setting up. It stays headless: devices that exist only
 inside the engine, or a hidden Windows desktop. Never Matt's own mouse or keyboard, no window on the screen, no sound. If
 an engine can't do both, tell Matt instead of dropping one. Piece A doesn't meet this yet: the first Unreal game's
-`screen.click` goes straight to the widget, so a drive with it says that it doesn't prove that the game can be played.
+`screen.click` went straight to the widget. That was taken out before 0.24.0, so `drive` refuses Unreal games until B2.
 
 **The games adapt to NetWatchr, not the other way around** (Matt, 2027-01-01: "I want stable and extensible tooling. I am not
 just moving my tech debt around"). One right way per job: no option, fallback or special case that only saves a game some work.
@@ -66,11 +66,10 @@ games each wrote their own, and there are three different kinds of "hands" that 
 - At the start the kit says its version and what it can do. NetWatchr refuses what a game's kit lacks, in one plain sentence.
 - NetWatchr installs it: `netwatchr-cli kit install <game>` writes the files and `kit check` fails in CI when they were changed or are
   too old. One way for all engines, since only Unity has packages that could do it.
-- One name per thing. A picture is the kit's step `shot`, not an F1 command any more, and `app.quit` is the kit's. Without the kit
-  `drive` only knows Unreal 1's `screen.shot`.
+- One name per thing. A picture is the kit's step `shot`, not an F1 command any more, and `app.quit` is the kit's.
 - The same hands press in a game's own play tests, inside the engine's test runner. No game keeps hands of its own for tests.
-- **No release has `drive` with clicks through F1 commands, `--saves` or two names for a picture.** Nobody depends on them yet. They go before
-  the first release that has `drive`, so that waits for B1 and B2. If something else has to be released sooner, `drive` is left out of it.
+- **`drive` needs the kit** (Matt, 2027-01-02: clicks through F1 commands, `--saves` and a second name for a picture never ship). Since 0.24.0 a
+  Unity game with the kit can be driven, and any other game is refused in one sentence.
 - The kit compiles only into development builds, as telemetry does now: a release opens no port and takes no orders. So the
   playthrough before a release runs on a second build of the same commit with the same settings plus the kit, and the release build itself is
   only started and watched for errors. Not settled in B1's first version: whether Windows can press keys in an untouched release build on a hidden desktop.

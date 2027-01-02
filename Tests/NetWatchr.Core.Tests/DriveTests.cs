@@ -12,13 +12,9 @@ namespace NetWatchr.Core.Tests;
 public sealed class DriveScriptTests
 {
     [Fact]
-    public void WithoutTheKitClicksAndKeysBecomeTheGamesOwnCommands()
-    {
-        IReadOnlyList<DriveStep> steps = DriveScript.Parse("click 500 300 right; point 10 20; key i\n# a note; with a semicolon\nkey escape 200;;type ab");
-        steps.Cast<HandsStep>().SelectMany(each => FirstUnrealHands.For(each)!).Select(each => each.Name + " " + string.Join(' ', each.Values.Select(value => value.Key + "=" + value.Value))).Should().Equal(
-            "screen.click x=500 y=300 button=2", "screen.click x=10 y=20 button=0", "screen.press code=105 hold=0", "screen.press code=27 hold=200",
-            "screen.press code=97 hold=0", "screen.press code=98 hold=0");
-    }
+    public void StepsAreSplitAtSemicolonsAndLinesAndNotesAreSkipped() =>
+        DriveScript.Parse("point 10 20; key i\n# a note; with a semicolon\nkey escape 200;;type ab").Select(each => each.Text)
+            .Should().Equal("point 10 20", "key i", "key escape 200", "type ab");
 
     [Theory]
     [InlineData("click \"Settings\"", "click words=Settings button=left")]
@@ -77,10 +73,7 @@ public sealed class DriveScriptTests
 /// <summary>A driven game from its start to its end, with the game played by this test.</summary>
 public sealed class DriveSessionTests
 {
-    private static readonly GameProject Game = new("G", "Example Raid", "Odd Acre Studios", "0.0.1", "5.9", Networked: true)
-    {
-        Engine = GameEngine.Unreal, EngineFolder = "UE", ProjectName = "ExampleRaid", PlaytestsFolder = "P",
-    };
+    private static readonly GameProject Game = new("G", "Example Farm", "Odd Acre Studios", "0.0.1", "6000.0.0f1", Networked: false) { PlaytestsFolder = "P", HasKit = true };
 
     private static readonly string Run = Path.Combine("P", "2027-01-01_05-00-00-drive");
 
@@ -127,26 +120,12 @@ public sealed class DriveSessionTests
         return running.GetAwaiter().GetResult();
     }
 
-    /// <summary><b>What breaks if this fails:</b> a game shows a window, makes a sound, or plays in the world somebody plays in.</summary>
-    [Fact]
-    public void TheGameIsStartedUnseenAndUnheardWithEverythingInTheRunsFolder()
-    {
-        DrivePlan plan = new(DriveScript.Parse("wait 1")) { Width = 1280, Height = 720, Extra = ["-WorldData={run}/world"] };
-        ProcessSpec spec = UnrealRules.Driven(Game, plan, Run);
-        spec.Windowed.Should().BeFalse();
-        spec.EndsWithNetWatchr.Should().BeTrue("nobody would find it");
-        spec.Arguments.Should().StartWith([Path.Combine("G", "ExampleRaid.uproject"), "-game"]).And.Contain(["-RenderOffscreen", "-nosound", "-unattended", "-ForceRes", "-ResX=1280", "-ResY=720",
-            "-UserDir=" + Path.Combine(Run, "user"), "-session=" + Run, "-telemetrySessions=" + Path.Combine(Run, "sessions"), "-WorldData=P/2027-01-01_05-00-00-drive/world"]);
-        spec.Arguments.Should().NotContain("-nullrhi", "there would be nothing in the pictures");
-        DriveRules.RunFolder(Game, _time.GetUtcNow()).Should().Be(Run);
-    }
-
     [Fact]
     public void StepsAreDoneInOrderAndThePicturesPutOnOneSheet()
     {
         DriveResult result = Drive("shot first; click 500 300; key i; shot the bag");
         result.Problem.Should().BeNull();
-        _game.Asked.Should().Equal("screen.shot", "screen.click x=500 y=300 button=1", "screen.press code=105 hold=0", "screen.shot", "app.quit");
+        _game.Asked.Should().Equal("hands shot", "hands click x=500 y=300 button=left", "hands key key=i", "hands shot", "app.quit");
         result.Pictures.Select(each => each.Path).Should().Equal("shot-1.png", "shot-2.png");
         result.Pictures[1].Label.Should().StartWith("2  the bag  (");
         _game.Sheet.Should().Be(Path.Combine(Run, "sheet.png"));
@@ -157,7 +136,7 @@ public sealed class DriveSessionTests
     [Fact]
     public void AWaitForAnEventOnlyCountsWhatCameSinceTheLastAction()
     {
-        _game.OnCommand = name => name == "screen.click" ? "bag.opened" : null;
+        _game.OnCommand = name => name == "click" ? "bag.opened" : null;
         _game.Event("bag.opened");
         Drive("click 1 1; wait bag.opened 5").Problem.Should().BeNull();
 
@@ -183,23 +162,18 @@ public sealed class DriveSessionTests
     }
 
     [Fact]
-    public void ARefusalIsTriedAgainOnlyWhileTheGameIsStillLoading()
+    public void AFailureStillLeavesTheSheetOfHowFarItGot()
     {
-        _game.Refusals = 3;
-        Drive("click 1 1; shot").Problem.Should().BeNull();
-        _game.Asked.Count(each => each.StartsWith("screen.click", StringComparison.Ordinal)).Should().Be(4);
-
-        _game.Asked.Clear();
         _game.OnCommand = name =>
         {
-            _game.Refusals = name == "screen.shot" ? 1 : 0;
+            _game.Refusals = name == "shot" ? 1 : 0;
             return null;
         };
         DriveResult result = Drive("shot; click 1 1; shot after");
-        result.Problem.Should().Be("\"click 1 1\": refused, not now.");
-        result.Pictures.Should().ContainSingle("the sheet still shows how far it got");
+        result.Problem.Should().Be("\"click 1 1\": not now.");
+        result.Pictures.Should().ContainSingle();
         result.Sheet.Should().NotBeNull();
-        _game.Asked.Should().EndWith(["screen.click x=1 y=1 button=1", "app.quit"]);
+        _game.Asked.Should().EndWith(["hands click x=1 y=1 button=left", "app.quit"]);
     }
 
     [Fact]
@@ -241,28 +215,11 @@ public sealed class DriveSessionTests
         Drive("wait 1").Problem.Should().Be("Still running: server (process 500).");
     }
 
-    [Fact]
-    public void ARunWithClicksOrKeysSaysThatItDoesntProveTheGameCanBePlayed()
-    {
-        DriveRules.Unproven(Game, DriveScript.Parse("wait 1; click 1 1")).Should().Contain("doesn't prove");
-        DriveRules.Unproven(Game, DriveScript.Parse("key i")).Should().NotBeNull();
-        DriveRules.Unproven(Game, DriveScript.Parse("shot; server place.go room=2")).Should().BeNull();
-    }
-
-    private static readonly GameProject UnityGame = new("G", "Example Farm", "Odd Acre Studios", "0.0.1", "6000.0.0f1", Networked: false) { PlaytestsFolder = "P", HasKit = true };
-
-    private DriveResult DriveUnity(string steps, string can = "click,see,key,shot", string? savesTo = null)
-    {
-        _project = UnityGame;
-        _game.Kit = (savesTo ?? Path.Combine(Run, "saves"), can);
-        return Drive(steps);
-    }
-
     /// <summary><b>What breaks if this fails:</b> a Unity game shows a window, or saves over somebody's own game.</summary>
     [Fact]
-    public void AUnityGameIsStartedOnAHiddenDesktopWithItsOwnSaves()
+    public void AGameIsStartedOnAHiddenDesktopWithItsOwnSaves()
     {
-        ProcessSpec spec = UnityRules.Driven(UnityGame, new DrivePlan(DriveScript.Parse("wait 1")) { Width = 1280, Height = 720, Extra = ["-world={run}/w"] }, Run);
+        ProcessSpec spec = UnityRules.Driven(Game, new DrivePlan(DriveScript.Parse("wait 1")) { Width = 1280, Height = 720, Extra = ["-world={run}/w"] }, Run);
         spec.IsUnseen.Should().BeTrue();
         spec.EndsWithNetWatchr.Should().BeTrue();
         spec.Arguments.Should().ContainInConsecutiveOrder("-netwatchrRun", Run, "-saveFolder", Path.Combine(Run, "saves"));
@@ -273,7 +230,7 @@ public sealed class DriveSessionTests
     [Fact]
     public void TheKitIsAskedForWhatAPlayerDoes()
     {
-        DriveResult result = DriveUnity("see \"Play\"; click \"Play\"; key w 500; shot in the field; place.go room=2");
+        DriveResult result = Drive("see \"Play\"; click \"Play\"; key w 500; shot in the field; place.go room=2");
         result.Problem.Should().BeNull();
         _game.Asked.Should().Equal("hands see words=Play ms=20000", "hands click words=Play button=left", "hands key key=w ms=500", "hands shot", "place.go room=2", "app.quit");
         result.Pictures.Should().ContainSingle();
@@ -283,7 +240,8 @@ public sealed class DriveSessionTests
     [Fact]
     public void AGameThatSavesAnywhereElseIsntPlayed()
     {
-        DriveUnity("click \"New game\"", savesTo: Path.Combine("C", "own saves")).Problem.Should().Contain("own saves").And.Contain("Nothing was done in it");
+        _game.Kit = (Path.Combine("C", "own saves"), "click");
+        Drive("click \"New game\"").Problem.Should().Contain("own saves").And.Contain("Nothing was done in it");
         _game.Asked.Should().Equal("app.quit");
     }
 
@@ -291,20 +249,28 @@ public sealed class DriveSessionTests
     public void WhatTheKitRefusesEndsTheRunAtOnceAndWhatItLacksIsSaidFirst()
     {
         _game.Refusals = 1;
-        DriveUnity("click \"Play\"").Problem.Should().Be("\"click \"Play\"\": not now.", "the kit has waited by itself already");
+        Drive("click \"Play\"").Problem.Should().Be("\"click \"Play\"\": not now.", "the kit has waited by itself already");
         _game.Asked.Clear();
-        DriveUnity("click \"Play\"; stick left 0 100 500").Problem.Should().Contain("the kit in this game (0.1.0) can't do that");
+        Drive("click \"Play\"; stick left 0 100 500").Problem.Should().Contain("the kit in this game (0.1.0) can't do that");
         _game.Asked.Should().Equal("app.quit");
     }
 
     [Fact]
-    public void AGameWithoutTheKitIsRefusedOrOnlyAskedForWhatItsCommandsCan()
+    public void AGameThatNeverStartsItsKitIsntPlayed()
     {
-        DriveRules.Problem(UnityGame with { HasKit = false }).Should().Contain("kit install");
-        DriveRules.Problem(UnityGame).Should().BeNull();
-        DriveRules.Unproven(UnityGame, DriveScript.Parse("click 1 1")).Should().BeNull("these are a player's hands");
-        Drive("see \"Play\"").Problem.Should().Contain("which Unreal games don't have yet");
+        _game.Kit = null;
+        Drive("place.go room=2").Problem.Should().Contain("doesn't start it");
         _game.Asked.Should().Equal("app.quit");
+    }
+
+    /// <summary><b>What breaks if this fails:</b> a game is played by clicks that no mouse made, or the refusal leaves somebody guessing.</summary>
+    [Fact]
+    public void OnlyAUnityGameWithTheKitCanBeDriven()
+    {
+        DriveRules.Problem(Game).Should().BeNull();
+        DriveRules.Problem(Game with { HasKit = false }).Should().Contain("kit install");
+        DriveRules.Problem(Game with { Engine = GameEngine.Unreal, HasKit = false }).Should()
+            .Be("NetWatchr can't drive Unreal games yet: its kit, which has the hands, is only for Unity so far.");
     }
 
     [Fact]
@@ -345,7 +311,7 @@ public sealed class DriveSessionTests
     {
         private const int Server = 500;
 
-        private const string Commands = """[{"name":"app.quit","args":[]},{"name":"screen.shot","args":[]},{"name":"screen.click","args":[{"name":"x","min":0,"max":1000},{"name":"y","min":0,"max":1000},{"name":"button","min":0,"max":3}]},{"name":"screen.press","args":[{"name":"code","min":8,"max":1014},{"name":"hold","min":0,"max":5000}]},{"name":"place.go","args":[{"name":"room","min":0,"max":399}]}]""";
+        private const string Commands = """[{"name":"app.quit","args":[]},{"name":"place.go","args":[{"name":"room","min":0,"max":399}]}]""";
 
         private readonly Dictionary<int, Connection> _running = [];
         private readonly Queue<string> _early = [];
@@ -359,7 +325,7 @@ public sealed class DriveSessionTests
         public int Refusals { get; set; }
 
         /// <summary>Where a game with the kit says it saves, and the steps its kit knows.</summary>
-        public (string SavesTo, string Can)? Kit { get; set; }
+        public (string SavesTo, string Can)? Kit { get; set; } = (Path.Combine(Run, "saves"), "click,see,key,shot");
         public bool ServerQuits { get; set; } = true;
 
         /// <summary>Called with each command that isn't a quit; what it returns is logged as an event.</summary>
@@ -379,7 +345,7 @@ public sealed class DriveSessionTests
         private void Register(int id, string role, string label)
         {
             Connection connection = new(line => Answer(id, line));
-            connection.Lines.Enqueue("""{"type":"hello","t":0,"protocol":1,"product":"Example Raid","version":"0.0.1","role":"ROLE","label":"LABEL","pid":1,"startedUtc":"2027-01-01T05:00:00Z","logs":"l","commands":"""
+            connection.Lines.Enqueue("""{"type":"hello","t":0,"protocol":1,"product":"Example Farm","version":"0.0.1","role":"ROLE","label":"LABEL","pid":1,"startedUtc":"2027-01-01T05:00:00Z","logs":"l","commands":"""
                 .Replace("ROLE", role, StringComparison.Ordinal).Replace("LABEL", label, StringComparison.Ordinal) + Commands
                 + (Kit is { } kit ? ",\"kit\":" + JsonSerializer.Serialize(new { version = "0.1.0", savesTo = kit.SavesTo, can = kit.Can.Split(',') }) : "") + "}");
             while (_early.TryDequeue(out string? line))
@@ -407,7 +373,7 @@ public sealed class DriveSessionTests
             bool ran = Refusals == 0;
             if (!ran)
                 Refusals--;
-            else if (name is "screen.shot" or "shot")
+            else if (name == "shot")
                 _pictures.Add("shot-" + (_pictures.Count + 1) + ".png");
             _running[id].Lines.Enqueue("""{"type":"result","t":1,"requestId":"ID","name":"n","ran":RAN,"message":"MESSAGE"}""".Replace("ID", document.RootElement.GetProperty("requestId").GetString(), StringComparison.Ordinal)
                 .Replace("RAN", ran ? "true" : "false", StringComparison.Ordinal).Replace("MESSAGE", ran ? "ran" : "not now", StringComparison.Ordinal));
@@ -438,7 +404,7 @@ public sealed class DriveSessionTests
         public WindowRect ClientArea(WindowRect outer) => throw new InvalidOperationException();
         public Task<bool> PlaceAsync(int processId, WindowRect outer, CancellationToken cancellationToken) => throw new InvalidOperationException("There's no window.");
 
-        public IReadOnlyList<SessionRegistration> Scan() => _running.Keys.Select(id => new SessionRegistration(1, id, 9000 + id, "Example Raid", "0.0.1",
+        public IReadOnlyList<SessionRegistration> Scan() => _running.Keys.Select(id => new SessionRegistration(1, id, 9000 + id, "Example Farm", "0.0.1",
             id == Server ? "server" : "client", id == Server ? "server" : DriveRules.Player, "l")).ToList();
         public bool IsRegistered(int processId) => _running.ContainsKey(processId);
         public bool IsAlive(int processId) => _running.ContainsKey(processId);

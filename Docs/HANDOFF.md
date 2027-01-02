@@ -5,7 +5,7 @@ session.
 
 ## Where the work stands
 
-- Released: v0.23.0. What follows is on top of it and **not released**: the version wasn't raised, which is Matt's call.
+- v0.24.0 has everything below. It is released once Matt's commit of it is pushed and CI is done. `workplan.md` says what changes for games.
 - Done 2027-01-01:
   - Step 1 of the plan: one games folder and one apps folder on a Settings page, Refresh, a filter by state,
     right-click to hide or unhide, Godot games listed, folders that are gone dropped, playtests limited to 2 GB.
@@ -20,9 +20,9 @@ session.
   own saves, silence, no window on the desktop, the game gone when NetWatchr is killed, a release without the kit. Matt has a prompt for
   Unity 1's agent, which tries it first. What that agent finds wrong is fixed in the kit here.
 - Not proven:
-  - `drive` on a packaged Unreal game, on a second Unreal game, and on anything but Windows.
+  - `drive` on anything but Windows.
   - The kit in a real game, in an IL2CPP development build, and pressing keys in an untouched release build on a hidden desktop.
-  - That a game can be played: piece A's clicks in Unreal go through F1 commands, and its output says so. Real input there is B2.
+  - Unreal: `drive` refuses it until its kit is there (B2). Piece A's clicks through F1 commands were taken out before 0.24.0.
   - CI: a push during a run waited for it to finish (seen 2027-01-01). A waiting run being replaced by a third push wasn't seen.
   - `pack.sh` was run up to `vpk pack`. The `vpk` tool isn't installed on the PC it ran on, so the last step wasn't.
   - The Settings page was tested in the headless window, with the folder dialog replaced. Windows' own dialog wasn't opened.
@@ -43,13 +43,12 @@ with a question: `run` already means a server and clients of a game, and games' 
 
 - Games adapt to NetWatchr: one right way per job, no special case to save a game work, and every game a change breaks is told
   (Matt, 2027-01-01).
-- No release has `drive` before B1 and B2 took out its F1 clicks and `--saves` (or it is left out of that release). Each game moves once, for
-  the kit and the shared scripts together.
+- `drive` needs the kit: no clicks through F1 commands, no `--saves`, one name for a picture (Matt, 2027-01-02). Each game moves once, for the
+  kit and the shared scripts together.
 - Nothing is edited, staged or installed in a game's repo or a template from here. Matt gets a prompt for that game's agent (2027-01-01).
 - Driving a game replaces the games' own scripts, in C#, and each game's session deletes its own afterward. Nothing in the games
   changes from here. Scripts every game has a copy of come into NetWatchr too (steps 2 and 3 of the plan).
 - This repo is public: games that aren't already named in it are called by engine and number.
-- For Unreal `drive` insists on `--saves`, because a game's hidden server may not be told `-UserDir` and would use the player's own world.
 
 ## Tried and failed
 

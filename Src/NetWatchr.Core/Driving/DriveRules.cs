@@ -37,17 +37,10 @@ public static class DriveRules
 
     /// <summary>Why this game can't be driven, or null when it can.</summary>
     public static string? Problem(GameProject game) =>
-        game.Manifest.SinglePlayerOnServer ? "NetWatchr can't drive a game that is only played on a server yet."
-            : game.Engine == GameEngine.Unity && !game.HasKit ? "This game doesn't have NetWatchr's kit, which has the hands. Put it in with netwatchr-cli kit install, then build the game."
+        game.Engine != GameEngine.Unity ? "NetWatchr can't drive " + game.Engine + " games yet: its kit, which has the hands, is only for Unity so far."
+            : game.Manifest.SinglePlayerOnServer ? "NetWatchr can't drive a game that is only played on a server yet."
+            : !game.HasKit ? "This game doesn't have NetWatchr's kit, which has the hands. Put it in with netwatchr-cli kit install, then build the game."
             : null;
-
-    /// <summary>
-    /// What a run with clicks or keys doesn't show, or null (Matt, 2027-01-01: playthroughs press the actual button). Without the kit they
-    /// are handed over inside the game, so they work even when a player's mouse or keyboard wouldn't.
-    /// </summary>
-    public static string? Unproven(GameProject game, IReadOnlyList<DriveStep> steps) =>
-        !game.HasKit && steps.OfType<HandsStep>().Any()
-            ? "Clicks and keys went through the game's F1 commands, not a real mouse and keyboard. This doesn't prove that the game can be played." : null;
 
     public static string Filled(string argument, string runFolder) => argument.Replace(RunMark, runFolder.Replace('\\', '/'), StringComparison.Ordinal);
 }

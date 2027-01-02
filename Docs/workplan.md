@@ -108,26 +108,38 @@ it's next touched, and take it off this list.
 
 ## Decisions (newest first)
 
-- **2027-01-02 (not released):** the first Unity kit, piece B1 of "Driving a game" (Matt: only in NetWatchr's repo, proven on a small Unity
+- **0.24.0 (2027-01-02):** the first release that can play a game: the Unity kit, `kit install`, `kit check` and `drive`, and the
+  entries below that had no release yet. Taken out before it shipped (Matt): clicks and keys through an Unreal game's F1 commands,
+  `--saves`, and a picture as an F1 command. `drive` refuses an Unreal game in one sentence until it has a kit (B2).
+  **What changes for games:**
+  - Every game: nothing breaks. `build`, `run`, `play`, `check`, `command`, `sessions` and `games` take the same arguments as in 0.23.0, and a
+    game without the kit works as before. Playtests are now deleted from the oldest once all games together pass 2 GB, never one from the last
+    day or with a `pinned` file: pin what has to stay.
+  - A Unity game that takes the kit, by its own agent (`Kits/Unity/README.md`): it deletes its own telemetry, saves where `-saveFolder`
+    says, and leaves `app.quit` and pictures to the kit. Its CI has to pin 0.24.0 or newer in the same change, since an older NetWatchr
+    looks for the game's own telemetry in the build and fails.
+  - Unreal games: nothing to do, and no `drive` yet. Keep the scripts that drive them.
+  - The listed games come from one games folder (Settings page), no longer from "Add folder...".
+- **2027-01-02 (0.24.0):** the first Unity kit, piece B1 of "Driving a game" (Matt: only in NetWatchr's repo, proven on a small Unity
   project here, then a prompt for the first game's agent). Claude's choices: the kit is a package inside the game's `Packages` folder, copied
   by `kit install` from the CLI, which carries the files; a game's copy is exactly the same or wrong. A driven game gets a real window on a
   hidden Windows desktop instead of `-batchmode`, so that it gets its mouse and keyboard from Windows as a player's does. The kit presses by
   events on those devices, and sends typed letters to the game's own window, since Unity's text fields read nothing else. The
-  game says where it really saves, and isn't played if that isn't the run's folder; so a game with the kit has no `--saves`. Only
+  game says where it really saves, and isn't played if that isn't the run's folder; so `drive` needs no `--saves`. Only
   a run that `drive` started can be played by steps: a person's game refuses. Words that are covered, disabled or on two buttons fail.
 - **2027-01-02:** to look at later: `command <label>` takes the newest process with that label from any game, so two sessions that both
   drive a "local" game can quit each other's. Process ids are safe.
 - **2027-01-01:** games adapt to NetWatchr (Matt: "stable and extensible tooling", "no slop just to make a game not have to rework
   anything"). Commands may change for safety or so that every engine works, and each game that breaks is told. Proposed from that, and not
   built: one kit per engine, installed by NetWatchr, instead of each game's own telemetry and hands (`PLAN.md`, "The game kit").
-- **2027-01-01 (not released):** `drive` in the CLI, piece A of "Driving a game" in `PLAN.md` (Matt: check in after one player
+- **2027-01-01 (its clicks, keys, pictures and `--saves` never released):** `drive` in the CLI, piece A of "Driving a game" in `PLAN.md` (Matt: check in after one player
   in Unreal). It starts a game off screen and silent, does a list of steps and puts the pictures on one sheet. Claude's
   choices: every step is checked against the game's table before the first one; it stops at the first failure; exit 0 only
   if every step worked. `--saves` is required, `none` included, so nobody's own world is used without a decision. The game
   is tied to NetWatchr by a Windows job, since a game nobody sees would otherwise run on if NetWatchr were killed. The newest 20
   driven runs of a game are kept. SkiaSharp draws the sheet: Avalonia already ships that version. Clicks go through the game's
   F1 commands, so the output says that it doesn't prove the game can be played; real input is piece B.
-- **2027-01-01 (not released):** step 1 of `PLAN.md`, folders. The settings name one games folder and one apps folder, on a
+- **2027-01-01 (0.24.0):** step 1 of `PLAN.md`, folders. The settings name one games folder and one apps folder, on a
   new Settings page; Refresh (was Reload) finds every game in them, and "Add folder..." is gone (Matt). Settings from before
   are moved over by themselves: the games folder is where most listed games sit, the apps folder is `apps` beside it. A
   listed game elsewhere (the template) stays until its folder goes. Choosing another folder drops the old
@@ -141,11 +153,11 @@ it's next touched, and take it off this list.
   one from the last day or with a `pinned` file, checked at start, hourly, and by the CLI before it adds one. The cause of
   the 3 GB: nothing limited multiplayer sessions. Only folders named for a session's start are counted or deleted. The
   older limit of 20 single-player sessions per game counted every folder, a game's own test results too; now it doesn't.
-- **2027-01-01 (not released):** a settings file that can't be read is kept, as `settings.json.unreadable-<UTC time>` beside
+- **2027-01-01 (0.24.0):** a settings file that can't be read is kept, as `settings.json.unreadable-<UTC time>` beside
   the new one, logged, and said in a bar in the window until it's closed. Before, NetWatchr started with the defaults
   without a word and the next save overwrote the file. One that can't be moved either (another program holds it open) is
   never saved over: that run's changes aren't kept, and the bar says so.
-- **2027-01-01 (not released):** a running CI build is never stopped for a newer push; one that hasn't started is replaced
+- **2027-01-01 (0.24.0):** a running CI build is never stopped for a newer push; one that hasn't started is replaced
   (Matt). Before, every push ran in full. The release job keeps its own group. Also fixed: the release job took any error
   from GitHub for "not released yet" and would have built a version already out (now only "release not found" counts),
   and `pack.sh` stopped at the CLI with NETSDK1129, since it named no framework. `ReleaseConventionTests` guards all three.

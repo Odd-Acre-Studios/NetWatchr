@@ -17,8 +17,6 @@ namespace NetWatchr.Cli.Commands;
 /// </summary>
 internal sealed class DriveCommand : Command<DriveCommand.Settings>
 {
-    private const string NoSaves = "none";
-
     public sealed class Settings : GameSettings
     {
         [CommandArgument(1, "[STEPS]")]
@@ -31,10 +29,6 @@ internal sealed class DriveCommand : Command<DriveCommand.Settings>
         [CommandOption("--file <PATH>")]
         [Description("Read the steps from a file instead, one or more to a line; a line that starts with # is a note.")]
         public string? File { get; init; }
-
-        [CommandOption("--saves <ARGUMENT>")]
-        [Description("Unreal only, until it has the kit: the game's own argument for where it saves, such as -WorldData={run}/world ({run} is this run's folder), or none if it saves nothing outside Unreal's own folder.")]
-        public string? Saves { get; init; }
 
         [CommandOption("--size <WIDTHxHEIGHT>")]
         [Description("How large the picture is (default 1920x1080).")]
@@ -65,9 +59,6 @@ internal sealed class DriveCommand : Command<DriveCommand.Settings>
             return Fail("drive only works on Windows so far.");
         if (DriveRules.Problem(game) is { } cannot)
             return Fail(cannot);
-        if (game.HasKit != settings.Saves is null)
-            return Fail(game.HasKit ? "--saves is only for games without the kit: this one is told where to save, and says where it does."
-                : "--saves is missing. Say where this run may save, so it never touches the world somebody plays in: --saves=-WorldData={run}/world, or --saves=none.");
         IReadOnlyList<DriveStep> steps;
         try
         {
@@ -79,7 +70,7 @@ internal sealed class DriveCommand : Command<DriveCommand.Settings>
         }
         if (!File.Exists(game.Executable) || !File.Exists(game.BuildOutput))
             return Fail("No build at " + game.BuildOutput + ": run build first.");
-        if (game.HasKit && !File.Exists(Path.Combine(game.BuildFolder, game.Product + "_Data", "Managed", game.TelemetryAssembly + ".dll")))
+        if (!File.Exists(Path.Combine(game.BuildFolder, game.Product + "_Data", "Managed", game.TelemetryAssembly + ".dll")))
             return Fail("The last build has no kit in it, as a release hasn't: make a development build first.");
         if (BuildFreshness.Problem(game) is { } stale)
             Console.Error.WriteLine("Warning: " + stale);
@@ -92,7 +83,7 @@ internal sealed class DriveCommand : Command<DriveCommand.Settings>
         DrivePlan plan = new(steps)
         {
             Width = width, Height = height, Most = TimeSpan.FromSeconds(settings.Most),
-            Extra = settings.Saves is null or NoSaves ? settings.PlayerArguments : [settings.Saves, .. settings.PlayerArguments],
+            Extra = settings.PlayerArguments,
         };
 
         DiagLog log = Cli.Log();
@@ -119,8 +110,6 @@ internal sealed class DriveCommand : Command<DriveCommand.Settings>
         Console.Error.WriteLine("Everything of this run: " + run);
         if (result.Errors.Count > 0)
             Console.Error.WriteLine(result.Errors.Count.ToString(CultureInfo.InvariantCulture) + " different error(s) in the game's logs, such as: " + result.Errors[0]);
-        if (DriveRules.Unproven(game, steps) is { } unproven)
-            Console.Error.WriteLine("Note: " + unproven);
         return result.Problem is { } wrong ? Fail(wrong) : 0;
     }
 

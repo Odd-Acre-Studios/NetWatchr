@@ -36,20 +36,6 @@ public static partial class UnrealRules
     }
 
     /// <summary>
-    /// A game that is driven (<see cref="DriveSession"/>): drawn where no window shows it, without sound. Its saves, settings and
-    /// logs are in the run's folder (<c>-UserDir</c>), so nothing of the person who plays it here is read or changed.
-    /// </summary>
-    public static ProcessSpec Driven(GameProject game, DrivePlan plan, string runFolder)
-    {
-        string log = Path.Combine(runFolder, DriveRules.Player + ".log");
-        List<string> arguments = [game.ProjectFile, "-game", .. Common, "-UserDir=" + Path.Combine(runFolder, "user"), "-abslog=" + log, "-label=" + DriveRules.Player,
-            "-session=" + runFolder, "-telemetryLogs=" + Path.Combine(runFolder, DriveRules.Player), "-telemetrySessions=" + DriveRules.SessionsFolder(runFolder),
-            "-RenderOffscreen", "-ForceRes", .. Window(plan.Width, plan.Height), "-nosound", "-unattended"];
-        arguments.AddRange(plan.Extra.Select(each => DriveRules.Filled(each, runFolder)));
-        return new ProcessSpec(DriveRules.Player, game.Executable, game.Folder, arguments, log, Windowed: false) { EndsWithNetWatchr = true };
-    }
-
-    /// <summary>
     /// What the server's container runs, given the server's executable and its arguments. Reading a mounted Windows folder is
     /// slow: an Unreal server took 80 seconds to start from one, and takes 3 from Docker's own storage. So each build is copied
     /// there once, and the two used last are kept. Unreal refuses to run as root.

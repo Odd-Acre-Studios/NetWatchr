@@ -88,7 +88,7 @@ public sealed class CliTests
 
     /// <summary><b>What breaks if this fails:</b> a game is started for steps it can't do, or in the world somebody plays in.</summary>
     [Fact]
-    public void DriveRefusesBeforeAnythingStarts()
+    public void DriveRefusesAnUnrealGameInOneSentence()
     {
         string game = Path.Combine(Path.GetTempPath(), "NetWatchr.Tests", Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(Path.Combine(game, "Config"));
@@ -97,14 +97,37 @@ public sealed class CliTests
         File.WriteAllText(Path.Combine(game, "netwatchr.json"), "{}");
         try
         {
-            Run("drive", game, "shot").Output.ReplaceLineEndings(" ").Should().Contain("--saves is missing");
-            Run("drive", game, "--saves=none").Output.Should().Contain("Give the steps");
-            Run("drive", game, "shot", "--saves=none", "--size", "big").Output.Should().Contain("--size is");
-            (int exitCode, string output) = Run("drive", game, "click 5", "--saves=-WorldData={run}/world");
+            (int exitCode, string output) = Run("drive", game, "shot");
+            exitCode.Should().Be(1);
+            output.ReplaceLineEndings("").Should().Be("FAIL: NetWatchr can't drive Unreal games yet: its kit, which has the hands, is only for Unity so far.");
+        }
+        finally
+        {
+            Directory.Delete(game, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void DriveRefusesBeforeAnythingStarts()
+    {
+        string game = Path.Combine(Path.GetTempPath(), "NetWatchr.Tests", Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(Path.Combine(game, "ProjectSettings"));
+        File.WriteAllText(Path.Combine(game, "ProjectSettings", "ProjectVersion.txt"), "m_EditorVersion: 6000.0.0f1\n");
+        File.WriteAllText(Path.Combine(game, "ProjectSettings", "ProjectSettings.asset"), "PlayerSettings:\n  companyName: Odd Acre Studios\n  productName: Driven Test Farm\n  bundleVersion: 0.0.1\n");
+        File.WriteAllText(Path.Combine(game, "netwatchr.json"), "{}");
+        try
+        {
+            Run("drive", game, "shot").Output.ReplaceLineEndings(" ").Should().Contain("doesn't have NetWatchr's kit");
+            Run("kit", "check", game).Output.Should().Contain("isn't in this game");
+            Run("kit", "install", game).ExitCode.Should().Be(0);
+            Run("kit", "check", game).ExitCode.Should().Be(0);
+            Run("drive", game).Output.Should().Contain("Give the steps");
+            Run("drive", game, "shot", "--size", "big").Output.Should().Contain("--size is");
+            (int exitCode, string output) = Run("drive", game, "click 5");
             exitCode.Should().Be(1);
             output.Should().Contain("FAIL: \"click 5\": expected click");
-            Run("drive", game, "shot", "--saves=none").Output.Should().Contain("FAIL: No build at");
-            Run("drive", "--help").Output.Should().Contain("name=value").And.Contain("{run}");
+            Run("drive", game, "shot").Output.Should().Contain("FAIL: No build at");
+            Run("drive", "--help").Output.Should().Contain("name=value").And.Contain("{run}").And.NotContain("--saves");
         }
         finally
         {
