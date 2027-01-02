@@ -1,0 +1,7 @@
+{
+  "rulesMayUseEngineModules": [ "Core" ],
+  "modules": [
+    { "name": "UnrealKitCore", "role": "contracts", "mayReference": [] },
+    { "name": "UnrealKit", "role": "composition", "mayReference": [ "UnrealKitCore" ] }
+  ]
+}

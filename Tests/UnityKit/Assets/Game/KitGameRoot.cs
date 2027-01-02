@@ -97,7 +97,7 @@ namespace OddAcre.KitGame
             _walked = 0f;
             _jumps = 0;
             _playing = true;
-            _shown.World("Hello " + name);
+            _shown.World(Contracts.Greeting.To(name));
             Say("game.started", ("name", name));
         }
 

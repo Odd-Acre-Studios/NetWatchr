@@ -1,0 +1,10 @@
+{
+  "ours": "OddAcre.KitGame",
+  "assemblies": [
+    { "name": "OddAcre.KitGame.Contracts", "role": "contracts", "path": "Assets/Contracts", "mayReference": [] },
+    { "name": "OddAcre.KitGame", "role": "composition", "path": "Assets/Game", "mayReference": [ "OddAcre.KitGame.Contracts" ] },
+    { "name": "OddAcre.KitGame.Editor", "role": "editor", "of": "OddAcre.KitGame", "path": "Assets/Editor", "mayReference": [ "OddAcre.KitGame" ] },
+    { "name": "OddAcre.KitGame.EditTests", "role": "tests", "of": "OddAcre.KitGame.Contracts", "path": "Assets/EditTests", "mayReference": [ "OddAcre.KitGame.Contracts" ] },
+    { "name": "OddAcre.KitGame.PlayTests", "role": "tests", "of": "OddAcre.KitGame", "path": "Assets/PlayTests", "mayReference": [ "OddAcre.KitGame" ] }
+  ]
+}

@@ -19,6 +19,12 @@ public sealed record GameManifest(IReadOnlySet<string> Checks, string? Tooling =
     int WindowHeight = GameManifest.DefaultHeight, bool SinglePlayerOnServer = false)
 {
     public const string FileName = "netwatchr.json";
+
+    /// <summary>
+    /// Folders, from the repository's root, with tests that run in plain .NET without the engine (<c>"dotnetTests": ["tools/rules-tests"]</c>).
+    /// </summary>
+    public IReadOnlyList<string> DotnetTests { get; init; } = [];
+
     public const int DefaultWidth = 1600;
     public const int DefaultHeight = 900;
 
@@ -80,7 +86,21 @@ public sealed record GameManifest(IReadOnlySet<string> Checks, string? Tooling =
                 if (window.ValueKind != JsonValueKind.Object || !Size(window, "width", out width) || !Size(window, "height", out height))
                     return (null, FileName + ": window must be { \"width\": 640 to 7680, \"height\": 360 to 4320 }");
             }
-            return (new GameManifest(checks, tooling, width, height, onServer), null);
+
+            List<string> dotnetTests = [];
+            if (root.TryGetProperty("dotnetTests", out JsonElement folders))
+            {
+                if (folders.ValueKind != JsonValueKind.Array)
+                    return (null, FileName + ": dotnetTests must be a list of folders");
+                foreach (JsonElement item in folders.EnumerateArray())
+                {
+                    string folder = item.ValueKind == JsonValueKind.String ? item.GetString()! : "";
+                    if (folder.Length == 0 || folder.Contains('\\') || folder.Contains(':') || folder.Split('/').Any(part => part is "" or "." or ".."))
+                        return (null, FileName + ": dotnetTests must be folders in the repository, with forward slashes, such as tools/rules-tests");
+                    dotnetTests.Add(folder);
+                }
+            }
+            return (new GameManifest(checks, tooling, width, height, onServer) { DotnetTests = dotnetTests }, null);
         }
     }
 

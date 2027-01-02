@@ -96,7 +96,7 @@ public sealed class GameBuilderTests
         Task<BuildResult> building = builder.BuildAsync(Game, BuildKind.Development, new SyncProgress(said), CancellationToken.None);
         for (int step = 0; step < 40 && !building.IsCompleted; step++)
         {
-            time.Advance(GameBuilder.LogCheckEvery);
+            time.Advance(UnityRunner.LogCheckEvery);
             await Task.Yield();
         }
 
@@ -132,10 +132,10 @@ public sealed class GameBuilderTests
         BuildResult result = await Builder().BuildAsync(Game, BuildKind.Development, null, CancellationToken.None);
 
         result.Should().BeEquivalentTo(new { Succeeded = true, Runs = 2 });
-        result.CrashLogs.Single().Should().Be(Path.Combine("G", "Logs", "burst-crashes", "2026-12-13_05-00-00Z-build-Win64-Mono.log"));
+        result.CrashLogs.Single().Should().Be(Path.Combine("G", "Logs", "unity-crashes", "2026-12-13_05-00-00Z-build-Win64-Mono.log"));
         _workspace.Deleted.Should().Equal(Path.Combine("G", "Library", "BurstCache"));
-        _workspace.Bytes[settings].Should().Equal([9], "the second run's change stays; the crashed run's was undone before it");
-        _workspace.Restored.Should().Be(1);
+        _workspace.Bytes[settings].Should().Equal([1, 2, 3], "nobody changed it but Unity, in the crashed run and in the one that worked");
+        _workspace.Restored.Should().Be(2);
     }
 
     [Fact]
@@ -249,7 +249,7 @@ public sealed class GameBuilderTests
 
         public List<(string From, string To)> Copied { get; } = [];
 
-        public Task<CompileRun> RunUnityAsync(string editor, IReadOnlyList<string> arguments, CancellationToken cancellationToken)
+        public Task<CompileRun> RunEditorAsync(string editor, IReadOnlyList<string> arguments, CancellationToken cancellationToken)
         {
             Arguments.Add(arguments);
             OnRun?.Invoke();
@@ -268,6 +268,15 @@ public sealed class GameBuilderTests
 
         public Task<CompileRun> CompileAsync(string tool, IReadOnlyList<string> arguments, CancellationToken cancellationToken) =>
             throw new InvalidOperationException("Unity compiles in its editor.");
+
+        public Task<(int ExitCode, string Output)> RunForTextAsync(string tool, IReadOnlyList<string> arguments, string folder, CancellationToken cancellationToken) =>
+            throw new InvalidOperationException("A build has no program that is read.");
+
+        public bool DeleteFile(string path) => true;
+
+        public bool IsInUse(string path) => false;
+
+        public bool FolderExists(string path) => false;
 
         public string? ReadText(string path) => _log;
 

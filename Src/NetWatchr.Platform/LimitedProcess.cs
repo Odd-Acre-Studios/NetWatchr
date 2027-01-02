@@ -160,7 +160,7 @@ internal static partial class LimitedProcess
     internal static string CommandLine(string file, IReadOnlyList<string> arguments)
     {
         string shell = Environment.GetEnvironmentVariable("ComSpec") ?? Path.Combine(Environment.SystemDirectory, "cmd.exe");
-        IEnumerable<string> words = arguments.Prepend(file).Select(word => word.AsSpan().IndexOfAny(" \t=&()^;,") >= 0 ? "\"" + word + "\"" : word);
+        IEnumerable<string> words = arguments.Prepend(file).Select(word => word.AsSpan().IndexOfAny(" \t=&()^;,|<>") >= 0 ? "\"" + word + "\"" : word);
         return "\"" + shell + "\" /d /s /c \"" + string.Join(' ', words) + "\"";
     }
 

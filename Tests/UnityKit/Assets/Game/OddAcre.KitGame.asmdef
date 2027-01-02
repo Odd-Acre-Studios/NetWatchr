@@ -1,5 +1,5 @@
 {
     "name": "OddAcre.KitGame",
     "rootNamespace": "OddAcre.KitGame",
-    "references": [ "OddAcre.NetWatchr.Kit", "Unity.InputSystem", "Unity.TextMeshPro", "UnityEngine.UI" ]
+    "references": [ "OddAcre.KitGame.Contracts", "OddAcre.NetWatchr.Kit", "Unity.InputSystem", "Unity.TextMeshPro", "UnityEngine.UI" ]
 }

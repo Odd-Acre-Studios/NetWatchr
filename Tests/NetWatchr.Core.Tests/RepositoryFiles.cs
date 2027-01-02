@@ -62,12 +62,16 @@ internal static class RepositoryFiles
     private static readonly string[] MadeByUnity =
         ["Library", "Temp", "Logs", "Build", "UserSettings", "ProjectSettings", "Packages", Path.Combine("Assets", "TextMesh Pro")];
 
+    /// <summary>What Unreal makes in its test project, which git ignores.</summary>
+    private static readonly string[] MadeByUnreal = ["Binaries", "DerivedDataCache", "Intermediate", "Logs", "Saved", "TestResults"];
+
     private static bool Generated(string file)
     {
         string separator = Path.DirectorySeparatorChar.ToString();
 
         return file.Contains(separator + "obj" + separator, StringComparison.Ordinal)
             || file.Contains(separator + "bin" + separator, StringComparison.Ordinal)
-            || MadeByUnity.Any(each => file.Contains(separator + "UnityKit" + separator + each + separator, StringComparison.Ordinal));
+            || MadeByUnity.Any(each => file.Contains(separator + "UnityKit" + separator + each + separator, StringComparison.Ordinal))
+            || MadeByUnreal.Any(each => file.Contains(separator + "UnrealKit" + separator + each + separator, StringComparison.Ordinal));
     }
 }

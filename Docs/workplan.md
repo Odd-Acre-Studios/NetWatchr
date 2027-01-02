@@ -4,8 +4,9 @@ All dates in this file are UTC (YYYY-MM-DD).
 
 ## Open bugs
 
-- [ ] **`build` leaves `ProjectSettings/ProjectSettings.asset` changed** (reported by the Unity template's agent, 2027-01-02; not checked here yet). A build
-  has to leave the files git has as it found them, with a test on `Tests/UnityKit`. Taken with the build step of piece S.
+- [ ] **`build` leaves `ProjectSettings/ProjectSettings.asset` changed** (reported by the Unity template's agent, 2027-01-02). The code now puts that file and
+  the render pipeline's settings back after every run, with a test on a pretend Unity. Still to do with the build step of piece S: make a real build
+  change them on `Tests/UnityKit`, and see git find nothing.
 
 ## Open work
 
@@ -120,6 +121,24 @@ it's next touched, and take it off this list.
 
 ## Decisions (newest first)
 
+- **2027-01-02 (not released):** `test`, the second part of piece S: a game's checks, its plain .NET tests, then its engine's tests. It replaces `test.ps1` and the
+  part of `lib/UnityEditor.ps1` that runs Unity, and shares `UnityRunner` with `build`. Proven on `Tests/UnityKit` and the new `Tests/UnrealKit`, each also with a failing
+  test, a filter that matches nothing, and code that doesn't compile (Unity) or a crash (Unreal). The last results of all nine games and the template read the same as with
+  their scripts. Claude's choices:
+  - One new setting, `"dotnetTests": ["tools/rules-tests"]`, for the one game whose rules have plain .NET tests.
+  - Play Mode draws, without a window, for every game. On a build server nothing draws, and a run is stopped after 30 minutes.
+  - A run in which nothing passed fails. The Unity scripts called it good.
+  - A run that Unity calls "Skipped" is good when something passed and nothing failed. A fixture whose setup fails is a failure.
+  - When Unity or one of its tools crashes, it runs again, at most three times in all. Compile errors, failing tests and a reached memory limit never do, nor does
+    a crashed Unreal editor: that is as likely the game's.
+  - The Unreal game is always built first. An unchanged one takes seconds, so there is no `-SkipBuild`.
+  - A project that another Unity has open is refused before Unity starts. In batch mode Unity only exits with 1 and doesn't say why.
+  - `ProjectSettings.asset` and the render pipeline's global settings are put back after every run, `build` included. Until now only after a crash; the test that
+    expected the change to stay was changed on purpose.
+  - A crash's log is kept in `Logs/unity-crashes/` (it was `burst-crashes`), in CI also in `RUNNER_TEMP/unity-crashes`.
+  **What changes for games:** nothing until they move over (B4), except that `build` no longer leaves those settings files changed. Then: Unity 1 has to
+  declare its parts in `architecture/modules.json` and its .NET tests in `netwatchr.json`; Unreal 2's `CONTENT.md` names `-SkipBuild`; the Unity
+  game with a `-Graphics` switch drops it, and its picture tests run by name with `--only play --filter`.
 - **2027-01-02 (not released):** the Unity kit after Unity 1's report. Each fault was first seen on `Tests/UnityKit` with the old kit. Claude's choices:
   - When a heading says the same as a control, the control is meant, even when it can't be clicked. The old kit also clicked the heading beside
     a disabled button and said that it worked. Something that fills the screen takes the mouse for itself, not for the words on it.

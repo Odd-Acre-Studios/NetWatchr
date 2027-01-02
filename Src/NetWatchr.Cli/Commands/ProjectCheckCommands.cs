@@ -1,5 +1,5 @@
 using System.ComponentModel;
-using NetWatchr.Core.Projects;
+using NetWatchr.Core.Games;
 using NetWatchr.Platform;
 using Spectre.Console.Cli;
 
@@ -15,35 +15,15 @@ internal sealed class ProjectSettings : CommandSettings
 /// <summary><c>netwatchr-cli spelling &lt;folder&gt;</c>: US English in every text file that git has or would add.</summary>
 internal sealed class SpellingCommand : Command<ProjectSettings>
 {
-    public override int Execute(CommandContext context, ProjectSettings settings, CancellationToken cancellationToken)
-    {
-        (IReadOnlyList<Misspelling> found, int files, string? problem) = ProjectChecks.Spelling(settings.Folder);
-        if (problem is not null)
-            return ProjectCheckText.Fail(problem);
-        foreach (Misspelling each in found)
-            Console.Out.WriteLine(each.Path + ":" + each.Line + "  " + each.Found + " -> " + each.Right);
-        if (found.Count > 0)
-            return ProjectCheckText.Fail(found.Count + " British spelling(s). Everything is US English: code, comments, docs, scripts and commit messages.");
-        Console.Out.WriteLine("US English: OK (" + files + " files, " + SpellingCheck.Ours.Words + " words).");
-        return 0;
-    }
+    public override int Execute(CommandContext context, ProjectSettings settings, CancellationToken cancellationToken) =>
+        ProjectCheckText.Show(ProjectChecks.SpellingEnd(settings.Folder));
 }
 
 /// <summary><c>netwatchr-cli architecture &lt;folder&gt;</c>: whether a game's parts use only what they may.</summary>
 internal sealed class ArchitectureCommand : Command<ProjectSettings>
 {
-    public override int Execute(CommandContext context, ProjectSettings settings, CancellationToken cancellationToken)
-    {
-        (ArchitectureResult? result, string? problem) = ProjectChecks.Architecture(settings.Folder);
-        if (result is null)
-            return ProjectCheckText.Fail(problem!);
-        foreach (string each in result.Problems)
-            Console.Out.WriteLine(each);
-        if (result.Problems.Count > 0)
-            return ProjectCheckText.Fail(result.Problems.Count + " architecture problem(s). If one part seems to need another, propose a change to Contracts instead.");
-        Console.Out.WriteLine("Architecture: OK (" + result.Parts + " parts match " + ArchitectureCheck.FileName + ").");
-        return 0;
-    }
+    public override int Execute(CommandContext context, ProjectSettings settings, CancellationToken cancellationToken) =>
+        ProjectCheckText.Show(ProjectChecks.ArchitectureEnd(settings.Folder));
 }
 
 /// <summary><c>netwatchr-cli build-limits</c>: that a compiler gone wrong is stopped here, tried on real programs.</summary>
@@ -70,6 +50,16 @@ internal sealed class BuildLimitsCommand : Command
 
 internal static class ProjectCheckText
 {
+    /// <summary>What was found goes to stdout, and the sentence that it failed to stderr.</summary>
+    public static int Show(CheckEnd end)
+    {
+        foreach (string line in end.Ok ? end.Said : end.Said.SkipLast(1))
+            Console.Out.WriteLine(line);
+        if (!end.Ok)
+            Console.Error.WriteLine(end.Said[^1]);
+        return end.Ok ? 0 : 1;
+    }
+
     public static int Fail(string problem)
     {
         Console.Error.WriteLine("FAIL: " + problem);

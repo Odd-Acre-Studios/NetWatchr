@@ -1,0 +1,10 @@
+{
+    "name": "OddAcre.KitGame.EditTests",
+    "rootNamespace": "OddAcre.KitGame.EditTests",
+    "references": [ "OddAcre.KitGame.Contracts", "UnityEngine.TestRunner" ],
+    "includePlatforms": [ "Editor" ],
+    "overrideReferences": true,
+    "precompiledReferences": [ "nunit.framework.dll" ],
+    "autoReferenced": false,
+    "defineConstraints": [ "UNITY_INCLUDE_TESTS" ]
+}

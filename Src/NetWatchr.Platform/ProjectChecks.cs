@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using System.Diagnostics;
 using System.Text;
+using NetWatchr.Core.Games;
 using NetWatchr.Core.Projects;
 
 namespace NetWatchr.Platform;
@@ -8,6 +9,30 @@ namespace NetWatchr.Platform;
 /// <summary>Reads a project's files for the checks in Core. It writes nothing there.</summary>
 public static class ProjectChecks
 {
+    /// <summary>The checks that come before a game's tests: they only read text, so they take a moment.</summary>
+    public static IReadOnlyList<Func<CheckEnd>> BeforeTests(string folder) => [() => SpellingEnd(folder), () => ArchitectureEnd(folder)];
+
+    /// <summary>US English in every text file that git has or would add.</summary>
+    public static CheckEnd SpellingEnd(string folder)
+    {
+        (IReadOnlyList<Misspelling> found, int files, string? problem) = Spelling(folder);
+        return problem is not null ? Failed([], problem)
+            : found.Count > 0 ? Failed(found.Select(each => each.Path + ":" + each.Line + "  " + each.Found + " -> " + each.Right),
+                found.Count + " British spelling(s). Everything is US English: code, comments, docs, scripts and commit messages.")
+            : new CheckEnd(true, ["US English: OK (" + files + " files, " + SpellingCheck.Ours.Words + " words)."]);
+    }
+
+    /// <summary>Whether a game's parts use only what they may.</summary>
+    public static CheckEnd ArchitectureEnd(string folder)
+    {
+        (ArchitectureResult? result, string? problem) = Architecture(folder);
+        return result is null ? Failed([], problem!)
+            : result.Problems.Count > 0 ? Failed(result.Problems, result.Problems.Count + " architecture problem(s). If one part seems to need another, propose a change to Contracts instead.")
+            : new CheckEnd(true, ["Architecture: OK (" + result.Parts + " parts match " + ArchitectureCheck.FileName + ")."]);
+    }
+
+    private static CheckEnd Failed(IEnumerable<string> found, string problem) => new(false, [.. found, "FAIL: " + problem]);
+
     /// <summary>The British spellings in a project and how many files were read, or why it can't be checked.</summary>
     public static (IReadOnlyList<Misspelling> Found, int Files, string? Problem) Spelling(string folder)
     {

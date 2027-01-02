@@ -52,3 +52,13 @@ obj/
 !/Tests/UnityKit/ProjectSettings/ProjectVersion.txt
 /Tests/UnityKit/Assets/TextMesh Pro*
 /Tests/UnityKit/Assets/Game/Empty.unity*
+
+# The Unreal test project: the same.
+/Tests/UnrealKit/Binaries/
+/Tests/UnrealKit/Config/DefaultInput.ini
+/Tests/UnrealKit/DerivedDataCache/
+/Tests/UnrealKit/Intermediate/
+/Tests/UnrealKit/Logs/
+/Tests/UnrealKit/Saved/
+/Tests/UnrealKit/*.sln*
+/Tests/UnrealKit/.vs*

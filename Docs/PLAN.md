@@ -94,7 +94,7 @@ The pieces, one at a time, each shown to Matt before the next:
 - [ ] **S. The scripts every game has a copy of**, in this order (Matt, 2027-01-01): the checks (US English, architecture, build limits), then
   tests, then building, then handing over a build and the version bump, then release check, release setup and publishing. See the next
   section. This is step 2 of the plan, for games. The three checks were built on 2027-01-02 (not released): `spelling`, `architecture`
-  and `build-limits`.
+  and `build-limits`. Then `test`, the same day (not released).
 - [ ] **B4. Every other game moves over**, each by its own agent with a prompt from here: once, for the kit and the shared scripts
   together: install the kit, delete its own telemetry, hands, and the scripts that B and S replace, and show one drive from its title screen into play. Done when all nine games have.
   Scripts that need C to F go when those pieces are there.
@@ -153,11 +153,11 @@ version that differs only by the game's name needs no setting but that name.
 
 | Script | What it does | Copies / versions | Where they really differ | Step |
 | --- | --- | --- | --- | --- |
-| `test.ps1` | The checks, then the engine's tests | 10 / 7 | Unity: one can use the graphics card, and accepts a run Unity calls "Skipped" when tests passed and none failed; one runs plain .NET tests first and draws in play mode outside CI; the template checks its NetWatchr arguments too. Unreal: names only | 2 |
+| `test.ps1` | The checks, then the engine's tests | 10 / 7 | Unity: one can use the graphics card, and accepts a run Unity calls "Skipped" when tests passed and none failed; one runs plain .NET tests first and draws in play mode outside CI; the template checks its NetWatchr arguments too. Unreal: names only. Now `test`, with one setting, `dotnetTests` | built |
 | `check-us-english.ps1` | US spelling | 10 / 2 | Only drift: the Unreal copies lack the list of names that can't be respelled. No copy read C++, Python or settings files. Now `spelling`, which carries the words itself | built |
 | `check-architecture.ps1` | Which assembly may use which | 9 / 4 | Three sets of rules for Unity: modules, layers, and the template's, which also keeps what needs a display off the server. Unreal has its own. Now `architecture`, with one set of roles for all: a game's `architecture/modules.json` already says which it uses, so no setting was needed | built |
 | `build.ps1` | Builds with Unity | 8 / 8 | Most: names only. Others: a release server for measuring; a check that a release has no test hands in it; the template's Windows server, and putting back project settings that a server build changes. Two games have a build of their own | 2 |
-| `lib/UnityEditor.ps1` | Finds and runs the editor | 8 / 5 | Fixes that the oldest version lacks: a retry when one of Unity's own tools crashes (three games), a time limit (two), a memory limit and Burst off (one) | 2 |
+| `lib/UnityEditor.ps1` | Finds and runs the editor | 8 / 5 | Fixes that the oldest version lacks: a retry when one of Unity's own tools crashes (three games), a time limit (two), a memory limit and Burst off (one). Now `UnityRunner`, with all of them, for `test` and `build`. Still to come with building: a `Library` for each build target in CI (three games) | 2, half built |
 | `build-server.ps1`, `package.ps1` | The Unreal server and client | 2 / 2 each | One has a time limit for the packing step, which once hung. The other compiles its client with the engine made from source, and puts the server beside a development client | 2 |
 | `check-build-limits.ps1`, `lib/Limits.ps1` | Compile limits, and the proof that they work | 2 / 2 each | Names only. Now `build-limits`; the limits are the ones `build` already has. `lib/Limits.ps1` stays in a game until its own build scripts go | built |
 | `server/run.sh` | Starts the server in its container | 2 / 2 | Names only | 2 |

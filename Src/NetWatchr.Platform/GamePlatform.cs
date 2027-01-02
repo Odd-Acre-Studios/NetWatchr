@@ -116,7 +116,7 @@ public sealed class UnityWorkspace : IBuildWorkspace
         yield return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "Unity", "Hub", "Editor");
     }
 
-    public async Task<CompileRun> RunUnityAsync(string editor, IReadOnlyList<string> arguments, CancellationToken cancellationToken) =>
+    public async Task<CompileRun> RunEditorAsync(string editor, IReadOnlyList<string> arguments, CancellationToken cancellationToken) =>
         // The limits are Windows' own; elsewhere the editor runs without them. What it leaves behind stays: Unity's license
         // helper serves every Unity on the machine, other projects' included.
         OperatingSystem.IsWindows()
@@ -147,6 +147,44 @@ public sealed class UnityWorkspace : IBuildWorkspace
             ? await LimitedProcess.RunAsync(tool, arguments, CompileLimits.Ours.ProcessMemory, CompileLimits.Ours.Time, cancellationToken).ConfigureAwait(false)
             : new CompileRun(await RunScriptAsync(tool, arguments, cancellationToken).ConfigureAwait(false), false, 0);
 
+    public async Task<(int ExitCode, string Output)> RunForTextAsync(string tool, IReadOnlyList<string> arguments, string folder, CancellationToken cancellationToken)
+    {
+        ProcessStartInfo start = new(tool) { UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = folder, RedirectStandardOutput = true, RedirectStandardError = true };
+        foreach (string argument in arguments)
+            start.ArgumentList.Add(argument);
+        StringBuilder said = new();
+        using Process process = new() { StartInfo = start };
+        process.OutputDataReceived += Keep;
+        process.ErrorDataReceived += Keep;
+        try
+        {
+            process.Start();
+        }
+        catch (System.ComponentModel.Win32Exception)
+        {
+            return (-1, tool + " isn't installed, or isn't on the PATH.");
+        }
+        process.BeginOutputReadLine();
+        process.BeginErrorReadLine();
+        try
+        {
+            await process.WaitForExitAsync(cancellationToken).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException)
+        {
+            process.Kill(entireProcessTree: true);
+            throw;
+        }
+        lock (said)
+            return (process.ExitCode, said.ToString());
+
+        void Keep(object sender, DataReceivedEventArgs line)
+        {
+            lock (said)
+                said.Append(line.Data).Append('\n');
+        }
+    }
+
     public string? ReadText(string path)
     {
         try
@@ -166,6 +204,37 @@ public sealed class UnityWorkspace : IBuildWorkspace
 
     public void WriteBytes(string path, byte[] bytes) => File.WriteAllBytes(path, bytes);
 
+    public bool IsInUse(string path)
+    {
+        try
+        {
+            using FileStream open = new(path, FileMode.Open, FileAccess.Read, FileShare.None);
+            return false;
+        }
+        catch (Exception exception) when (exception is FileNotFoundException or DirectoryNotFoundException)
+        {
+            return false;
+        }
+        catch (IOException)
+        {
+            return true;
+        }
+    }
+
+    public bool DeleteFile(string path)
+    {
+        try
+        {
+            if (File.Exists(path))
+                File.Delete(path);
+            return true;
+        }
+        catch (IOException)
+        {
+            return false;
+        }
+    }
+
     public void DeleteFolder(string path)
     {
         if (Directory.Exists(path))
@@ -179,6 +248,8 @@ public sealed class UnityWorkspace : IBuildWorkspace
     }
 
     public bool FileExists(string path) => File.Exists(path);
+
+    public bool FolderExists(string path) => Directory.Exists(path);
 }
 
 /// <summary>Starts game processes as play-net.ps1 does, with their console output read and dropped.</summary>

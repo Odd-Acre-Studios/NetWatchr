@@ -24,6 +24,8 @@ internal static class CliApp
                 .WithDescription("List the games (Unity, Unreal and Godot projects with a netwatchr.json) in folders.");
             config.AddCommand<Commands.BuildCommand>("build")
                 .WithDescription("Build a game's Windows player (development by default), as the app does.");
+            config.AddCommand<Commands.TestCommand>("test")
+                .WithDescription("A game's checks, then its tests: plain .NET ones, then Unity's or Unreal's, without a window.");
             config.AddCommand<Commands.RunCommand>("run")
                 .WithDescription("Run a server and clients of a game, watch them, then stop them cleanly.");
             config.AddCommand<Commands.PlayCommand>("play")

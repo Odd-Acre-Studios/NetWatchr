@@ -1,6 +1,5 @@
 using System.ComponentModel;
 using System.Globalization;
-using System.Runtime.InteropServices;
 using NetWatchr.Core.Diagnostics;
 using NetWatchr.Core.Driving;
 using NetWatchr.Core.Games;
@@ -91,17 +90,8 @@ internal sealed class DriveCommand : Command<DriveCommand.Settings>
         using SessionMonitor monitor = new(new SessionDirectory(sessions), new TcpTelemetryConnector(), null, TimeProvider.System, log);
         Launcher launcher = new(host, new WindowArranger(), monitor, TimeProvider.System, log, new ContainerRegistry(), sessions);
         DriveSession session = new(host, monitor, launcher, new DrivePictures(), new PlayRecords(), TimeProvider.System);
-        using CancellationTokenSource stop = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         // Nobody can see this game, so nobody would find one that was left behind.
-        using PosixSignalRegistration interrupt = PosixSignalRegistration.Create(PosixSignal.SIGINT, Stop);
-        using PosixSignalRegistration terminate = PosixSignalRegistration.Create(PosixSignal.SIGTERM, Stop);
-        using PosixSignalRegistration broken = PosixSignalRegistration.Create(PosixSignal.SIGQUIT, Stop);
-        void Stop(PosixSignalContext signal)
-        {
-            signal.Cancel = true;
-            stop.Cancel();
-        }
-
+        using StopSignal stop = new(cancellationToken);
         using WindowMemory memory = WindowMemory.Keep(game.Company, game.Product);
         DriveResult result = CliLoop.Run(() => session.RunAsync(game, plan, run, new Said(), stop.Token), monitor.Pump, TimeSpan.FromMilliseconds(30));
         foreach (DrivePicture picture in result.Pictures)

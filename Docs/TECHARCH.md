@@ -58,7 +58,7 @@ template's `OddAcre.Template.Tooling`. Builds run `<tooling>.Editor.BuildScript`
 **A game's manifest (0.18.0).** `netwatchr.json` at the project's root (`GameManifest`), every field optional:
 `checks` (the gameplay rules of the network check the game turns on: `same-world`, `confirmed`, `own-inventory`,
 `no-flip-flops`, `own-belongings`, `bound-items`, `others-see-swings`; rules 1, 2, 7 and 8 always run), `tooling`,
-`window` (`width`, `height` of a watched player), and `singlePlayer` (`"server"`: see Single player). A mistake in it (an unknown rule) makes the game unusable with
+`window` (`width`, `height` of a watched player), `dotnetTests` (folders with plain .NET tests, for `test`), and `singlePlayer` (`"server"`: see Single player). A mistake in it (an unknown rule) makes the game unusable with
 the reason shown, never a rule silently skipped. Having one is what makes a project a game to `GameDiscovery`: the
 games folder and the apps folder in the settings are looked in at start and on Refresh; games Matt hid
 (`HiddenGames`, saved as `removedGames`, its older name) keep their place and show only under the Hidden and All filters
@@ -127,8 +127,9 @@ All in Core, behind interfaces Platform implements; the app's Games page and the
   why one can't be built or started yet; the app turns its buttons off and the CLI refuses with the same sentence.
 - **Builds** (`GameBuilder`; `UnityWorkspace`): the template's `BuildScript.PerformDevelopmentBuild`/`PerformBuild`
   in batch mode, logging to the game's `Logs/build-Win64-Mono.log`. The editor is found as the Unity Hub keeps them
-  (`UNITY_ROOT`, the Hub's editors-folder setting, its default folder). The Burst crash (IN-163542) is retried up to
-  twice with `Library/BurstCache` cleared, its log kept in `Logs/burst-crashes/` and `ProjectSettings.asset` put back;
+  (`UNITY_ROOT`, the Hub's editors-folder setting, its default folder). `UnityRunner` runs it, as it does for `test`: a crash of Unity or
+  one of its tools is retried up to twice (for Burst's, IN-163542, with `Library/BurstCache` cleared), its log kept in `Logs/unity-crashes/`, and
+  `ProjectSettings.asset` and the render pipeline's global settings are put back after every run;
   a player whose settings have Burst off is built with it off in the editor too. The editor runs within `EditorLimits`
   (0.23.0): 40 GB for each process, not run again when it reaches that, its log kept in `Logs/memory-stops/`;
   then NetWatchr's telemetry must be in a development build and in no other. The same rules as the template's
@@ -202,6 +203,15 @@ and reads them; it writes nothing. The rules are in Core:
   Assemblies in `Packages/` and `ThirdParty/` are free, unless they carry the game's own name.
 - `BuildLimitsCheck` (Platform): real programs that go wrong, run through the same code as an Unreal build (`CompileLimits.RunAsync`, `LimitedProcess`): one wants
   24 GB, `cl.exe` gets code that never ends, one hangs. It needs Windows, Visual Studio's C++ tools, and no game.
+
+`test <folder> [--only edit|play] [--filter <names>]` runs a game's checks (`ProjectChecks.BeforeTests`), its `dotnetTests`, and its engine's tests, and stops at the first
+part that fails. With `--only` or `--filter` the .NET tests are left out. `GameTester` (Core) decides, `TestReport` reads what the engine wrote.
+
+- Unity: Edit Mode without drawing, then Play Mode drawing in batch mode, which shows no window. Results in `TestResults/<kind>.xml`, logs in `Logs/test-<kind>.log`. Unity
+  often hangs once its tests are done, so it is stopped 5 seconds after its log says that they are.
+- Unreal: a development build of the editor, then the automation tests whose names start with the project's. Report and log in `TestResults/unit/`.
+- The old results are deleted first, so that they are never read for new ones. A project that is open in another Unity (`Temp/UnityLockfile` is held) is refused.
+- On GitHub Actions nothing draws, a run is stopped after 30 minutes, and `BuildServer` puts the engine's log on the page, folded.
 
 ## Single player (M5 part 2)
 

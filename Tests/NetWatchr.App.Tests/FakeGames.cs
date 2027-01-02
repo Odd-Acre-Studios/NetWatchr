@@ -176,7 +176,7 @@ internal sealed class FakeBuilds : IBuildWorkspace
 
     public string? EditorPath(string unityVersion) => Installed ? "unity.exe" : null;
 
-    public Task<CompileRun> RunUnityAsync(string editor, IReadOnlyList<string> arguments, CancellationToken cancellationToken) =>
+    public Task<CompileRun> RunEditorAsync(string editor, IReadOnlyList<string> arguments, CancellationToken cancellationToken) =>
         CompileAsync(editor, arguments, cancellationToken);
 
     public Task<int> RunScriptAsync(string shell, IReadOnlyList<string> arguments, CancellationToken cancellationToken)
@@ -190,6 +190,15 @@ internal sealed class FakeBuilds : IBuildWorkspace
         Builds++;
         return Task.FromResult(new CompileRun(ExitCode, false, 0));
     }
+
+    public Task<(int ExitCode, string Output)> RunForTextAsync(string tool, IReadOnlyList<string> arguments, string folder, CancellationToken cancellationToken) =>
+        throw new InvalidOperationException("A build has no program that is read.");
+
+    public bool DeleteFile(string path) => true;
+
+    public bool IsInUse(string path) => false;
+
+    public bool FolderExists(string path) => false;
 
     public string? ReadText(string path) => Log;
 
