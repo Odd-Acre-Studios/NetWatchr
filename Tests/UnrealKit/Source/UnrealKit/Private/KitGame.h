@@ -83,10 +83,15 @@ private:
 	bool BeginScreens(float);
 	void StartKit(const FString& Role);
 	void Choose(const FString& What);
+	bool PlayAlone();
+	bool WatchPlayer(float);
 	void Play(const FString& Name);
 	FString SaveFile() const { return Saves / TEXT("name.txt"); }
 
 	FTSTicker::FDelegateHandle Waiting;
+	FTSTicker::FDelegateHandle Watching;
+	FProcHandle OwnServer;
+	uint32 PlayerProcess = 0;
 	TSharedPtr<SKitScreens> Screens;
 	FString Saves;
 	FString PlayerName;

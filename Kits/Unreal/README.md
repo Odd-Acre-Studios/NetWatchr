@@ -55,6 +55,18 @@ What the game logged before it had the kit can be sent afterwards with its own t
 
 `netwatchr-cli build` looks at every program it makes: a release that has the kit in it fails, and so does a development game that should have it and hasn't.
 
+## A game that starts its own server for playing alone
+
+Write `"builtInServer": true` in the game's `netwatchr.json`. `build --only package` and `build --release` then make the server too, from the same Server target, and put it in the
+game's own folder: `Server/<name>/Binaries/Win64/<name>Server.exe`, or `<name>Server-Win64-Shipping.exe` in a release. That takes the engine made from source. NetWatchr never starts this
+server; the game does:
+
+- with no window, `-multihome=127.0.0.1` and a free port, so that nobody else can reach it, and with saves and an `-abslog` of its own;
+- with the game's process number in an argument of its own. The server looks whether that game still runs and quits when it doesn't, however the game ended;
+- in development builds with the game's own `-telemetrySessions=<folder>`, and it starts the kit as `server`. Then `drive --package` can ask it too: `server wait player.joined`.
+
+`Tests/UnrealKit` shows all of it ("Alone" on its title). Run with the engine, a game has no such server beside it.
+
 A game that starts its own server with the engine should give that one `-Multiprocess -MultiprocessSaveConfig` too, as NetWatchr gives the game. Otherwise it waits for as long as any other game is being built.
 
 ## Play a built game

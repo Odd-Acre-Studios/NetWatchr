@@ -52,13 +52,12 @@ one `TelemetryHub` per process (server, each client, a host).
 
 NetWatchr reads the tooling namespace from the game's `netwatchr.json` (`tooling`), else from its assembly
 definitions: the one named `<tooling>.Telemetry` under `Assets/` (`GameProjectReader.ToolingOf`), else the
-template's `OddAcre.Template.Tooling`. Builds run `<tooling>.Editor.BuildScript`, and the telemetry check looks for
-`<tooling>.Telemetry.dll`.
+template's `OddAcre.Template.Tooling`. Builds run `<tooling>.Editor.BuildScript`.
 
 **A game's manifest (0.18.0).** `netwatchr.json` at the project's root (`GameManifest`), every field optional:
 `checks` (the gameplay rules of the network check the game turns on: `same-world`, `confirmed`, `own-inventory`,
 `no-flip-flops`, `own-belongings`, `bound-items`, `others-see-swings`; rules 1, 2, 7 and 8 always run), `tooling`,
-`window` (`width`, `height` of a watched player), `dotnetTests` (folders with plain .NET tests, for `test`), `developmentOnly` (names in the game's code that no release may hold), and `singlePlayer` (`"server"`: see Single player). A mistake in it (an unknown rule) makes the game unusable with
+`window` (`width`, `height` of a watched player), `dotnetTests` (folders with plain .NET tests, for `test`), `developmentOnly` (names in the game's code that no release may hold), `singlePlayer` (`"server"`: see Single player), and, for Unreal, `builtInServer` (`true`: the packaged Windows game carries the server it starts for playing alone). A mistake in it (an unknown rule) makes the game unusable with
 the reason shown, never a rule silently skipped. Having one is what makes a project a game to `GameDiscovery`: the
 games folder and the apps folder in the settings are looked in at start and on Refresh; games Matt hid
 (`HiddenGames`, saved as `removedGames`, its older name) keep their place and show only under the Hidden and All filters
@@ -132,7 +131,8 @@ All in Core, behind interfaces Platform implements; the app's Games page and the
   `Library/BurstCache` cleared), its log kept in `Logs/unity-crashes/`, and `ProjectSettings.asset` and the render pipeline's global settings are put
   back after every run; a player whose settings have Burst off is built with it off in the editor too. The editor runs within `EditorLimits`
   (0.23.0): 40 GB for each process, not run again when it reaches that, its log kept in `Logs/memory-stops/`.
-- **What came out is looked at** (`UnityBuildCheck`, 2027-01-02): the log's `Build succeeded: ` line and the program, named for the product; NetWatchr's telemetry,
+- **What came out is looked at** (`UnityBuildCheck`, 2027-01-02): the log's `Build succeeded: ` line and the program, named for the product; NetWatchr's telemetry (`TelemetryTrace`:
+  found in the code by the option every telemetry reads, `telemetrySessions`, or by a kit's name, so whatever a game called its own; IL2CPP and Unreal programs too),
   and every name in the manifest's `developmentOnly`, in development builds and in no release (the names are searched for in the assemblies, or in
   IL2CPP's metadata); and, in a game whose `architecture/modules.json` declares a `composition-server` or `composition-client`, each part only where it belongs, the
   server beside the Windows game (`Build/Win64/Server`) included. A development server may lack a `developmentOnly` name; the development game may not.
@@ -149,7 +149,8 @@ All in Core, behind interfaces Platform implements; the app's Games page and the
   `Build/WindowsClient` (development) or `Build/Release` (Shipping). The installed engine prepares the content while the code compiles (at most 2 hours; one after the other on a build server, which has 16 GB), then `RunUAT`
   puts them together (at most 10 minutes, tried twice). Servers, and games whose target is `TargetType.Client`, are compiled by an engine made from source (`UE_SOURCE`,
   or `<engine>_Source`); Linux also needs Epic's compiler (`LINUX_MULTIARCH_ROOT`, or `LinuxToolchain` beside the engines). The result is looked at before it replaces
-  the last one: a program, every map of `Content/World/Maps`, no Windows server. A server that nothing changed for isn't built again (`built.txt`).
+  the last one: a program, every map of `Content/World/Maps`, no telemetry in a release, no Windows server that nobody asked for. A networked server is a Linux one. A game whose manifest
+  says `builtInServer` gets its one Server target for Windows too, compiled the same way, in `Server/` of its own folder: the game starts it, on loopback only, and it closes with the game. A server that nothing changed for isn't built again (`built.txt`).
   `UnrealEditor <uproject> -game` is a player. The server runs in a container as a Unity game's does, never as a
   Windows process: not as root (Unreal refuses to), each build copied once into a Docker volume (it starts in 3 seconds from there, in 80
   from a mounted Windows folder), the project's `Saved` mounted so saves stay there, its ports open to

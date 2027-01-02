@@ -9,6 +9,8 @@ public sealed class ReleaseRulesTests
     private static readonly GameProject Game = new("G", "Example", "", "0.1.0", "6000.7.0f1", true, "X.Tooling");
     private static readonly ReleasePlace Main = new(true, "refs/heads/main", "push", "studio/example");
 
+    private static byte[] Nothing(string file) => [];
+
     [Fact]
     public void OnlyMainInCiReleasesAndOnlyWithAPage()
     {
@@ -42,25 +44,43 @@ public sealed class ReleaseRulesTests
     public void WhatPlayersGetIsOneGameWithoutTelemetry()
     {
         string[] good = ["Example.exe", "Example_Data/Managed/X.Game.dll"];
-        ReleaseRules.Unfit(Game, good, split: false).Should().BeNull();
-        ReleaseRules.Unfit(Game, [.. good, "Example_Data/Managed/X.Tooling.Telemetry.dll"], false).Should().Contain("development build");
-        ReleaseRules.Unfit(Game, [.. good, "Old_Data/a"], false).Should().Contain("holds 2 games");
-        ReleaseRules.Unfit(Game, ["Example_Data/a"], false).Should().Contain("no Example.exe");
+        ReleaseRules.Unfit(Game, good, split: false, Nothing).Should().BeNull();
+        ReleaseRules.Unfit(Game, [.. good, "Example_Data/Managed/X.Tooling.Telemetry.dll"], false, Nothing).Should().Contain("development build");
+        ReleaseRules.Unfit(Game, [.. good, "Old_Data/a"], false, Nothing).Should().Contain("holds 2 games");
+        ReleaseRules.Unfit(Game, ["Example_Data/a"], false, Nothing).Should().Contain("no Example.exe");
     }
 
     [Fact]
     public void ASplitGameGoesWithBothItsServers()
     {
         string[] game = ["Example.exe", "Example_Data/a", "Server/Example.exe", "Server/Example_Data/a"];
-        ReleaseRules.Unfit(Game, game, split: true).Should().Contain("no LinuxServer/Example.x86_64");
-        ReleaseRules.Unfit(Game, [.. game, "LinuxServer/Example.x86_64", "LinuxServer/Example_Data/a"], split: true).Should().BeNull();
+        ReleaseRules.Unfit(Game, game, split: true, Nothing).Should().Contain("no LinuxServer/Example.x86_64");
+        ReleaseRules.Unfit(Game, [.. game, "LinuxServer/Example.x86_64", "LinuxServer/Example_Data/a"], split: true, Nothing).Should().BeNull();
     }
 
     [Fact]
     public void AnUnrealGameHasItsProgramAtTheTop()
     {
         GameProject raid = Game with { Engine = GameEngine.Unreal, ProjectName = "Raid" };
-        ReleaseRules.Unfit(raid, ["RaidClient.exe", "Raid/a.pak"], false).Should().BeNull();
-        ReleaseRules.Unfit(raid, ["Raid/Binaries/Win64/RaidClient.exe"], false).Should().Contain("no program");
+        ReleaseRules.Unfit(raid, ["RaidClient.exe", "Raid/a.pak"], false, Nothing).Should().BeNull();
+        ReleaseRules.Unfit(raid, ["Raid/Binaries/Win64/RaidClient.exe"], false, Nothing).Should().Contain("no program");
+
+        GameProject alone = raid with { Manifest = GameManifest.Parse("""{ "builtInServer": true }""").Manifest! };
+        ReleaseRules.Unfit(alone, ["RaidClient.exe", "Raid/a.pak"], false, Nothing).Should().Contain("no Server folder");
+        ReleaseRules.Unfit(alone, ["RaidClient.exe", "Server/RaidServer.exe"], false, Nothing).Should().BeNull();
+    }
+
+    /// <summary>It was looked for by one name, and a game's own has its own (2027-01-02).</summary>
+    [Theory]
+    [InlineData(GameEngine.Unity, "Example_Data/Managed/X.Own.dll", false)]
+    [InlineData(GameEngine.Unity, "Example_Data/il2cpp_data/Metadata/global-metadata.dat", true)]
+    [InlineData(GameEngine.Unreal, "Raid/Binaries/Win64/RaidClient-Win64-Shipping.exe", false)]
+    public void TelemetryOfAnyNameIsFoundInTheCode(GameEngine engine, string file, bool oneByte)
+    {
+        GameProject game = Game with { Engine = engine, ProjectName = "Raid" };
+        string[] files = ["Example.exe", "Example_Data/a", file];
+        byte[] code = [1, .. (oneByte ? System.Text.Encoding.UTF8 : System.Text.Encoding.Unicode).GetBytes("-telemetrySessions="), 2];
+        ReleaseRules.Unfit(game, files, false, each => each == file ? code : []).Should().Contain("telemetry (" + file + ")");
+        ReleaseRules.Unfit(game, files, false, Nothing).Should().BeNull();
     }
 }

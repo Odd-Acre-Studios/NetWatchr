@@ -114,6 +114,14 @@ public sealed class ReleasesTests : IDisposable
     }
 
     [Fact]
+    public void AGamesOwnTelemetryOfAnotherNameIsNotSentEither()
+    {
+        File.WriteAllText(Write("taken/Example_Data/Managed/X.Own.dll", ""), "x-telemetrySessions", System.Text.Encoding.Unicode);
+        Publish().Said[0].Should().Contain("X.Own.dll").And.Contain("development build");
+        _fetched.Should().Be(0);
+    }
+
+    [Fact]
     public void AFailedUploadLeavesNoTagSoTheNextRunTriesAgain()
     {
         string refuse = Write("refuse", "");

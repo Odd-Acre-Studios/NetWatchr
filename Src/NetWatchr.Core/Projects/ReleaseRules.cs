@@ -39,10 +39,15 @@ public static partial class ReleaseRules
     /// <summary>Why these files can't be what players get, or null.</summary>
     /// <param name="files">All of the build's files, from its folder, with forward slashes.</param>
     /// <param name="split">Whether the game declares a server part: then both of its servers go with it.</param>
-    public static string? Unfit(GameProject game, IReadOnlyCollection<string> files, bool split)
+    /// <param name="read">Reads one of them.</param>
+    public static string? Unfit(GameProject game, IReadOnlyCollection<string> files, bool split, Func<string, byte[]?> read)
     {
-        if (files.FirstOrDefault(each => Path.GetFileName(each).Equals(game.TelemetryAssembly + ".dll", StringComparison.OrdinalIgnoreCase)) is { } telemetry)
+        if (files.FirstOrDefault(each => Path.GetFileName(each).Equals(game.TelemetryAssembly + ".dll", StringComparison.OrdinalIgnoreCase)) is { } named)
+            return "the build contains NetWatchr's telemetry (" + named + "), so it is a development build.";
+        if (TelemetryTrace.Find(files, read) is { } telemetry)
             return "the build contains NetWatchr's telemetry (" + telemetry + "), so it is a development build.";
+        if (game.Engine == GameEngine.Unreal && game.Manifest.BuiltInServer && !files.Any(each => each.StartsWith(UnrealPackager.BuiltInServerFolder + "/", StringComparison.Ordinal) && each.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)))
+            return "the build has no " + UnrealPackager.BuiltInServerFolder + " folder with the game's own server, which " + GameManifest.FileName + " says it has.";
         if (game.Engine == GameEngine.Unreal)
             return files.Any(each => !each.Contains('/', StringComparison.Ordinal) && each.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)) ? null : "the build has no program.";
         foreach (string folder in split ? s_servers.Select(each => each + "/").Prepend("") : [""])

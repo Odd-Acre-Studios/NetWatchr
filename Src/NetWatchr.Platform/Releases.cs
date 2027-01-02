@@ -45,7 +45,7 @@ public sealed class Releases(Func<string, string?> variable, Func<string, string
         bool split = File.Exists(declaration) && ArchitectureCheck.Sides(File.ReadAllText(declaration)).Server.Count > 0;
         IReadOnlyList<string> files = Handovers.Files(build);
         string[] shipped = [.. files.Where(Handover.Ships)];
-        if (ReleaseRules.Unfit(game, shipped, split) is { } unfit)
+        if (ReleaseRules.Unfit(game, shipped, split, each => File.ReadAllBytes(Path.Combine(build, each))) is { } unfit)
             return Failed(unfit);
         string target = variable(ReleaseRules.TargetName) is { Length: > 0 } named ? named : "(no " + ReleaseRules.TargetName + " here)";
         long size = shipped.Sum(each => new FileInfo(Path.Combine(build, each)).Length);

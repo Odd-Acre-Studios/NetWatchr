@@ -27,11 +27,15 @@ public static class UnityBuildCheck
             byte[] code = program.IsIl2Cpp ? workspace.ReadBytes(Path.Combine(data, "il2cpp_data", "Metadata", "global-metadata.dat")) ?? [] : [];
             string managed = Path.Combine(data, "Managed");
 
-            if (HasAssembly(game.TelemetryAssembly) != development)
-            {
-                return development ? "The development build is missing NetWatchr's telemetry (" + game.TelemetryAssembly + ")."
-                    : "The release build contains NetWatchr's telemetry (" + game.TelemetryAssembly + "); it must not.";
-            }
+            string? telemetry = HasAssembly(game.TelemetryAssembly) ? game.TelemetryAssembly
+                : program.IsIl2Cpp ? TelemetryTrace.In(code) ? "global-metadata.dat" : null
+                : Path.GetFileName(TelemetryTrace.Find(workspace.Files(managed, "*.dll"), workspace.ReadBytes));
+            if (telemetry is not null && !development)
+                return "The release build contains NetWatchr's telemetry (" + telemetry + "); it must not.";
+            if (development && game.HasKit && !HasAssembly(GameProject.KitAssembly))
+                return "The development build is missing NetWatchr's kit (" + GameProject.KitAssembly + "), though the game has it.";
+            if (development && telemetry is null)
+                return "The development build is missing NetWatchr's telemetry. Put the kit in the game with kit install, then build again.";
             foreach (string name in game.Manifest.DevelopmentOnly)
             {
                 bool has = Names(name);

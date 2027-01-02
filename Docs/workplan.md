@@ -12,14 +12,14 @@ All dates in this file are UTC (YYYY-MM-DD).
 `PLAN.md` has the plan, `HANDOFF.md` where the work stands.
 
 From Unity 1's report on the kit (2027-01-02). Its bug and the four small points are fixed (decisions below).
-The bigger ones are built (2027-01-02, not released). That game's old tools can go once its agent has tried them:
+The bigger ones are built (0.26.0). That game's old tools can go once its agent has tried them:
 
 - [x] Hold a stick, trigger or key while other steps go on; turn with the mouse while something is watched; press an action by its
   name, whatever key it is on.
 - [x] Play a release build, which has no kit.
 - [x] A game that stays up between commands and takes pictures then (E); drawing without a window; an option's name instead of its number.
 
-- [x] The kit's own version is 0.2.0 with 0.25.0 (`package.json` and `GameKit.Version`). Raise it with every release that changes the kit.
+- [x] The Unity kit's own version is 0.3.0 with 0.26.0 (`package.json` and `GameKit.Version`), the Unreal kit's 0.2.0 (`OddAcreNetWatchr.uplugin`). Raise it with every release that changes the kit.
 
 From the Unity template's move to 0.25.0 (2027-01-02; its session's report, not checked here). For the next release:
 
@@ -42,7 +42,7 @@ From Firefly Row's move to 0.25.0 (2027-01-02; its session's report, compared he
   measured another one. The report calls that one NetWatchr's, but the kit draws nothing: most likely it is the game's own. To say in the guide: a test asks for what it measures by name.
 
 From Unreal 1's trial of the Unreal kit (2027-01-02; its session's report). One player with real clicks, keys and gamepad passed there in both builds, and its release has none of the kit.
-Its five faults are fixed, and what it missed is built (2027-01-02, not released; decisions below):
+Its five faults are fixed, and what it missed is built (0.26.0; decisions below):
 
 - [x] An event takes no time of its own, so what a game logged before the kit started gets the time the kit heard of it.
 - [x] Watchers hear nothing of a command another one ran: `commands.jsonl` has a `request` line, where that game's own telemetry sent a `command.run` event. Both kits are the same.
@@ -74,7 +74,7 @@ From a third Unity game's move to 0.25.0 (2027-01-02; its session's report, not 
 
 From a fourth Unity game's move to 0.25.0 (2027-01-02; its session's report, compared here with the code, nothing run):
 
-- [x] The kit couldn't hold a mouse button while the mouse moves, the only reason that game's puppet keeps its own hands. Built after 0.25.0 and not released: `hold mouse left`, then `point` or `turn`, then
+- [x] The kit couldn't hold a mouse button while the mouse moves, the only reason that game's puppet keeps its own hands. Built in 0.26.0: `hold mouse left`, then `point` or `turn`, then
   `let go` (in play tests `HoldMouse`, `Point`, `Turn`, `LetGo`). The game hasn't tried it.
 - [ ] A run stopped for taking too much memory keeps only its log. That game's old script also kept how the memory grew and what the threads were doing.
 - [ ] `see` needs the whole text of a line: `see "Tess Tanner"` fails on "Tess Tanner level 1 Mender". The error could name the closest match. The Unreal kit most likely needs the same.
@@ -89,18 +89,32 @@ From a sixth Unity game's move to 0.25.0 (2027-01-02; its session's report, comp
 
 - [ ] `drive` asked for 1920x1080 and the pictures were 3440x1440. NetWatchr only passes the size at the start (`-screen-width`, `-screen-height`), so the game's own saved display settings probably win; not checked.
   Keep the asked size, or say that the pictures have another.
-- [ ] `build --only server` and `--only linux-client` of a game without the kit make good builds and then fail: "missing NetWatchr's telemetry", with the name of an assembly that game never had. The name is guessed from
+- [x] `build --only server` and `--only linux-client` of a game without the kit make good builds and then fail: "missing NetWatchr's telemetry", with the name of an assembly that game never had. The name is guessed from
   the game's other assemblies (`GameProject.TelemetryAssembly`). The message should say to run `kit install`. See too whether a release that still has a game's own telemetry gets through because of the same wrong guess.
+  It did: 0.25.0 would have published one. Both are fixed (decisions below).
 
 From a seventh Unity game's move to 0.25.0 (2027-01-02; its session's report, compared here with the code, nothing run):
 
 - [ ] `see` passes while the words are still behind something black: that game fades in, `see` passed at 0.2 s and the picture at 0.8 s was still nearly black. Both kits look only for the words, and only `click` checks
   what hides them. `see` should wait until nothing plain covers them, and then `gone` has to agree with it. A fade made of a picture or a material stays unseen, as it is for `click`.
 
+From the Unreal template (2027-01-02; its handoff, compared here with the decisions and the code, nothing run):
+
+- [x] No release has the Unreal kit yet, so the template's CI can't run its button test. It uses the build of `e78ac2c` until 0.26.0.
+- [x] `build` can't make an Unreal game's Windows server, and `UnrealPackager` refuses a package with one in it. That follows the rule of 2026-12-26 ("No server should ever be Windows"). Matt's standard of
+  2027-01-01 replaced it: the one Server target is built for Linux, which is published, and for Windows, which the game starts for playing alone. Refuse one only where it doesn't belong, and correct what
+  the docs here still say. The template's next piece, playing alone, needs it.
+- Why a packaged game can take long to quit on its first start: most likely it waits for graphics pipelines still being made. The template's took 25 seconds beside a compile, with `Waited for PSO creation`
+  in its log, and under a second on a quiet computer without that line. One run of each. A game gets 30 seconds to quit, so 25 was close.
+
 Left out of `drive --players`, until Matt says so:
 
 - [ ] Players on a server in Unity games. There is no small networked Unity game here to prove it on.
 - [ ] Stopping, crashing or restarting a player or the server between steps (D), and pictures in slow motion, milliseconds after a key.
+
+Next, after 0.26.0:
+
+- [ ] The kit for Godot, with building, testing and starting Godot games (B3 in `PLAN.md`). Not started.
 
 Later, only when Matt says so:
 
@@ -200,7 +214,24 @@ it's next touched, and take it off this list.
 
 ## Decisions (newest first)
 
-- **2027-01-02 (not released):** what was left of Unreal 1's and Unreal 2's findings (Matt: build it all). Claude's choices:
+- **0.26.0 (2027-01-02):** the Unreal kit, two players, Unity 1's three requests (the entries below), and two things more (Matt: build all of it). Claude's choices:
+  - **An Unreal game can carry its own Windows server** for playing alone: `"builtInServer": true` in its `netwatchr.json`, and `build --only package` and `build --release` make it from the one Server
+    target and put it in `Server/` of the game's folder, as in a Unity game. Matt's standard of 2027-01-01 replaced the rule that no server is ever made for Windows. What stays: a networked server is a
+    Linux one, NetWatchr starts no other, and a Windows one in a game that doesn't say so is refused. One setting instead of a build of its own, so that a game never ships without its server, or with an old one.
+  - **Telemetry is found whatever it is called** (`TelemetryTrace`): by the option that every telemetry reads, `telemetrySessions`, and by the kits' names, in the code of every program, Unity and Unreal,
+    by `build`, `hand-over` and `release publish` alike. It was looked for under one guessed name, and not at all in an Unreal game's release folder. The words were in every development build looked at on this computer (five games and both test games)
+    and in none of the releases.
+  - A development build without telemetry says to run `kit install`. One with a telemetry of its own by another name is a good build now.
+  - Proven on `Tests/UnrealKit`, a development package: its title's "Alone" starts the server, which listens for players on 127.0.0.1 only and has no window; a wave pressed by key is counted by it; it is gone
+    when the game quits, and 2 seconds after the game is killed. Every telemetry check has a test, and the old CLI passed a pretend release that this one refuses.
+  - **Not proven:** a release (Shipping) with its own server. That compiles the engine once more, far over the 10 minutes a build may take on Matt's PC. The Unreal template's CI shows it first.
+  - Every development build of Unreal also opens a port for its own tracing, on all addresses (`Control listening on port` in its log). Not NetWatchr's, and the same in the game.
+  **What changes for games:**
+  - A game with the Unity kit 0.2.0 or the Unreal kit 0.1.0: `kit install`, commit the kit, and pin 0.26.0 in the same change. `kit check` fails on the older kit.
+  - A release that names `telemetrySessions` or a kit anywhere in its code fails. Keep what a game passes on to its own server inside the same `#if` as its telemetry.
+  - The Unreal template: `builtInServer`, then its game starts that server (`Kits/Unreal/README.md`).
+
+- **2027-01-02 (0.26.0):** what was left of Unreal 1's and Unreal 2's findings (Matt: build it all). Claude's choices:
   - **Two players** (`drive --players N`, 1 to 8): the game's Linux server in its container, then the players one after another, so they always join in the same order. Steps begin with `player1`,
     `player2`, `all` or `server`, and go in order: one player waits for the other with `see` or `wait`. With several players a step that doesn't say who is refused before anything starts.
   - **Every run has its own world.** The server saves in the run's folder, never in the project's `Saved`, and must say so in its hello, or no player joins.
@@ -216,7 +247,7 @@ it's next touched, and take it off this list.
   - `NetWatchr` calls a line of a stack trace no error any more, unless it is Unity's own `Debug:LogError`.
   **What changes for games:** nothing breaks. Both kits have to be installed again for the events and commands.
 
-- **2027-01-02 (not released):** what Unreal 1's trial of the kit found wrong. Each was seen on `Tests/UnrealKit` or has a test that fails on the old code. Claude's choices:
+- **2027-01-02 (0.26.0):** what Unreal 1's trial of the kit found wrong. Each was seen on `Tests/UnrealKit` or has a test that fails on the old code. Claude's choices:
   - **A game no longer waits for somebody's build.** Run with the engine, every Unreal game asked Unreal's build tool which platforms it has, and that waits for any build in progress: two clients
     were killed while they waited. NetWatchr starts them with `-Multiprocess`, which leaves that out, and `-MultiprocessSaveConfig`, so that they still save their settings. Six clients of six quit by
     themselves beside a compile, in runs of 14 seconds; one of four did before, in 12.
@@ -225,7 +256,7 @@ it's next touched, and take it off this list.
   - **The last step may quit the game,** such as a click on its own "Quit". It counts only as the last one, and only when the game ends without an error.
   - **What a build writes into a plugin** (`Binaries`, `Intermediate`) no longer makes a server be built again, or a build look old.
   - **A server on its own in a container** doesn't try to register where nobody looks, which cost it 2 seconds and an error.
-- **2027-01-02 (not released):** the first kit for Unreal (B2; Matt: the same steps, names and commands as the Unity kit, and real input). Its guide, and all that differs from Unity, is
+- **2027-01-02 (0.26.0):** the first kit for Unreal (B2; Matt: the same steps, names and commands as the Unity kit, and real input). Its guide, and all that differs from Unity, is
   `Kits/Unreal/README.md`. The kit's version is 0.1.0. Proven on `Tests/UnrealKit`. Claude's choices:
   - The game is drawn off the screen (`-RenderOffScreen`), not on a hidden desktop as Unity is: Unreal then has no window at all and a pointer of its own, so Matt's can't be touched by mistake.
     Steps are refused in any game that was started otherwise.
@@ -236,10 +267,10 @@ it's next touched, and take it off this list.
   - Left out until a game needs it: dragging, the wheel, and hands in a game's own engine tests.
   **What changes for games:** nothing breaks. An Unreal game with the kit can be driven. Unreal 2 could not at first: it is only played on a server (C, built the same day).
 
-- **2027-01-02 (not released):** two driven runs of one game that started in the same moment got the same folder, and played each other's game. `RunFolders` gives each its own now, for Unity
+- **2027-01-02 (0.26.0):** two driven runs of one game that started in the same moment got the same folder, and played each other's game. `RunFolders` gives each its own now, for Unity
   too. Found by starting four at once.
 
-- **2027-01-02 (not released):** Unity 1's three bigger requests (Matt: all three, in the release after 0.25.0). Proven on `Tests/UnityKit`, in a built game, a release and play tests. Claude's choices:
+- **2027-01-02 (0.26.0):** Unity 1's three bigger requests (Matt: all three, in the release after 0.25.0). Proven on `Tests/UnityKit`, in a built game, a release and play tests. Claude's choices:
   - `hold` and `let go` are steps of their own, beside the steps with a time. `press` finds an action by its name among those the game listens to, and presses what it is bound to now.
   - A release is played as a copy with the kit beside it. An untouched one hears neither mouse nor keys on a hidden desktop, and photographing it from outside would be a second way for everything.
   - A game stays up for as long as the command that started it runs. A hidden program of its own would have been left behind sooner or later.

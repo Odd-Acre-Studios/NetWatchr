@@ -1,4 +1,6 @@
 {
   // The small Unreal game that NetWatchr's own commands are tried on.
-  "checks": []
+  "checks": [],
+  // The title's Alone starts it.
+  "builtInServer": true
 }

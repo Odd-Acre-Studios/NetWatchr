@@ -1,7 +1,7 @@
 {
   "FileVersion": 3,
   "Version": 1,
-  "VersionName": "0.1.0",
+  "VersionName": "0.2.0",
   "FriendlyName": "NetWatchr kit",
   "Description": "NetWatchr's part of a game: telemetry, a player's hands and pictures. Development builds only. NetWatchr installs it; never change it in a game.",
   "Category": "Odd Acre Studios",

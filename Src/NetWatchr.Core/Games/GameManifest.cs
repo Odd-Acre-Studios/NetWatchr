@@ -31,6 +31,12 @@ public sealed record GameManifest(IReadOnlySet<string> Checks, string? Tooling =
     /// </summary>
     public IReadOnlyList<string> DevelopmentOnly { get; init; } = [];
 
+    /// <summary>
+    /// Unreal: whether the packaged Windows game carries its own dedicated server for playing alone (<c>"builtInServer": true</c>; Matt, 2027-01-01). A Unity game says
+    /// it by declaring a server part in <c>architecture/modules.json</c>.
+    /// </summary>
+    public bool BuiltInServer { get; init; }
+
     public const int DefaultWidth = 1600;
     public const int DefaultHeight = 900;
 
@@ -93,6 +99,14 @@ public sealed record GameManifest(IReadOnlySet<string> Checks, string? Tooling =
                     return (null, FileName + ": window must be { \"width\": 640 to 7680, \"height\": 360 to 4320 }");
             }
 
+            bool builtInServer = false;
+            if (root.TryGetProperty("builtInServer", out JsonElement builtIn))
+            {
+                if (builtIn.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
+                    return (null, FileName + ": builtInServer must be true or false");
+                builtInServer = builtIn.GetBoolean();
+            }
+
             List<string> dotnetTests = [];
             if (root.TryGetProperty("dotnetTests", out JsonElement folders))
             {
@@ -114,7 +128,7 @@ public sealed record GameManifest(IReadOnlySet<string> Checks, string? Tooling =
                     return (null, FileName + ": developmentOnly must be a list of names in the game's code, such as DebugPanel");
                 developmentOnly.AddRange(names.EnumerateArray().Select(each => each.GetString()!));
             }
-            return (new GameManifest(checks, tooling, width, height, onServer) { DotnetTests = dotnetTests, DevelopmentOnly = developmentOnly }, null);
+            return (new GameManifest(checks, tooling, width, height, onServer) { DotnetTests = dotnetTests, DevelopmentOnly = developmentOnly, BuiltInServer = builtInServer }, null);
         }
     }
 

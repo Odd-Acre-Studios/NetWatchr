@@ -40,6 +40,23 @@ public sealed class UnityBuildTests
         (development ? without : with).Should().Contain("NetWatchr's telemetry");
     }
 
+    /// <summary>
+    /// A game's own telemetry had a name of its own: a release with it passed, and a good development build was refused for a name that never was (2027-01-02).
+    /// </summary>
+    [Fact]
+    public void TelemetryIsKnownWhateverItIsCalled()
+    {
+        Program("Win64", ".exe", "X.Own");
+        Program("LinuxServer", ".x86_64");
+        string own = Path.Combine("G", "Build", "Win64", "Example_Data", "Managed", "X.Own.dll");
+        UnityBuildCheck.Problem(Game, BuildKind.Release, _workspace).Should().BeNull();
+        UnityBuildCheck.Problem(Game, BuildKind.LinuxServer, _workspace).Should().Contain("kit install").And.NotContain("X.Tooling");
+        _workspace.Disk[own] = "reads -telemetrySessions";
+        UnityBuildCheck.Problem(Game, BuildKind.Release, _workspace).Should().Contain("telemetry (X.Own.dll); it must not");
+        UnityBuildCheck.Problem(Game, BuildKind.Development, _workspace).Should().BeNull();
+        UnityBuildCheck.Problem(Game with { HasKit = true }, BuildKind.Development, _workspace).Should().Contain("missing NetWatchr's kit");
+    }
+
     [Fact]
     public void AnIl2CppBuildIsReadFromItsListOfNames()
     {

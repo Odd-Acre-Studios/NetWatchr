@@ -97,6 +97,18 @@ public sealed class HandoversTests : IDisposable
     }
 
     [Fact]
+    public void AnUnrealReleaseWithTelemetryIsNeverHandedOver()
+    {
+        GameProject raid = _game with { Engine = GameEngine.Unreal, ProjectName = "Raid" };
+        Write("game/Build/Release/RaidClient.exe", "starts the other");
+        string program = Write("game/Build/Release/Raid/Binaries/Win64/RaidClient-Win64-Shipping.exe", "x");
+        File.WriteAllText(program, "x-telemetrySessions=", System.Text.Encoding.Unicode);
+        Ours().Give(raid, HandoverFor.Release).Said.Should().ContainSingle().Which.Should().Contain("contains NetWatchr's telemetry");
+        File.WriteAllText(program, "x");
+        Ours().Give(raid, HandoverFor.Release).Hash.Should().NotBeNull();
+    }
+
+    [Fact]
     public void ACheckKeepsEachThingInItsPlace()
     {
         foreach (string build in new[] { "LinuxServer", "LinuxClient" })

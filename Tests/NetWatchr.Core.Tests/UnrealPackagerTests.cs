@@ -32,11 +32,13 @@ public sealed class UnrealPackagerTests
 
     private void Stage(IReadOnlyList<string> arguments)
     {
-        bool server = arguments.Contains("-server");
+        bool server = arguments.Contains("-server"), windows = arguments.Contains("-serverplatform=Win64");
         // Unreal says in a program's name how it was compiled, unless that is Development.
-        string target = server ? "RaidServer" + (arguments.Contains("-serverconfig=Shipping") ? "-Linux-Shipping" : "") : arguments.Single(each => each.StartsWith("-target=", StringComparison.Ordinal))["-target=".Length..];
-        string folder = Path.Combine("G", "Saved", "StagedBuilds", server ? "LinuxServer" : arguments.Contains("-client") ? "WindowsClient" : "Windows");
-        _workspace.Disk[Path.Combine(folder, "Raid", "Binaries", server ? "Linux" : "Win64", target + (server ? "" : arguments.Contains("-clientconfig=Shipping") ? "-Win64-Shipping.exe" : ".exe"))] = _program;
+        string target = server ? "RaidServer" + (arguments.Contains("-serverconfig=Shipping") ? (windows ? "-Win64-Shipping" : "-Linux-Shipping") : "") : arguments.Single(each => each.StartsWith("-target=", StringComparison.Ordinal))["-target=".Length..];
+        string folder = Path.Combine("G", "Saved", "StagedBuilds", server ? windows ? "WindowsServer" : "LinuxServer" : arguments.Contains("-client") ? "WindowsClient" : "Windows");
+        // Unreal empties it first.
+        _workspace.DeleteFolder(folder);
+        _workspace.Disk[Path.Combine(folder, "Raid", "Binaries", server && !windows ? "Linux" : "Win64", target + (server ? windows ? ".exe" : "" : arguments.Contains("-clientconfig=Shipping") ? "-Win64-Shipping.exe" : ".exe"))] = _program;
         _workspace.Disk[Path.Combine(folder, "Manifest_UFSFiles_X.txt")] = "Raid/Content/World/Maps/Town.umap\t2027";
     }
 
@@ -168,7 +170,35 @@ public sealed class UnrealPackagerTests
             }
             return 0;
         };
-        (await Build(BuildKind.Release)).Message.Should().Contain("none ever runs on Windows");
+        (await Build(BuildKind.Release)).Message.Should().Contain("builtInServer");
+    }
+
+    /// <summary><b>What breaks if this fails:</b> nobody can play alone: the game starts a server that isn't there, or one from an older build.</summary>
+    [Theory]
+    [InlineData(BuildKind.Packaged, "WindowsClient", "Development", "RaidServer.exe")]
+    [InlineData(BuildKind.Release, "Release", "Shipping", "RaidServer-Win64-Shipping.exe")]
+    public async Task AGameThatStartsItsOwnServerHasItInItsFolder(BuildKind kind, string folder, string configuration, string program)
+    {
+        GameProject alone = Game with { Manifest = GameManifest.Parse("""{ "builtInServer": true }""").Manifest! };
+        BuildResult result = await Build(kind, alone);
+        result.Message.Should().Contain("The Windows game with its own server (" + configuration);
+        result.Logs.Should().HaveCount(6);
+        _workspace.Ran.Should().HaveCount(6);
+        _workspace.Ran[0].Arguments.Should().Contain("-targetplatform=WindowsServer");
+        _workspace.Ran[1].Arguments.Should().StartWith(["RaidServer", "Win64", configuration]);
+        _workspace.Ran[2].Arguments.Should().Contain(["-server", "-noclient", "-serverplatform=Win64", "-serverconfig=" + configuration]);
+        string server = Path.Combine("G", "Build", folder, "Server", "Raid", "Binaries", "Win64", program);
+        _workspace.Disk.Should().ContainKey(server);
+
+        // Once more: the staged game still has the last one in it, which is no server of somebody else's.
+        (await Build(kind, alone)).Succeeded.Should().BeTrue();
+        _workspace.Disk.Should().ContainKey(server);
+        (await Build(kind)).Succeeded.Should().BeTrue();
+        _workspace.Disk.Should().NotContainKey(server);
+        (await Build(BuildKind.LinuxServer, alone)).Succeeded.Should().BeTrue("a networked server stays a Linux one");
+
+        _workspace.Disk.Remove(Path.Combine("G", "Source", "RaidServer.Target.cs"));
+        (await Build(kind, alone)).Message.Should().Contain("has no server");
     }
 
     /// <summary><b>What breaks if this fails:</b> players get a game that anybody can steer from outside, or a development game can't be driven and nobody knows why.</summary>
@@ -183,6 +213,8 @@ public sealed class UnrealPackagerTests
         (await Build(BuildKind.Packaged, withKit)).Succeeded.Should().BeTrue();
         _program = "a OddAcreNetWatchr, as the compiler writes it";
         (await Build(release, Game)).Message.Should().Contain("it must not", "a kit somebody took out of the project may still be in the program");
+        _program = "a game's own, which reads -telemetrySessions=";
+        (await Build(release, Game)).Message.Should().Contain("contains NetWatchr's telemetry");
         _program = "nothing";
         (await Build(release, withKit)).Succeeded.Should().BeTrue();
         (await Build(BuildKind.LinuxServer, withKit)).Message.Should().Contain("has no kit in it, though the game does");

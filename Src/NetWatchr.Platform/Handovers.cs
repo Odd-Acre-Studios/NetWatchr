@@ -92,7 +92,10 @@ public sealed class Handovers(string? shared, string? repository, string? run, T
 
         string folder = Path.Combine(game.Folder, Handover.Parts(game, what)[0]);
         string[] programs = Directory.Exists(folder) ? Directory.GetFiles(folder, what == HandoverFor.Release ? "*.exe" : game.ProjectName + "Server*", SearchOption.AllDirectories) : [];
-        return programs.Length == 0 ? "there is no program in " + folder + ". Build it first." : null;
+        if (programs.Length == 0)
+            return "there is no program in " + folder + ". Build it first.";
+        return what == HandoverFor.Release && TelemetryTrace.Find(workspace.Files(folder, "*"), workspace.ReadBytes) is { } telemetry
+            ? "the release contains NetWatchr's telemetry (" + telemetry + "); it must not." : null;
     }
 
     /// <summary>Another runner may be removing the same one, which is no reason to fail.</summary>

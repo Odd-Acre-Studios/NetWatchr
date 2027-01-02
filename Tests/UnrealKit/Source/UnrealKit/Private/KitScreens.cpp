@@ -107,6 +107,7 @@ void SKitScreens::Title(const FString& Save)
 	Put(Button(TEXT("Fade")), {350.0, 30.0}, Size);
 	Put(SNew(SPaintedSign).First(TEXT("Painted map")).Second(TEXT("Painted bag")).OnChosen(OnChosen), {-350.0, 0.0}, {300.0, 100.0});
 	Put(SNew(SPaintedSign).Shy(true).First(TEXT("Shy map")).Second(TEXT("Shy bag")).OnChosen(OnChosen), {-350.0, 150.0}, {300.0, 100.0});
+	Put(Button(TEXT("Alone")), {-350.0, -150.0}, Size);
 	Put(Button(TEXT("Quit")), {350.0, 150.0}, Size);
 	// A heading that says what a button says, and a button that stands under a plain color that lets the mouse through.
 	Put(Say(TEXT("Credits")), {350.0, -150.0}, Size);

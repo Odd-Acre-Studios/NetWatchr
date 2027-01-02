@@ -47,7 +47,7 @@ game's content (places, enemies, gear) stays in its F1 commands.
 device sends it, never the method behind it. F1 commands are for setting up. It stays headless: devices that exist only
 inside the engine, or a hidden Windows desktop. Never Matt's own mouse or keyboard, no window on the screen, no sound. If
 an engine can't do both, tell Matt instead of dropping one. Piece A didn't meet this: the first Unreal game's
-`screen.click` went straight to the widget. That was taken out before 0.24.0. Since B2 (not released) an Unreal game with the kit is pressed for real.
+`screen.click` went straight to the widget. That was taken out before 0.24.0. Since B2 (0.26.0) an Unreal game with the kit is pressed for real.
 
 **The games adapt to NetWatchr, not the other way around** (Matt, 2027-01-01: "I want stable and extensible tooling. I am not
 just moving my tech debt around"). One right way per job: no option, fallback or special case that only saves a game some work.
@@ -69,7 +69,7 @@ games each wrote their own, and there are three different kinds of "hands" that 
 - One name per thing. A picture is the kit's step `shot`, not an F1 command any more, and `app.quit` is the kit's.
 - The same hands press in a game's own play tests, inside the engine's test runner. No game keeps hands of its own for tests.
 - **`drive` needs the kit** (Matt, 2027-01-02: clicks through F1 commands, `--saves` and a second name for a picture never ship). Since 0.24.0 a
-  Unity game with the kit can be driven, and since B2 (not released) an Unreal one. Any other game is refused in one sentence.
+  Unity game with the kit can be driven, and since B2 (0.26.0) an Unreal one. Any other game is refused in one sentence.
 - The kit compiles only into development builds, as telemetry does now: a release opens no port and takes no orders. Settled
   2027-01-02: Windows can't press keys in an untouched release build on a hidden desktop, since Unity reads its devices directly and those only reach
   the desktop that is shown. So `drive --release` plays a copy of the release with the kit put beside the game's own, unchanged files.
@@ -87,10 +87,14 @@ The pieces, one at a time, each shown to Matt before the next:
   is small, so that a real game tries it early. Still to do: Unity 1, by its own agent, then the Unity template, whose `Hands.cs` the kit's
   hands replace, in its play tests too; and what the README lists as missing, when a game needs it.
 - [ ] **B2. The kit for Unreal**, the same way (`Kits/Unreal/README.md`, which lists what differs from Unity). The first version was built and proven on
-  2027-01-02 on the small Unreal game here (`Tests/UnrealKit`); not released. It presses inside the engine, off screen, with the pointer really moving there. Unreal 1's agent
+  2027-01-02 on the small Unreal game here (`Tests/UnrealKit`; 0.26.0). It presses inside the engine, off screen, with the pointer really moving there. Unreal 1's agent
   has tried it, and its faults are fixed, and what it missed is built. Still to do: Unreal 2, which is only played on a server (C, built now).
-- [ ] **B3. The kit for Godot.** Nothing waits for it: there is no Godot game yet and that template is empty. It is proven on a small project in this repo's
+- [ ] **B3. The kit for Godot.** First after 0.26.0 (the Standards session, for Matt, 2027-01-02). There is a Godot game now, called Godot 1 here: Godot 4.8 with C#, one player, no
+  network code. It has hands of its own with the same step words, a log with a hook for the kit, and a launcher for a hidden desktop. Its session is asked to write down in its `docs/NETWATCHR.md` what Godot
+  does differently. Building, testing and starting Godot games belong to this piece, and the Godot template comes from it. That game changes only through its own agent. It is proven on a small project in this repo's
   tests, and again on the first real game.
+- **Long proofs** (the Standards session, for Matt, 2027-01-02): no build of more than about 10 minutes runs on Matt's PC. A long Unreal proof, such as the first server of a kind, which compiles the
+  engine too, runs in the CI of the Unreal template, which is private. This repo is public, so it gets no runners of our own.
 - [ ] **S. The scripts every game has a copy of**, in this order (Matt, 2027-01-01): the checks (US English, architecture, build limits), then
   tests, then building, then handing over a build and the version bump, then release check, release setup and publishing. See the next
   section. This is step 2 of the plan, for games. The three checks were built on 2027-01-02 (0.25.0): `spelling`, `architecture`
@@ -100,11 +104,11 @@ The pieces, one at a time, each shown to Matt before the next:
   Scripts that need C to F go when those pieces are there.
   The kit and the new architecture check have to come in one change: seven Unity projects' own script refuses any assembly in `Packages/`, so it
   fails as soon as the kit is installed (tried 2027-01-02).
-- [x] **C. Players on a Linux server**, each with their own steps. Built for Unreal 2027-01-02 (not released): `drive --players`, and `--from` for an earlier run's saves. Unity is left: no small networked Unity game to prove it on. The server runs in its container (`Launcher` does that already)
+- [x] **C. Players on a Linux server**, each with their own steps. Built for Unreal 2027-01-02 (0.26.0): `drive --players`, and `--from` for an earlier run's saves. Unity is left: no small networked Unity game to prove it on. The server runs in its container (`Launcher` does that already)
   with a world of its own, never the project's. Steps for the server too, and players who wait for each other.
 - [ ] **D. Checks by playing:** say what has to be true (an event, with its values, so often, before a time), and stop, crash or
   restart a process between steps. Exit code 0 only if everything held.
-- [x] **E. A game that stays up between lists of steps**, for whoever decides the next step from the last picture. Built 2027-01-02 (not released): `drive --stay`, `--more`, `--quit`.
+- [x] **E. A game that stays up between lists of steps**, for whoever decides the next step from the last picture. Built 2027-01-02 (0.26.0): `drive --stay`, `--more`, `--quit`.
 - [ ] **F. Measuring:** the same steps with different numbers, and a table of what the game measured.
 
 Two more that need B, and Matt's word before they start:

@@ -8,6 +8,7 @@
 #include "Engine/World.h"
 #include "EnhancedInputComponent.h"
 #include "EnhancedInputSubsystems.h"
+#include "HAL/PlatformProcess.h"
 #include "Greeting.h"
 #include "IPAddress.h"
 #include "InputAction.h"
@@ -18,8 +19,23 @@
 #include "Misc/FileHelper.h"
 #include "Misc/Parse.h"
 #include "Misc/Paths.h"
+#include "SocketSubsystem.h"
+#include "Sockets.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogKitGame, Log, All);
+
+namespace
+{
+	int32 FreePort()
+	{
+		ISocketSubsystem* Sockets = ISocketSubsystem::Get(PLATFORM_SOCKETSUBSYSTEM);
+		const TSharedRef<FInternetAddr> Address = Sockets->CreateInternetAddr();
+		Address->SetLoopbackAddress();
+		Address->SetPort(0);
+		const FUniqueSocket Probe = Sockets->CreateUniqueSocket(NAME_DGram, TEXT("KitFreePort"), Address->GetProtocolType());
+		return Probe && Probe->Bind(*Address) ? Probe->GetPortNo() : 0;
+	}
+}
 
 // The player
 
@@ -147,6 +163,10 @@ void UKitGameInstance::OnStart()
 	{
 		Saves = FPaths::ProjectSavedDir() / TEXT("Names");
 	}
+	if (FParse::Value(FCommandLine::Get(), TEXT("-player="), PlayerProcess))
+	{
+		Watching = FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateUObject(this, &UKitGameInstance::WatchPlayer), 0.5f);
+	}
 	Waiting = FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateUObject(this, &UKitGameInstance::BeginScreens));
 }
 
@@ -164,11 +184,20 @@ bool UKitGameInstance::BeginScreens(float)
 	}
 	UGameViewportClient* View = GetGameViewportClient();
 	// What is on the screen goes away when a game joins a server.
-	if (!View || !GetFirstLocalPlayerController() || (GetWorldContext() && GetWorldContext()->PendingNetGame))
+	const bool bAlone = OwnServer.IsValid();
+	if (!View || (bAlone && GetWorld()->GetNetMode() != NM_Client) || !GetFirstLocalPlayerController() || (GetWorldContext() && GetWorldContext()->PendingNetGame))
 	{
 		return true;
 	}
-	StartKit(GetWorld()->GetNetMode() == NM_Client ? TEXT("client") : TEXT("local"));
+	if (!bAlone)
+	{
+		StartKit(GetWorld()->GetNetMode() == NM_Client ? TEXT("client") : TEXT("local"));
+	}
+	// The title it was on when it joined its own server.
+	if (Screens)
+	{
+		View->RemoveViewportWidgetContent(Screens.ToSharedRef());
+	}
 	SAssignNew(Screens, SKitScreens).OnChosen(FKitSaid::CreateUObject(this, &UKitGameInstance::Choose)).OnNamed(FKitSaid::CreateUObject(this, &UKitGameInstance::Play));
 	View->AddViewportWidgetContent(Screens.ToSharedRef());
 	ShowTitle();
@@ -178,6 +207,8 @@ bool UKitGameInstance::BeginScreens(float)
 void UKitGameInstance::Shutdown()
 {
 	FTSTicker::RemoveTicker(Waiting);
+	FTSTicker::RemoveTicker(Watching);
+	FPlatformProcess::CloseProc(OwnServer);
 #if !UE_BUILD_SHIPPING && !UE_BUILD_TEST
 	Kit.Reset();
 #endif
@@ -216,6 +247,46 @@ void UKitGameInstance::StartKit(const FString& Role)
 #endif
 }
 
+/** Starts the server that lies in the game's own folder, which only this computer can reach, and joins it. */
+bool UKitGameInstance::PlayAlone()
+{
+	const FString Program = FPaths::ConvertRelativePathToFull(FPaths::ProjectDir() / TEXT("../Server/UnrealKit/Binaries/Win64/UnrealKitServer"))
+		+ (UE_BUILD_SHIPPING ? TEXT("-Win64-Shipping.exe") : TEXT(".exe"));
+	const int32 Port = FreePort();
+	if (OwnServer.IsValid() || Port == 0 || !FPaths::FileExists(Program))
+	{
+		return false;
+	}
+	const FString Folder = FPaths::ConvertRelativePathToFull(Saves / TEXT("Alone"));
+	FString Arguments = FString::Printf(TEXT("UnrealKit -player=%u -port=%d -multihome=127.0.0.1 -saveFolder=\"%s\" -abslog=\"%s\" -unattended"),
+		FPlatformProcess::GetCurrentProcessId(), Port, *Folder, *(Folder / TEXT("server.log")));
+#if !UE_BUILD_SHIPPING && !UE_BUILD_TEST
+	if (FString Sessions; FParse::Value(FCommandLine::Get(), TEXT("-telemetrySessions="), Sessions))
+	{
+		Arguments += FString::Printf(TEXT(" -telemetrySessions=\"%s\""), *Sessions);
+	}
+#endif
+	OwnServer = FPlatformProcess::CreateProc(*Program, *Arguments, true, true, true, nullptr, 0, nullptr, nullptr);
+	if (!OwnServer.IsValid())
+	{
+		return false;
+	}
+	GetFirstLocalPlayerController()->ClientTravel(FString::Printf(TEXT("127.0.0.1:%d"), Port), TRAVEL_Absolute);
+	Waiting = FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateUObject(this, &UKitGameInstance::BeginScreens));
+	return true;
+}
+
+/** On the game's own server: it ends when the game does, however that ended. */
+bool UKitGameInstance::WatchPlayer(float)
+{
+	if (FPlatformProcess::IsApplicationRunning(PlayerProcess))
+	{
+		return true;
+	}
+	FPlatformMisc::RequestExit(false);
+	return false;
+}
+
 void UKitGameInstance::ShowTitle()
 {
 	bPlaying = false;
@@ -241,6 +312,13 @@ void UKitGameInstance::Choose(const FString& What)
 	else if (What == TEXT("Quit"))
 	{
 		FPlatformMisc::RequestExit(false);
+	}
+	else if (What == TEXT("Alone"))
+	{
+		if (!PlayAlone())
+		{
+			Screens->Note(TEXT("There is no server here"));
+		}
 	}
 	else if (What == TEXT("New game"))
 	{
