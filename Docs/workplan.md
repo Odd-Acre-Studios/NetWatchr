@@ -80,6 +80,11 @@ From a fourth Unity game's move to 0.25.0 (2027-01-02; its session's report, com
 - [ ] `see` needs the whole text of a line: `see "Tess Tanner"` fails on "Tess Tanner level 1 Mender". The error could name the closest match. The Unreal kit most likely needs the same.
 - [ ] `drive` warns that the build is old when only a test file has changed.
 
+From a fifth Unity game's move to 0.25.0 (2027-01-02; its session's report, compared here with the code, nothing run):
+
+- [ ] The right-hand Ctrl, Shift and Alt have no name in either kit: `ctrl`, `shift` and `alt` are the left ones. That game's talk key is right Ctrl, so neither `drive` nor its play tests can press it by name.
+- [ ] `release publish --dry-run` says it would upload to a target that isn't `user/game`. The real upload refuses it before anything is sent (`ReleaseRules.NotHere`); only the dry run leaves that check out. It should check a target that is set, and still run where none is.
+
 Left out of `drive --players`, until Matt says so:
 
 - [ ] Players on a server in Unity games. There is no small networked Unity game here to prove it on.
