@@ -19,7 +19,7 @@ namespace OddAcre.NetWatchr
     /// Nobody has clicked on a window nobody can see, so the game is told not to mind: what a game does when it loses the focus
     /// can't be tested with these.
     /// </remarks>
-    public sealed class Hands : IDisposable
+    public sealed partial class Hands : IDisposable
     {
         private const float Moment = 0.05f;
         private const int MovesPerWay = 8;
@@ -36,6 +36,7 @@ namespace OddAcre.NetWatchr
         private readonly Keyboard? _keyboard;
         private Gamepad? _pad;
         private GamepadState _held;
+        private readonly HashSet<MouseButton> _buttons = new HashSet<MouseButton>();
         private Vector2 _at;
 #if UNITY_EDITOR
         private readonly InputSettings.EditorInputBehaviorInPlayMode _editorBefore;
@@ -82,6 +83,7 @@ namespace OddAcre.NetWatchr
 
         public void Dispose()
         {
+            InputSystem.onBeforeUpdate -= TurnOn;
             foreach (InputDevice device in _added)
             {
                 InputSystem.RemoveDevice(device);
@@ -173,8 +175,9 @@ namespace OddAcre.NetWatchr
             for (int i = 1; i <= MovesPerWay; i++)
             {
                 Vector2 next = Vector2.Lerp(from, to, i / (float)MovesPerWay);
-                InputSystem.QueueStateEvent(Mouse, new MouseState { position = next, delta = next - _at });
+                Vector2 way = next - _at;
                 _at = next;
+                InputSystem.QueueStateEvent(Mouse, Mice(way));
                 yield return null;
             }
             yield return Hold(Moment);
@@ -202,20 +205,10 @@ namespace OddAcre.NetWatchr
         /// <summary>Presses a key, or several at once (<c>shift+w</c>), holds them for so long, and lets go.</summary>
         public IEnumerator Key(string names, float seconds = Moment)
         {
-            IReadOnlyList<(Key Key, int Code)> keys = KeyNames.Keys(names, Keyboard);
-            foreach ((Key key, int code) in keys)
-            {
-                _keys.Add(key);
-                OwnWindow.Press(code, true);
-            }
-            InputSystem.QueueStateEvent(Keyboard, new KeyboardState(_keys.ToArray()));
+            Action<bool> grip = KeyGrip(names);
+            grip(true);
             yield return Hold(seconds);
-            foreach ((Key key, int code) in keys)
-            {
-                _keys.Remove(key);
-                OwnWindow.Press(code, false);
-            }
-            InputSystem.QueueStateEvent(Keyboard, new KeyboardState(_keys.ToArray()));
+            grip(false);
             yield return Hold(Moment);
         }
 
@@ -303,10 +296,34 @@ namespace OddAcre.NetWatchr
 
         private IEnumerator Press(MouseButton button)
         {
-            InputSystem.QueueStateEvent(Mouse, new MouseState { position = _at }.WithButton(button));
+            Button(button, true);
             yield return Hold(Moment);
-            InputSystem.QueueStateEvent(Mouse, new MouseState { position = _at });
+            Button(button, false);
             yield return Hold(Moment);
+        }
+
+        private void Button(MouseButton button, bool isDown)
+        {
+            if (isDown && !_buttons.Add(button))
+            {
+                throw new HandsFailedException("the mouse's " + button + " button is held already");
+            }
+            if (!isDown)
+            {
+                _buttons.Remove(button);
+            }
+            InputSystem.QueueStateEvent(Mouse, Mice(Vector2.zero));
+        }
+
+        /// <summary>The mouse where it is, with the buttons that are down, moving this way.</summary>
+        private MouseState Mice(Vector2 way)
+        {
+            MouseState state = new MouseState { position = _at, delta = way };
+            foreach (MouseButton button in _buttons)
+            {
+                state = state.WithButton(button);
+            }
+            return state;
         }
 
         private static string? Reach(string words, out Vector2 at)

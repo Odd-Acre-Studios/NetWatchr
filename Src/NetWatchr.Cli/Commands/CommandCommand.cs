@@ -25,7 +25,7 @@ internal sealed class CommandCommand : Command<CommandCommand.Settings>
         public string? Name { get; init; }
 
         [CommandOption("--arg <NAME=VALUE>")]
-        [Description("An argument, as name=value (whole numbers); repeat for more.")]
+        [Description("An argument, as name=value (a whole number, or the name of an option); repeat for more.")]
         public string[] Arguments { get; init; } = [];
 
         [CommandOption("--folder <FOLDER>")]
@@ -35,16 +35,16 @@ internal sealed class CommandCommand : Command<CommandCommand.Settings>
 
     public override int Execute(CommandContext context, Settings settings, CancellationToken cancellationToken)
     {
-        var values = new Dictionary<string, int>(StringComparer.Ordinal);
+        Dictionary<string, string> given = new(StringComparer.Ordinal);
         foreach (string argument in settings.Arguments)
         {
             string[] parts = argument.Split('=', 2);
-            if (parts.Length != 2 || !int.TryParse(parts[1], NumberStyles.Integer, CultureInfo.InvariantCulture, out int value))
+            if (parts.Length != 2)
             {
-                AnsiConsole.MarkupLine("[red]" + Markup.Escape("--arg " + argument + ": expected name=whole number.") + "[/]");
+                AnsiConsole.MarkupLine("[red]" + Markup.Escape("--arg " + argument + ": expected name=value.") + "[/]");
                 return 1;
             }
-            values[parts[0]] = value;
+            given[parts[0]] = parts[1];
         }
         using var monitor = new SessionMonitor(new SessionDirectory(settings.Folder ?? SessionDirectory.Default), new TcpTelemetryConnector(),
             null, TimeProvider.System, Cli.Log());
@@ -64,13 +64,15 @@ internal sealed class CommandCommand : Command<CommandCommand.Settings>
             {
                 foreach (CommandInfo command in hello.Commands)
                 {
-                    string arguments = string.Join(", ", command.Args.Select(a => F($"{a.Name} {a.Min}-{a.Max} (default {a.Default})")));
+                    string arguments = string.Join(", ", command.Args.Select(a => a.HasNames
+                        ? a.Name + " " + string.Join(" | ", a.OptionNames) : F($"{a.Name} {a.Min}-{a.Max} (default {a.Default})")));
                     AnsiConsole.WriteLine(command.Name + "  [" + (command.RunsHere ? "here" : "server") + "]  " + command.Description
                         + (arguments.Length > 0 ? "  args: " + arguments : ""));
                 }
                 return 0;
             }
-            if (hello.Commands.FirstOrDefault(c => c.Name == settings.Name)?.Check(values) is { } wrong)
+            IReadOnlyDictionary<string, int> values = new Dictionary<string, int>();
+            if (hello.Commands.FirstOrDefault(c => c.Name == settings.Name)?.Read(given, out values) is { } wrong)
             {
                 AnsiConsole.MarkupLine("[red]" + Markup.Escape(wrong + ".") + "[/]");
                 return 1;

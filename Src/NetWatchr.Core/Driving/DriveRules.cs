@@ -1,3 +1,4 @@
+using System.Globalization;
 using NetWatchr.Core.Games;
 
 namespace NetWatchr.Core.Driving;
@@ -11,6 +12,18 @@ public sealed record DrivePlan(IReadOnlyList<DriveStep> Steps)
 
     /// <summary>More arguments for the game; <see cref="DriveRules.RunMark"/> in one stands for the run's folder.</summary>
     public IReadOnlyList<string> Extra { get; init; } = [];
+
+    /// <summary>The folder of a release's copy with the kit beside it (<see cref="ReleasePlay"/>); null plays the last development build.</summary>
+    public string? ReleaseFolder { get; init; }
+
+    /// <summary>Asked before every step: why nothing more may be done in the game, or null.</summary>
+    public Func<string?>? Trouble { get; init; }
+
+    /// <summary>Keeps the game up after the steps and takes more of them from here; null asks it to quit at once.</summary>
+    public IDriveOrders? Orders { get; init; }
+
+    /// <summary>A game that stays up quits by itself when nobody asked it anything for so long.</summary>
+    public TimeSpan Idle { get; init; } = TimeSpan.FromMinutes(30);
 
     /// <summary>How long the steps may take, from the moment the game can be asked things.</summary>
     public TimeSpan Most { get; init; } = TimeSpan.FromMinutes(5);
@@ -33,13 +46,17 @@ public static class DriveRules
     /// <summary>Where a game with the kit has to save, and says it does, before anything is done in it.</summary>
     public static string SavesFolder(string runFolder) => Path.Combine(runFolder, "saves");
 
+    /// <summary>The sheet of the pictures one order took from a game that stays up.</summary>
+    public static string SheetOf(int order) => "sheet-" + order.ToString(CultureInfo.InvariantCulture) + ".png";
+
     public static string PicturesFolder(string runFolder) => Path.Combine(runFolder, "shots");
 
     /// <summary>Why this game can't be driven, or null when it can.</summary>
-    public static string? Problem(GameProject game) =>
+    /// <param name="isRelease">A release gets the kit from NetWatchr, so the game needn't have it.</param>
+    public static string? Problem(GameProject game, bool isRelease = false) =>
         game.Engine != GameEngine.Unity ? "NetWatchr can't drive " + game.Engine + " games yet: its kit, which has the hands, is only for Unity so far."
             : game.Manifest.SinglePlayerOnServer ? "NetWatchr can't drive a game that is only played on a server yet."
-            : !game.HasKit ? "This game doesn't have NetWatchr's kit, which has the hands. Put it in with netwatchr-cli kit install, then build the game."
+            : !game.HasKit && !isRelease ? "This game doesn't have NetWatchr's kit, which has the hands. Put it in with netwatchr-cli kit install, then build the game."
             : null;
 
     public static string Filled(string argument, string runFolder) => argument.Replace(RunMark, runFolder.Replace('\\', '/'), StringComparison.Ordinal);

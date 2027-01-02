@@ -74,6 +74,19 @@ public static class KitFiles
         return null;
     }
 
+    /// <summary>Writes the kit's own code to a folder, for a release that doesn't have it, and returns the files.</summary>
+    internal static List<string> WriteSources(string folder)
+    {
+        Directory.CreateDirectory(folder);
+        List<string> files = [];
+        foreach ((string name, byte[] bytes) in Ours.Value.Where(each => each.Key.StartsWith("Runtime/", StringComparison.Ordinal) && each.Key.EndsWith(".cs", StringComparison.Ordinal)))
+        {
+            files.Add(Path.Combine(folder, Path.GetFileName(name)));
+            File.WriteAllBytes(files[^1], bytes);
+        }
+        return files;
+    }
+
     private static IEnumerable<string> Others(string folder) =>
         Directory.Exists(folder)
             ? Directory.EnumerateFiles(folder, "*", SearchOption.AllDirectories).Select(each => Path.GetRelativePath(folder, each).Replace('\\', '/'))

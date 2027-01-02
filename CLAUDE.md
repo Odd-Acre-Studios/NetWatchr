@@ -52,7 +52,8 @@ dotnet run --project Src/NetWatchr.Cli -- run <game folder> [--build development
 dotnet run --project Src/NetWatchr.Cli -- command <process id or label> [name] [--arg name=value]...   # no name: list them
 dotnet run --project Src/NetWatchr.Cli -- play <game folder> [--skip-build] [--il2cpp] [--fullscreen] [--seed N] [--headless] [--no-wait]
     # Claude: only --headless, then read player-headless.log among the game's playtests and stop it with app.quit
-dotnet run --project Src/NetWatchr.Cli -- drive <game folder> ["steps"] [--file <steps file>] [--size WxH]
+dotnet run --project Src/NetWatchr.Cli -- drive <game folder> ["steps"] [--file <steps file>] [--size WxH] [--release]
+    # --stay keeps it up (run it in the background), then drive <game folder> "steps" --more, and --quit
     # one player where nobody sees or hears it: clicks, keys, waits, F1 commands, pictures on one sheet.
     # Only Unity games with the kit (Docs/PLAN.md, "Driving a game"; the steps are in Kits/Unity/README.md)
 dotnet run --project Src/NetWatchr.Cli -- kit install|check <game folder>   # NetWatchr's kit inside a Unity game

@@ -41,14 +41,36 @@ silent, and with its saves in the run's own folder. It stops at the first step t
 | `key w 1500`, `key shift+w 1500` | Presses, holds for so many milliseconds, lets go |
 | `type Ann` | Writes into the text field that has the focus |
 | `pad a`, `pad rt 800`, `stick left 0 100 800` | A gamepad's button, a trigger (`lt`, `rt`) pulled all the way, and a stick: across and up from -100 to 100, for so long |
+| `turn 300 0 1500` | The mouse turns for so long: across and down in pixels a second, up is less than zero |
+| `press confirm`, `press move:up pad 400` | One of the game's `InputAction`s by its name, on whatever key, mouse button or gamepad button it is set to now. One made of parts (`move`) needs the part |
+| `hold key shift+w`, `hold pad rt`, `hold stick left 0 100`, `hold mouse right`, `hold turn 300 0`, `hold action run` | The same, but it stays so while the next steps go on |
+| `let go`, `let go stick left` | Everything held, or one thing |
 | `see "Hello"`, `gone "Loading" 60` | Waits for words to appear or to go, 20 seconds unless it says otherwise |
 | `wait 2`, `wait ui.opened screen=title 30` | Waits for a time, or for one of the game's events since the last thing done. A field that is true or false is written `yes` or `no` |
 | `shot the title` | A picture. All of them end up on one sheet |
-| `money.give amount=5` | One of the game's F1 commands, to set something up. It proves nothing about playing |
+| `money.give amount=5`, `place.go place="The Old Mill"` | One of the game's F1 commands, to set something up: a number, or an option's name when the game gives the argument `Options`. It proves nothing about playing |
 
 A click on words fails, and says why, when they aren't on the screen, or are disabled, covered, hidden behind a plain color (a black
 fade, even one that lets the mouse through), take no click, or stand on two things. When a heading says the same as a button, the button is meant.
 Typing fails when no text field has the focus.
+
+### A game that stays up
+
+```bash
+netwatchr-cli drive <game> ["<steps>"] --stay    # keeps running for as long as the game is up: start it in the background
+netwatchr-cli drive <game> "<steps>" --more      # as often as needed; prints its pictures and a sheet of them
+netwatchr-cli drive <game> --quit                # comes back once the game is gone
+```
+
+What is held stays held between two lists, and events since the last thing done still count. A step that fails ends its own list, and the game stays up. It quits
+by itself after 30 minutes without being asked anything (`--idle`), and when the `--stay` command ends, however that ends. `--name` keeps several of one game apart.
+
+### A release build
+
+`--release` plays the last release that `build --release` made, which has no kit. NetWatchr copies it to the run's folder, compiles the kit against the
+copy's own files and puts it beside them. The game's own files are the release's, byte for byte, but for two lists in which Unity looks up what to load. The release itself isn't touched.
+It can press, see and take pictures. It has no F1 commands and no events to wait for: wait for words instead. A release made with IL2CPP can't be played this way.
+It has to read `-saveFolder` too. NetWatchr keeps a copy of the player's own saves while it plays, and stops and says so when one of them changes.
 
 **What the game has to do for that:**
 
@@ -69,11 +91,11 @@ They work in the editor in batch mode, without a window. A failure throws `Hands
 
 ## What it can't do yet
 
-- Drag, turn the wheel, or look around with the mouse.
-- Hold a stick or a key until something happens: each one is held for a time.
-- Hold the game still, or keep it up between two lists of steps.
+- Drag, or turn the wheel.
+- Hold the game still.
+- Press an action whose binding needs more than one key at once: `hold` one and press the other.
 - Type in play tests in the editor: it needs a built game with a window.
-- Play a release build, a server build, or anything on Linux or a Mac.
+- Play a release made with IL2CPP, a server build, or anything on Linux or a Mac.
 - Keep `PlayerPrefs` apart: they are in the registry, so a driven game shares them with a played one. What Unity remembers there about
   the window is put back after a run, unless two runs of one game overlap or NetWatchr is killed.
 - Notice a fade made of a picture or drawn by a shader: only a plain color counts as hiding something.

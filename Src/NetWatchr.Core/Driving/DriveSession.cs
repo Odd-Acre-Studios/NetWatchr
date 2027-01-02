@@ -38,6 +38,9 @@ public sealed class DriveSession(IProcessHost host, SessionMonitor monitor, Laun
 
     private readonly List<DrivePicture> _taken = [];
     private readonly Dictionary<int, long> _eventsBefore = [];
+    private readonly HashSet<string> _errorsTold = new(StringComparer.Ordinal);
+    private DateTimeOffset _began;
+    private DriveOrder? _quit;
 
     /// <param name="runFolder">The run's own folder (<see cref="DriveRules.RunFolder"/>), which the monitor reads the sessions of.</param>
     public async Task<DriveResult> RunAsync(GameProject game, DrivePlan plan, string runFolder, IProgress<string>? said, CancellationToken cancellationToken)
@@ -47,23 +50,19 @@ public sealed class DriveSession(IProcessHost host, SessionMonitor monitor, Laun
         using IGameProcess process = host.Start(spec);
         launcher.Track(process);
         said?.Report("Started " + game.Product + " where nobody sees it (process " + Text(process.Id) + ").");
-        string? problem = null;
-        try
+        ProcessState? player = null;
+        string? problem = await TryAsync(async () =>
         {
-            ProcessState player = await ReadyAsync(process, cancellationToken).ConfigureAwait(true);
+            player = await ReadyAsync(process, cancellationToken).ConfigureAwait(true);
             CheckSaves(player, runFolder);
-            CheckSteps(plan.Steps, player);
-            problem = await StepsAsync(plan, runFolder, process, player, said, cancellationToken).ConfigureAwait(true);
-        }
-        catch (DriveFailedException failed)
-        {
-            problem = failed.Message;
-        }
-        catch (OperationCanceledException)
-        {
-            problem = "It was stopped before its last step.";
-        }
+            _began = time.GetUtcNow();
+            return await StepsAsync(plan, plan.Steps, plan.Most, runFolder, process, player, said, cancellationToken).ConfigureAwait(true);
+        }).ConfigureAwait(true);
+        if (problem is null && plan.Orders is { } orders)
+            problem = await TryAsync(() => StayAsync(plan, orders, game, runFolder, process, player!, said, cancellationToken)).ConfigureAwait(true);
         string? left = await StopAsync(process, said).ConfigureAwait(true);
+        // Whoever asked it to quit may build it next, so they hear of it once its files are free.
+        _quit?.Done(new DriveResult(left, [], null, []));
         string? sheet = null;
         if (_taken.Count > 0)
         {
@@ -71,6 +70,66 @@ public sealed class DriveSession(IProcessHost host, SessionMonitor monitor, Laun
             pictures.WriteSheet(_taken, sheet);
         }
         return new DriveResult(problem ?? left, _taken, sheet, Errors(game, runFolder));
+    }
+
+    /// <summary>Keeps the game up and does what is asked of it, until it should quit. A step that fails ends its own order only.</summary>
+    private async Task<string?> StayAsync(DrivePlan plan, IDriveOrders orders, GameProject game, string runFolder, IGameProcess process, ProcessState player,
+        IProgress<string>? said, CancellationToken cancellationToken)
+    {
+        said?.Report("It stays up until it is asked to quit, or for " + Text((int)plan.Idle.TotalMinutes) + " minutes after the last thing asked of it.");
+        _errorsTold.UnionWith(Errors(game, runFolder));
+        DateTimeOffset until = time.GetUtcNow() + plan.Idle;
+        for (int count = 1; time.GetUtcNow() < until;)
+        {
+            if (process.HasExited)
+                throw ClosedByItself(process);
+            if (orders.Next() is not { } order)
+            {
+                await Task.Delay(Look, time, cancellationToken).ConfigureAwait(true);
+                continue;
+            }
+            if (order.IsQuit)
+            {
+                _quit = order;
+                return null;
+            }
+            int before = _taken.Count;
+            using CancellationTokenSource either = CancellationTokenSource.CreateLinkedTokenSource(order.Left, cancellationToken);
+            string? problem = await TryAsync(() => StepsAsync(plan, order.Steps, order.Most, runFolder, process, player, order.Said, either.Token)).ConfigureAwait(true);
+            List<DrivePicture> taken = _taken[before..];
+            string? sheet = null;
+            if (taken.Count > 0)
+            {
+                sheet = Path.Combine(runFolder, DriveRules.SheetOf(count));
+                pictures.WriteSheet(taken, sheet);
+            }
+            List<string> errors = Errors(game, runFolder).Where(_errorsTold.Add).ToList();
+            order.Done(new DriveResult(problem, taken, sheet, errors));
+            count++;
+            cancellationToken.ThrowIfCancellationRequested();
+            if (plan.Trouble?.Invoke() is { } trouble)
+                return trouble;
+            until = time.GetUtcNow() + plan.Idle;
+        }
+        said?.Report("Nobody asked anything of it for " + Text((int)plan.Idle.TotalMinutes) + " minutes.");
+        return null;
+    }
+
+    /// <summary>What went wrong in it, or null.</summary>
+    private static async Task<string?> TryAsync(Func<Task<string?>> work)
+    {
+        try
+        {
+            return await work().ConfigureAwait(true);
+        }
+        catch (DriveFailedException failed)
+        {
+            return failed.Message;
+        }
+        catch (OperationCanceledException)
+        {
+            return "It was stopped before its last step.";
+        }
     }
 
     private async Task<ProcessState> ReadyAsync(IGameProcess process, CancellationToken cancellationToken)
@@ -111,37 +170,43 @@ public sealed class DriveSession(IProcessHost host, SessionMonitor monitor, Laun
             throw new DriveFailedException("\"" + step.Text + "\": the kit in this game (" + kit.Version + ") can't do that. Put in a newer one with netwatchr-cli kit install.");
     }
 
-    private static void CheckStep(CommandStep step, ProcessState target)
+    /// <summary>The numbers the command takes for what the step says.</summary>
+    private static IReadOnlyDictionary<string, int> CheckStep(CommandStep step, ProcessState target)
     {
         CommandInfo command = target.Hello!.Commands.FirstOrDefault(each => each.Name == step.Name)
             ?? throw new DriveFailedException("\"" + step.Text + "\": " + target.Name + " has no command " + step.Name + " in its F1 table.");
-        if (command.Check(step.Values) is { } wrong)
-            throw new DriveFailedException("\"" + step.Text + "\": " + wrong + ".");
+        return command.Read(step.Values, out IReadOnlyDictionary<string, int> values) is { } wrong
+            ? throw new DriveFailedException("\"" + step.Text + "\": " + wrong + ".") : values;
     }
 
     /// <summary>Does the steps in order; returns why it ran out of time, or null.</summary>
-    private async Task<string?> StepsAsync(DrivePlan plan, string runFolder, IGameProcess process, ProcessState player, IProgress<string>? said, CancellationToken cancellationToken)
+    private async Task<string?> StepsAsync(DrivePlan plan, IReadOnlyList<DriveStep> steps, TimeSpan most, string runFolder, IGameProcess process, ProcessState player,
+        IProgress<string>? said, CancellationToken cancellationToken)
     {
-        DateTimeOffset began = time.GetUtcNow();
-        using CancellationTokenSource limit = new(plan.Most, time);
+        if (plan.ReleaseFolder is not null && ReleasePlay.Problem(steps) is { } notThere)
+            return notThere;
+        CheckSteps(steps, player);
+        using CancellationTokenSource limit = new(most, time);
         using CancellationTokenSource both = CancellationTokenSource.CreateLinkedTokenSource(limit.Token, cancellationToken);
-        for (int at = 0; at < plan.Steps.Count; at++)
+        for (int at = 0; at < steps.Count; at++)
         {
-            DriveStep step = plan.Steps[at];
+            DriveStep step = steps[at];
+            if (plan.Trouble?.Invoke() is { } trouble)
+                return trouble;
             try
             {
-                string answer = await DoAsync(step, runFolder, process, player, began, both.Token).ConfigureAwait(true);
-                said?.Report(Seconds(time.GetUtcNow() - began) + "  " + step.Text + (answer.Length > 0 ? ": " + answer : ""));
+                string answer = await DoAsync(step, runFolder, process, player, both.Token).ConfigureAwait(true);
+                said?.Report(Seconds(time.GetUtcNow() - _began) + "  " + step.Text + (answer.Length > 0 ? ": " + answer : ""));
             }
             catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
             {
-                return "Out of time after " + Seconds(plan.Most) + ", at step " + Text(at + 1) + " of " + Text(plan.Steps.Count) + ": " + step.Text;
+                return "Out of time after " + Seconds(most) + ", at step " + Text(at + 1) + " of " + Text(steps.Count) + ": " + step.Text;
             }
         }
-        return null;
+        return plan.Trouble?.Invoke();
     }
 
-    private async Task<string> DoAsync(DriveStep step, string runFolder, IGameProcess process, ProcessState player, DateTimeOffset began, CancellationToken cancellationToken)
+    private async Task<string> DoAsync(DriveStep step, string runFolder, IGameProcess process, ProcessState player, CancellationToken cancellationToken)
     {
         if (step is WaitStep wait)
         {
@@ -158,10 +223,10 @@ public sealed class DriveSession(IProcessHost host, SessionMonitor monitor, Laun
                     () => "\"" + step.Text + "\": it didn't happen in " + Seconds(wanted.Most) + Before(target, wanted), cancellationToken).ConfigureAwait(true);
                 return string.Join(' ', seen!.Fields.Select(field => field.Key + "=" + field.Value));
             case PictureStep picture:
-                return await PictureAsync(picture, runFolder, process, player, began, cancellationToken).ConfigureAwait(true);
+                return await PictureAsync(picture, runFolder, process, player, cancellationToken).ConfigureAwait(true);
             case CommandStep command:
-                CheckStep(command, target);
-                return await ActAsync(step, target, () => monitor.SendCommand(target.ProcessId, command.Name, command.Values), process, cancellationToken).ConfigureAwait(true);
+                IReadOnlyDictionary<string, int> values = CheckStep(command, target);
+                return await ActAsync(step, target, () => monitor.SendCommand(target.ProcessId, command.Name, values), process, cancellationToken).ConfigureAwait(true);
             case HandsStep { Name: "see" or "gone" } look:
                 return await AskAsync(step, target, () => monitor.SendHands(target.ProcessId, look.Name, look.Values), process, cancellationToken).ConfigureAwait(true);
             case HandsStep hands:
@@ -203,12 +268,12 @@ public sealed class DriveSession(IProcessHost host, SessionMonitor monitor, Laun
     private static bool IsLike(GameEvent each, EventStep wanted) =>
         each.Name == wanted.Name && wanted.Fields.All(field => each.Field(field.Key) == field.Value);
 
-    private async Task<string> PictureAsync(PictureStep step, string runFolder, IGameProcess process, ProcessState player, DateTimeOffset began, CancellationToken cancellationToken)
+    private async Task<string> PictureAsync(PictureStep step, string runFolder, IGameProcess process, ProcessState player, CancellationToken cancellationToken)
     {
         string folder = DriveRules.PicturesFolder(runFolder);
         HashSet<string> before = pictures.Finished(folder).ToHashSet(StringComparer.Ordinal);
         await AskAsync(step, player, () => monitor.SendHands(player.ProcessId, "shot", new Dictionary<string, string>()), process, cancellationToken).ConfigureAwait(true);
-        string at = Seconds(time.GetUtcNow() - began);
+        string at = Seconds(time.GetUtcNow() - _began);
         string? file = null;
         await UntilAsync(() => (file = pictures.Finished(folder).FirstOrDefault(each => !before.Contains(each))) is not null, PictureWait, process,
             "\"" + step.Text + "\": the picture never came", cancellationToken).ConfigureAwait(true);
@@ -272,12 +337,15 @@ public sealed class DriveSession(IProcessHost host, SessionMonitor monitor, Laun
         while (!isSo())
         {
             if (process.HasExited)
-                throw new DriveFailedException("The game closed by itself (exit " + (process.ExitCode is { } code ? Text(code) : "?") + ").");
+                throw ClosedByItself(process);
             if (time.GetUtcNow() >= until)
                 throw new DriveFailedException(otherwise() + ".");
             await Task.Delay(Look, time, cancellationToken).ConfigureAwait(true);
         }
     }
+
+    private static DriveFailedException ClosedByItself(IGameProcess process) =>
+        new("The game closed by itself (exit " + (process.ExitCode is { } code ? Text(code) : "?") + ").");
 
     private static string Seconds(TimeSpan span) => span.TotalSeconds.ToString("0.0", CultureInfo.InvariantCulture) + " s";
 

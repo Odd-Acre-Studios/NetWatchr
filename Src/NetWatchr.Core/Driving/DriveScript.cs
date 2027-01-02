@@ -19,8 +19,8 @@ public sealed record PictureStep(string Text, string Label) : DriveStep(Text, fa
 /// <param name="Name">The kit's name for it.</param>
 public sealed record HandsStep(string Text, string Name, IReadOnlyDictionary<string, string> Values) : DriveStep(Text, false);
 
-/// <summary>Runs a command from the game's F1 table.</summary>
-public sealed record CommandStep(string Text, bool OnServer, string Name, IReadOnlyDictionary<string, int> Values) : DriveStep(Text, OnServer);
+/// <summary>Runs a command from the game's F1 table. Its values are numbers or options' names: only the game knows which there are.</summary>
+public sealed record CommandStep(string Text, bool OnServer, string Name, IReadOnlyDictionary<string, string> Values) : DriveStep(Text, OnServer);
 
 /// <summary>A list of steps that can't be read: what is wrong, for the user.</summary>
 public sealed class DriveScriptException(string message) : Exception(message);
@@ -69,14 +69,14 @@ public static class DriveScript
 
     private static DriveStep Read(string step)
     {
-        string[] words = step.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        string[] words = Words(step);
         bool onServer = words[0] == "server";
         if (onServer)
             words = words[1..];
         if (words.Length == 0)
             throw Wrong(step, "say what the server should do");
         string[] rest = words[1..];
-        if (onServer && words[0] is ("click" or "point" or "key" or "type" or "pad" or "stick" or "see" or "gone" or "shot"))
+        if (onServer && words[0] is ("click" or "point" or "key" or "type" or "pad" or "stick" or "turn" or "press" or "hold" or "let" or "see" or "gone" or "shot"))
             throw Wrong(step, "a server has no screen, mouse or keyboard");
         return words[0] switch
         {
@@ -85,6 +85,10 @@ public static class DriveScript
             "key" => Held(step, "key", "key", rest),
             "pad" => Held(step, "pad", "button", rest),
             "stick" => Stick(step, rest),
+            "turn" => rest.Length == 3 ? Hands(step, "turn", [.. Speed(step, rest), ("ms", Milliseconds(step, rest[2]))]) : throw Wrong(step, "expected turn <across> <down> <milliseconds>"),
+            "press" => Press(step, rest),
+            "hold" => Hold(step, rest),
+            "let" => LetGo(step, rest),
             "type" => Typed(step),
             "see" or "gone" => Seen(step, words[0]),
             "wait" => Wait(step, onServer, rest),
@@ -130,6 +134,42 @@ public static class DriveScript
         return Hands(step, "stick", ("stick", words[0]), ("x", Text(x)), ("y", Text(y)), ("ms", Milliseconds(step, words[3])));
     }
 
+    private static IEnumerable<(string, string)> Speed(string step, string[] words) =>
+        Whole(words[0], out int x) && Whole(words[1], out int y) && Math.Abs(x) <= 10000 && Math.Abs(y) <= 10000 ? [("x", Text(x)), ("y", Text(y))]
+            : throw Wrong(step, "how fast the mouse moves is two whole numbers from -10000 to 10000, in pixels a second, across and down");
+
+    private static HandsStep Press(string step, string[] words)
+    {
+        bool isOnPad = words.Length > 1 && words[1] == "pad";
+        string[] after = words.Skip(isOnPad ? 2 : 1).ToArray();
+        if (words.Length == 0 || after.Length > 1)
+            throw Wrong(step, "expected press <action> [pad] [milliseconds held]");
+        return Hands(step, "press", [("action", words[0]), ("on", isOnPad ? "pad" : "keys"), ("ms", after.Length == 1 ? Milliseconds(step, after[0]) : "50")]);
+    }
+
+    private static HandsStep Hold(string step, string[] words)
+    {
+        string[] rest = words.Skip(1).ToArray();
+        return (words.FirstOrDefault(), rest.Length) switch
+        {
+            ("key", 1) => Hands(step, "hold", ("what", "key"), ("key", rest[0])),
+            ("pad", 1) => Hands(step, "hold", ("what", "pad"), ("button", rest[0])),
+            ("mouse", 1) when Buttons.Contains(rest[0]) => Hands(step, "hold", ("what", "mouse"), ("button", rest[0])),
+            ("stick", 3) => Hands(step, "hold", [("what", "stick"), .. Stick(step, [.. rest, "0"]).Values.Where(each => each.Key != "ms").Select(each => (each.Key, each.Value))]),
+            ("turn", 2) => Hands(step, "hold", [("what", "turn"), .. Speed(step, rest)]),
+            ("action", 1) => Hands(step, "hold", ("what", "action"), ("action", rest[0])),
+            ("action", 2) when rest[1] == "pad" => Hands(step, "hold", ("what", "action"), ("action", rest[0]), ("on", "pad")),
+            _ => throw Wrong(step, "expected hold key <name>, hold pad <name>, hold stick <left|right> <across> <up>, hold mouse <left|right|middle>, hold turn <across> <down>, or hold action <name> [pad]"),
+        };
+    }
+
+    private static HandsStep LetGo(string step, string[] words)
+    {
+        if (words.Length is 0 or > 3 || words[0] != "go")
+            throw Wrong(step, "expected let go, or let go and what was held, such as let go key w");
+        return words.Length == 1 ? Hands(step, "let-go") : Hands(step, "let-go", ("what", string.Join(' ', words[1..])));
+    }
+
     private static HandsStep Typed(string step)
     {
         string text = step["type".Length..].Trim();
@@ -170,15 +210,34 @@ public static class DriveScript
 
     private static CommandStep Command(string step, bool onServer, string name, string[] words)
     {
-        Dictionary<string, int> values = new(StringComparer.Ordinal);
+        Dictionary<string, string> values = new(StringComparer.Ordinal);
         foreach ((string key, string value) in Pairs(step, words))
-            values[key] = Whole(value, out int number) ? number : throw Wrong(step, key + " must be a whole number");
+            values[key] = value;
         return new CommandStep(step, onServer, name, values);
+    }
+
+    /// <summary>The words of a step; what stands between quotes is one (<c>place="The Old Mill"</c>).</summary>
+    private static string[] Words(string step)
+    {
+        List<string> words = [];
+        int from = 0;
+        bool isQuoted = false;
+        for (int i = 0; i <= step.Length; i++)
+        {
+            if (i < step.Length && step[i] == '"')
+                isQuoted = !isQuoted;
+            if (i < step.Length && (step[i] != ' ' || isQuoted))
+                continue;
+            if (i > from)
+                words.Add(step[from..i]);
+            from = i + 1;
+        }
+        return [.. words];
     }
 
     private static List<KeyValuePair<string, string>> Pairs(string step, string[] words) =>
         words.Select(word => word.Split('=', 2)).Select(pair => pair.Length == 2 && pair[0].Length > 0
-            ? KeyValuePair.Create(pair[0], pair[1]) : throw Wrong(step, "expected name=value, not \"" + pair[0] + "\"")).ToList();
+            ? KeyValuePair.Create(pair[0], pair[1].Trim('"')) : throw Wrong(step, "expected name=value, not \"" + pair[0] + "\"")).ToList();
 
     private static bool Whole(string text, out int number) => int.TryParse(text, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out number);
 

@@ -70,10 +70,9 @@ games each wrote their own, and there are three different kinds of "hands" that 
 - The same hands press in a game's own play tests, inside the engine's test runner. No game keeps hands of its own for tests.
 - **`drive` needs the kit** (Matt, 2027-01-02: clicks through F1 commands, `--saves` and a second name for a picture never ship). Since 0.24.0 a
   Unity game with the kit can be driven, and any other game is refused in one sentence.
-- The kit compiles only into development builds, as telemetry does now: a release opens no port and takes no orders. So the
-  playthrough before a release runs on a second build of the same commit with the same settings plus the kit, and the release build itself is
-  only started and watched for errors. Not settled in B1's first version: whether Windows can press keys in an untouched release build on a hidden desktop.
-  If it can, the playthrough moves to the release build. Until then a game that can already do that keeps its own way for it.
+- The kit compiles only into development builds, as telemetry does now: a release opens no port and takes no orders. Settled
+  2027-01-02: Windows can't press keys in an untouched release build on a hidden desktop, since Unity reads its devices directly and those only reach
+  the desktop that is shown. So `drive --release` plays a copy of the release with the kit put beside the game's own, unchanged files.
 
 **Work on NetWatchr changes nothing in a game's repo or a template** (Matt, 2027-01-01): it may read their code, but edits, stages and
 installs nothing there. Matt gets a prompt for each game's own agent instead: how to get this build of the kit and install it, what

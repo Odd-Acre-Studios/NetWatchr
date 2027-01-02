@@ -10,7 +10,7 @@ namespace OddAcre.NetWatchr
     /// <summary>What NetWatchr can ask the hands for, by name, with everything as text. The same names in every engine's kit.</summary>
     internal static class KitSteps
     {
-        public static readonly IReadOnlyList<string> Names = new[] { "click", "point", "key", "type", "pad", "stick", "see", "gone", "shot" };
+        public static readonly IReadOnlyList<string> Names = new[] { "click", "point", "key", "type", "pad", "stick", "see", "gone", "shot", "turn", "press", "hold", "let-go" };
 
         /// <summary>The step, except a picture, which <see cref="GameKit"/> takes itself.</summary>
         public static IEnumerator Start(Hands hands, string name, IReadOnlyDictionary<string, string> values) => name switch
@@ -22,10 +22,30 @@ namespace OddAcre.NetWatchr
             "type" => hands.Type(Text(values, "text")),
             "pad" => hands.Pad(Text(values, "button"), Seconds(values, 50)),
             "stick" => hands.Stick(Text(values, "stick") != "right", new Vector2(Number(values, "x", 0) / 100f, Number(values, "y", 0) / 100f), Seconds(values, 500)),
+            "turn" => hands.Turn(Turn(values), Seconds(values, 500)),
+            "press" => hands.Action(Text(values, "action"), IsOnPad(values), Seconds(values, 50)),
+            "hold" => Hold(hands, values),
+            "let-go" => hands.LetGo(values.TryGetValue("what", out string? what) ? what : null),
             "see" => Hands.See(Text(values, "words"), Seconds(values, 20000)),
             "gone" => Hands.Gone(Text(values, "words"), Seconds(values, 20000)),
             _ => throw new HandsFailedException("this kit can't do \"" + name + "\""),
         };
+
+        private static IEnumerator Hold(Hands hands, IReadOnlyDictionary<string, string> values) => Text(values, "what") switch
+        {
+            "key" => hands.HoldKey(Text(values, "key")),
+            "pad" => hands.HoldPad(Text(values, "button")),
+            "stick" => hands.HoldStick(Text(values, "stick") != "right", new Vector2(Number(values, "x", 0) / 100f, Number(values, "y", 0) / 100f)),
+            "mouse" => hands.HoldMouse(Button(values)),
+            "turn" => hands.HoldTurn(Turn(values)),
+            "action" => hands.HoldAction(Text(values, "action"), IsOnPad(values)),
+            string what => throw new HandsFailedException("nobody can hold a \"" + what + "\""),
+        };
+
+        /// <summary>In pixels a second, across and down, as places are.</summary>
+        private static Vector2 Turn(IReadOnlyDictionary<string, string> values) => new Vector2(Number(values, "x", 0), -Number(values, "y", 0));
+
+        private static bool IsOnPad(IReadOnlyDictionary<string, string> values) => values.TryGetValue("on", out string? on) && on == "pad";
 
         /// <summary>A place is in thousandths of the picture, from its top left, so that it means the same at every size.</summary>
         private static Vector2 Place(IReadOnlyDictionary<string, string> values) =>

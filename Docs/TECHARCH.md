@@ -257,6 +257,16 @@ which the game obeys and reports back in its `hello`.
 Everything of a run is in `<playtests>/<UTC>-drive/`: the logs, `saves/`, `shots/` and `sheet.png`. A Windows job ends the game if NetWatchr is killed; processes the game started itself are left
 out of it, so a hidden server can save and close. `WindowMemory` puts back what Unity wrote to the registry about the game's window. `PlaytestCleanup.PruneDrives` keeps the newest 20 driven runs of a game.
 
+**A game that stays up** (2027-01-02; `drive --stay`, `--more`, `--quit`). The command that started the game owns it to its end: its job, its saves, its pictures. Later commands hand
+it steps through `DriveDesk` (Platform), a named pipe only this user can open, named for the game's folder and `--name`. `DriveSession` takes them one at a time (`IDriveOrders`), on the
+same thread and with the same memory of events. The pipe ends with the command, so there is no file that can be left behind and name a game that is gone.
+
+**Playing a release** (2027-01-02; `drive --release`). `ReleaseCopy` (Platform) mirrors the release into the run's folder, compiles the kit with the C# compiler of the game's own Unity against the
+copy's own assemblies (`NETWATCHR_ATTACHED`), and adds it to `ScriptingAssemblies.json` and `RuntimeInitializeOnLoads.json` (`ReleasePlay`, Core). `PlayersSaves` watches the player's own saves.
+
+**Options by name** (2027-01-02). `CommandInfo.Read` turns what somebody wrote into the numbers a game takes, for `drive` and `command`. Games send their options' names in the hello already. An
+argument with more than 24 of them is a number box in the app, not buttons.
+
 **The kit** (2027-01-02; `Kits/Unity/com.oddacre.netwatchr`, guide in `Kits/Unity/README.md`). `NetWatchr.Platform` carries its files as
 resources and `KitFiles` installs and checks them in a game. A game that has it is checked for `OddAcre.NetWatchr.Kit` in its development builds and
 against it in its releases, instead of for its own telemetry assembly (`GameProject.TelemetryAssembly`). `Tests/UnityKit` is the

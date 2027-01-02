@@ -18,8 +18,13 @@ namespace OddAcre.KitGame
         private float _walked;
         private int _jumps;
         private bool _isSqueezed;
+        private float _turned;
+        private int _waves;
+        private readonly InputAction _wave = new InputAction("wave", InputActionType.Button, "<Keyboard>/g");
+        private readonly InputAction _move = new InputAction("move", InputActionType.Value);
         private bool _playing;
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
+        private static readonly string[] s_places = { "Title", "Name", "The Old Mill" };
         private NetWatchr.GameKit? _kit;
 #endif
 
@@ -31,6 +36,15 @@ namespace OddAcre.KitGame
             string[] given = Environment.GetCommandLineArgs();
             int at = Array.IndexOf(given, "-saveFolder");
             _saves = at >= 0 && at + 1 < given.Length ? given[at + 1] : Application.persistentDataPath;
+            _wave.AddBinding("<Gamepad>/buttonNorth");
+            _move.AddCompositeBinding("2DVector").With("up", "<Keyboard>/t").With("down", "<Keyboard>/v").With("left", "<Keyboard>/f").With("right", "<Keyboard>/h");
+            // As a game does whose player changed a key.
+            if (Array.IndexOf(given, "-waveOnMouse") >= 0)
+            {
+                _wave.ApplyBindingOverride(0, "<Mouse>/rightButton");
+            }
+            _wave.Enable();
+            _move.Enable();
             AudioListener.volume = 1f;
             AudioSource hum = gameObject.AddComponent<AudioSource>();
             hum.clip = AudioClip.Create("hum", 44100, 1, 44100, false);
@@ -38,7 +52,12 @@ namespace OddAcre.KitGame
             hum.ignoreListenerVolume = true;
             hum.Play();
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
-            _kit = NetWatchr.GameKit.Start(new NetWatchr.KitGame("local", _saves, new[] { new NetWatchr.TelemetryCommand("sound.check", "Refuses when this game could be heard", NetWatchr.TelemetryCommandPlace.Here) }, (_, _) => Heard()));
+            _kit = NetWatchr.GameKit.Start(new NetWatchr.KitGame("local", _saves, new[]
+            {
+                new NetWatchr.TelemetryCommand("sound.check", "Refuses when this game could be heard", NetWatchr.TelemetryCommandPlace.Here),
+                new NetWatchr.TelemetryCommand("place.go", "Goes to a place", NetWatchr.TelemetryCommandPlace.Here,
+                    new[] { new NetWatchr.TelemetryArgument("place", "Place", 0, s_places.Length - 1, 0, Options: s_places) }),
+            }, (name, values) => name == "place.go" ? Go(values["place"]) : Heard()));
 #endif
             // A game with only UI Toolkit has no uGUI event system, and then Unity hears the mouse another way.
             if (Array.IndexOf(given, "-panelOnly") < 0)
@@ -96,6 +115,8 @@ namespace OddAcre.KitGame
             AudioListener.volume = 1f;
             _walked = 0f;
             _jumps = 0;
+            _turned = 0f;
+            _waves = 0;
             _playing = true;
             _shown.World(Contracts.Greeting.To(name));
             Say("game.started", ("name", name));
@@ -115,7 +136,9 @@ namespace OddAcre.KitGame
             {
                 return;
             }
-            float ahead = (keyboard != null && keyboard.wKey.isPressed ? 1f : 0f) + (pad?.leftStick.ReadValue().y ?? 0f);
+            float ahead = (keyboard != null && keyboard.wKey.isPressed ? 1f : 0f) + (pad?.leftStick.ReadValue().y ?? 0f) + _move.ReadValue<Vector2>().y;
+            _turned += Mouse.current?.delta.ReadValue().x ?? 0f;
+            _waves += _wave.WasPressedThisFrame() ? 1 : 0;
             _walked += ahead * Time.deltaTime * (keyboard != null && keyboard.leftShiftKey.isPressed ? 2f : 1f);
             if ((keyboard != null && keyboard.spaceKey.wasPressedThisFrame) || (pad != null && pad.buttonSouth.wasPressedThisFrame))
             {
@@ -128,10 +151,32 @@ namespace OddAcre.KitGame
                 _isSqueezed = !_isSqueezed;
                 Say("trigger.squeezed", ("now", _isSqueezed));
             }
-            _shown.Note(FormattableString.Invariant($"Walked {_walked:0.0} m, jumped {_jumps}"));
+            _shown.Note(FormattableString.Invariant($"Walked {_walked:0.0} m, jumped {_jumps}, turned {_turned:0}, waved {_waves}"));
+            if (_turned > 1000f)
+            {
+                _turned = 0f;
+                Say("player.turnedAround");
+            }
         }
 
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
+        private NetWatchr.TelemetryCommandOutcome Go(int place)
+        {
+            switch (place)
+            {
+                case 0:
+                    Show(_shown);
+                    break;
+                case 1:
+                    Choose("New game");
+                    break;
+                default:
+                    Play(s_places[place]);
+                    break;
+            }
+            return NetWatchr.TelemetryCommandOutcome.Done;
+        }
+
         /// <summary>The game tries to be loud, as a real one does without meaning to: full volume, and a sound that doesn't mind the volume.</summary>
         private NetWatchr.TelemetryCommandOutcome Heard() =>
             AudioListener.volume > 0f || !GetComponent<AudioSource>().mute ? NetWatchr.TelemetryCommandOutcome.Refused("this game can be heard") : NetWatchr.TelemetryCommandOutcome.Done;

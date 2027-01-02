@@ -50,6 +50,22 @@ public sealed record CommandInfo(string Name, string Description, bool RunsHere 
         return null;
     }
 
+    /// <summary>The numbers for values given as text, a number or an option's name; returns why they can't be sent, or null.</summary>
+    public string? Read(IReadOnlyDictionary<string, string> given, out IReadOnlyDictionary<string, int> values)
+    {
+        Dictionary<string, int> read = new(StringComparer.Ordinal);
+        values = read;
+        foreach ((string name, string text) in given)
+        {
+            if (Args.FirstOrDefault(each => each.Name == name) is not { } argument)
+                return Name + " has no argument " + name;
+            if (argument.Read(text) is not { } value)
+                return argument.Unknown(text);
+            read[name] = value;
+        }
+        return Check(read);
+    }
+
     /// <summary>The line asking a game to run this command.</summary>
     public string Request(string requestId, IReadOnlyDictionary<string, int> values)
     {
@@ -81,8 +97,40 @@ public sealed record ArgumentInfo(string Name, string Label, int Min, int Max, i
 
     public IReadOnlyList<string> OptionNames => Options ?? [];
 
+    /// <summary>More names than this (every place in a game) are for typing, not for buttons.</summary>
+    public const int MostButtons = 24;
+
+    private const int NamesShown = 10;
+
+    /// <summary>Whether every value in range has a name.</summary>
+    public bool HasNames => OptionNames.Count > 0 && OptionNames.Count == Max - Min + 1;
+
     /// <summary>A choice: one name per value in range, shown as buttons.</summary>
-    public bool IsChoice => OptionNames.Count > 0 && OptionNames.Count == Max - Min + 1;
+    public bool IsChoice => HasNames && OptionNames.Count <= MostButtons;
+
+    /// <summary>The value somebody means by a number or an option's name, or null.</summary>
+    public int? Read(string text)
+    {
+        if (int.TryParse(text, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out int number))
+            return number;
+        if (!HasNames)
+            return null;
+        List<string> names = [.. OptionNames];
+        int at = names.IndexOf(text);
+        at = at >= 0 ? at : names.FindIndex(each => string.Equals(each, text, StringComparison.OrdinalIgnoreCase));
+        return at < 0 ? null : Min + at;
+    }
+
+    /// <summary>What to say about a name nothing has: the names that look like it, or the first ones.</summary>
+    public string Unknown(string text)
+    {
+        if (!HasNames)
+            return Name + " must be a whole number";
+        List<string> alike = OptionNames.Where(each => text.Length > 0 && each.Contains(text, StringComparison.OrdinalIgnoreCase)).ToList();
+        IReadOnlyList<string> shown = alike.Count > 0 ? alike : OptionNames;
+        return "there is no " + Name + " \"" + text + "\"; there " + (shown.Count == 1 ? "is " : "are ") + string.Join(", ", shown.Take(NamesShown))
+            + (shown.Count > NamesShown ? string.Create(CultureInfo.InvariantCulture, $" and {shown.Count - NamesShown} more") : "");
+    }
 
     /// <summary>A range a slider can cover with its steps (latency, loss); otherwise a number box (an id).</summary>
     public bool IsSlider => !IsChoice && Step > 0 && (Max - Min) / Step <= 2000 && (PresetValues.Count > 0 || Step > 1);

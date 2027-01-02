@@ -161,6 +161,89 @@ namespace OddAcre.KitGame.PlayTests
             Assert.That((name == "lt" ? Gamepad.current.leftTrigger : Gamepad.current.rightTrigger).ReadValue(), Is.Zero);
         }
 
+        /// <summary><b>What breaks if this fails:</b> nothing can be done while a stick or a key is held.</summary>
+        [UnityTest]
+        public IEnumerator WhatIsHeldStaysHeldWhileOtherThingsHappen()
+        {
+            yield return _hands.HoldStick(true, Vector2.up);
+            yield return _hands.HoldPad("rt");
+            yield return _hands.HoldKey("w");
+            yield return _hands.Pad("a");
+            yield return _hands.Key("space");
+            Assert.That(Gamepad.current.leftStick.ReadValue().y, Is.EqualTo(1f).Within(0.01f));
+            Assert.That(Gamepad.current.rightTrigger.ReadValue(), Is.EqualTo(1f));
+            Assert.That(Keyboard.current.wKey.isPressed, Is.True);
+            yield return _hands.LetGo("key w");
+            Assert.That(Keyboard.current.wKey.isPressed, Is.False);
+            Assert.That(Gamepad.current.rightTrigger.ReadValue(), Is.EqualTo(1f));
+            yield return _hands.LetGo();
+            Assert.That(Gamepad.current.leftStick.ReadValue(), Is.EqualTo(Vector2.zero));
+            string? why = null;
+            yield return Failing(_hands.LetGo("key w"), message => why = message);
+            Assert.That(why, Does.Contain("isn't held"));
+        }
+
+        [UnityTest]
+        public IEnumerator TheMouseTurnsUntilItIsLetGo()
+        {
+            float turned = 0f;
+            void Look() => turned += UnityEngine.InputSystem.LowLevel.InputState.currentUpdateType == UnityEngine.InputSystem.LowLevel.InputUpdateType.Dynamic ? Mouse.current.delta.ReadValue().x : 0f;
+            InputSystem.onAfterUpdate += Look;
+            try
+            {
+                yield return _hands.HoldTurn(new Vector2(500f, 0f));
+                float end = Time.realtimeSinceStartup + 1f;
+                while (Time.realtimeSinceStartup < end)
+                {
+                    yield return null;
+                }
+                Assert.That(turned, Is.InRange(400f, 800f));
+                yield return _hands.LetGo();
+                float after = turned;
+                yield return _hands.Key("w");
+                Assert.That(turned, Is.EqualTo(after));
+            }
+            finally
+            {
+                InputSystem.onAfterUpdate -= Look;
+            }
+        }
+
+        /// <summary><b>What breaks if this fails:</b> a test presses the key an action was on before the player changed it.</summary>
+        [UnityTest]
+        public IEnumerator AnActionIsPressedOnWhateverItIsSetTo()
+        {
+            InputAction jump = new InputAction("leap", InputActionType.Button, "<Keyboard>/space");
+            jump.AddBinding("<Gamepad>/leftStick/up");
+            InputAction move = new InputAction("wander", InputActionType.Value);
+            move.AddCompositeBinding("2DVector").With("up", "<Keyboard>/w").With("left", "<Keyboard>/a");
+            List<string> pressed = new List<string>();
+            jump.performed += context => pressed.Add(context.control.name);
+            move.performed += context => pressed.Add(context.control.name);
+            jump.Enable();
+            move.Enable();
+            try
+            {
+                yield return _hands.Action("leap");
+                jump.ApplyBindingOverride(0, "<Mouse>/rightButton");
+                yield return _hands.Action("leap");
+                yield return _hands.Action("leap", onPad: true);
+                yield return _hands.Action("wander:left");
+                Assert.That(pressed, Is.EqualTo(new[] { "space", "rightButton", "up", "a" }));
+                string? why = null;
+                yield return Failing(_hands.Action("wander"), message => why = message);
+                Assert.That(why, Does.Contain("wander:up, wander:left"));
+                jump.Disable();
+                yield return Failing(_hands.Action("leap"), message => why = message);
+                Assert.That(why, Does.Contain("listens to no action \"leap\""));
+            }
+            finally
+            {
+                jump.Dispose();
+                move.Dispose();
+            }
+        }
+
         /// <summary><b>What breaks if this fails:</b> the hands' own event system hides that a game forgot its own.</summary>
         [UnityTest]
         public IEnumerator ACanvasWithoutAnEventSystemFails()

@@ -24,8 +24,8 @@ session.
   what each game must change.
 - Done 2027-01-02 (0.25.0): `build` (piece S) makes every program of a game, Unity and Unreal. `workplan.md` has the choices and what each game must change.
 - Done 2027-01-02 (0.25.0): `hand-over`, `bump` and `release` (piece S). `workplan.md` has the choices and what each game must change.
-- Unity 1's agent has tried the kit. Its bug and four small points are fixed (0.25.0). Three bigger requests (`workplan.md`) come
-  next: Matt wants all three (2027-01-02).
+- Unity 1's agent has tried the kit. Its bug and four small points are fixed (0.25.0). Its three bigger requests (`workplan.md`)
+  are built (2027-01-02, not released).
 - Not proven:
   - `spelling` and `architecture` on Linux.
   - `test` in a real CI run (tried here with CI's variables set), on a real crash of Unity's own (only a pretend one), and on a game: games aren't run from here.
@@ -33,7 +33,9 @@ session.
   - `hand-over` and `release` in a real CI run, an upload by the real butler, and a key stored by the real `gh`. The first release of a game proves them.
   - The packaged Unreal games weren't started. Both servers were, in their container.
   - `drive` on anything but Windows.
-  - The kit in an IL2CPP development build, and pressing keys in an untouched release build on a hidden desktop.
+  - The kit in an IL2CPP development build, and `drive --release` on a real game.
+  - Missing letters: in 2 of about 20 release runs of `Tests/UnityKit`, letters were missing from one UI Toolkit screen, both while a large Unreal compile ran. 0 of 10 on a quiet
+    computer, 0 of 8 in a development build. The cause isn't known. If a real game shows it, compare with the same screen in the untouched release.
   - Unreal: `drive` refuses it until its kit is there (B2). Piece A's clicks through F1 commands were taken out before 0.24.0.
   - CI: a push during a run waited for it to finish (seen 2027-01-01). A waiting run being replaced by a third push wasn't seen.
   - `pack.sh` was run up to `vpk pack`. The `vpk` tool isn't installed on the PC it ran on, so the last step wasn't.
@@ -41,7 +43,7 @@ session.
 
 ## Next
 
-Unity 1's three requests, which go in the release after 0.25.0 (Matt, 2027-01-02). Left of piece S, and not in Matt's list: one way to pin and fetch the CLI (`netwatchr.ps1`), and `import-art.ps1`. The kit fixes and
+The release with Unity 1's three requests, when Matt says so; raise the kit's version with it. Then its agent tries them. Left of piece S, and not in Matt's list: one way to pin and fetch the CLI (`netwatchr.ps1`), and `import-art.ps1`. The kit fixes and
 piece S went out together in 0.25.0. Only when Matt says so: the Unity template, B2 (the kit for Unreal), steps 2 to 4 of the plan, and the rest of "Later" in `workplan.md`. Step 2 starts
 with a question: `run` already means a server and clients of a game, and games' CI calls it.
 

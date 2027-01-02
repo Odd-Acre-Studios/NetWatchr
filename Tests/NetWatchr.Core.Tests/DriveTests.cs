@@ -6,6 +6,7 @@ using NetWatchr.Core.Diagnostics;
 using NetWatchr.Core.Driving;
 using NetWatchr.Core.Games;
 using NetWatchr.Core.Sessions;
+using NetWatchr.Core.Telemetry;
 
 namespace NetWatchr.Core.Tests;
 
@@ -26,6 +27,17 @@ public sealed class DriveScriptTests
     [InlineData("type two  words", "type text=two  words")]
     [InlineData("pad a", "pad button=a")]
     [InlineData("stick left -50 100 800", "stick stick=left x=-50 y=100 ms=800")]
+    [InlineData("turn -300 50 800", "turn x=-300 y=50 ms=800")]
+    [InlineData("press confirm", "press action=confirm on=keys ms=50")]
+    [InlineData("press move:up pad 400", "press action=move:up on=pad ms=400")]
+    [InlineData("hold key shift+w", "hold what=key key=shift+w")]
+    [InlineData("hold pad rt", "hold what=pad button=rt")]
+    [InlineData("hold stick left 0 100", "hold what=stick stick=left x=0 y=100")]
+    [InlineData("hold mouse right", "hold what=mouse button=right")]
+    [InlineData("hold turn 200 0", "hold what=turn x=200 y=0")]
+    [InlineData("hold action run pad", "hold what=action action=run on=pad")]
+    [InlineData("let go", "let-go")]
+    [InlineData("let go stick left", "let-go what=stick left")]
     [InlineData("see \"New game\"", "see words=New game ms=20000")]
     [InlineData("gone \"Loading\" 1.5", "gone words=Loading ms=1500")]
     public void WhatAPlayerDoesIsReadForTheKit(string text, string read)
@@ -41,7 +53,7 @@ public sealed class DriveScriptTests
         steps[0].Should().Be(new WaitStep("wait 1.5", false, TimeSpan.FromSeconds(1.5)));
         steps[1].Should().BeEquivalentTo(new { Name = "net.player", Fields = new[] { KeyValuePair.Create("players", "2") }, Most = TimeSpan.FromSeconds(90) });
         steps[2].Should().Be(new PictureStep("shot the bag", "the bag"));
-        steps[3].Should().BeEquivalentTo(new { Name = "place.go", OnServer = true, Values = new Dictionary<string, int> { ["room"] = 2 } });
+        steps[3].Should().BeEquivalentTo(new { Name = "place.go", OnServer = true, Values = new Dictionary<string, string> { ["room"] = "2" } });
         steps[4].Should().BeEquivalentTo(new { Name = "net.localPlayer", Most = DriveScript.EventWait });
     }
 
@@ -56,11 +68,18 @@ public sealed class DriveScriptTests
     [InlineData("key", "expected key")]
     [InlineData("stick up 1 1 1", "expected stick")]
     [InlineData("stick left 1 101 1", "expected stick")]
+    [InlineData("turn 5 5", "expected turn")]
+    [InlineData("turn fast 5 5", "pixels a second")]
+    [InlineData("press", "expected press")]
+    [InlineData("press a b c", "expected press")]
+    [InlineData("hold w", "expected hold")]
+    [InlineData("hold stick left 0 200", "from -100 to 100")]
+    [InlineData("let w", "expected let go")]
+    [InlineData("server hold key w", "a server has no screen")]
     [InlineData("type", "expected type")]
     [InlineData("server see \"Play\"", "a server has no screen")]
     [InlineData("wait", "expected wait")]
     [InlineData("wait 1 2", "expected wait")]
-    [InlineData("place.go room=two", "whole number")]
     [InlineData("place.go 2", "expected name=value")]
     [InlineData("server click 5 5", "a server has no screen")]
     [InlineData("server", "what the server should do")]
@@ -100,6 +119,8 @@ public sealed class DriveSessionTests
         }
     }
 
+    private IDriveOrders? _orders;
+
     private DriveResult Drive(string steps, Action<int>? eachTick = null, TimeSpan? most = null, CancellationTokenSource? stop = null)
     {
         SynchronizationContext? context = SynchronizationContext.Current;
@@ -121,7 +142,7 @@ public sealed class DriveSessionTests
         using SessionMonitor monitor = new(_game, _game, null, _time, log);
         Launcher launcher = new(_game, _game, monitor, _time, log, new ContainerRegistry(), "R");
         DriveSession session = new(_game, monitor, launcher, _game, new NoLogs(), _time);
-        Task<DriveResult> running = session.RunAsync(_project, new DrivePlan(DriveScript.Parse(steps)) { Most = most ?? TimeSpan.FromMinutes(5) }, Run, new Listed(_said), stop?.Token ?? TestContext.Current.CancellationToken);
+        Task<DriveResult> running = session.RunAsync(_project, new DrivePlan(steps.Length == 0 ? [] : DriveScript.Parse(steps)) { Most = most ?? TimeSpan.FromMinutes(5), Orders = _orders, Idle = TimeSpan.FromMinutes(2) }, Run, new Listed(_said), stop?.Token ?? TestContext.Current.CancellationToken);
         Stopwatch real = Stopwatch.StartNew();
         for (int tick = 0; !running.IsCompleted && real.Elapsed < TimeSpan.FromSeconds(30); tick++)
         {
@@ -163,6 +184,80 @@ public sealed class DriveSessionTests
         again.Drive("wait bag.opened; click 1 1; wait bag.opened 5").Problem.Should().Contain("wait bag.opened 5").And.Contain("didn't happen in 5.0 s, only before the last click");
     }
 
+    private sealed class Orders(CancellationToken left, params string[] asked) : IDriveOrders
+    {
+        private int _at;
+        private bool _isBusy;
+
+        public List<DriveResult> Done { get; } = [];
+        public List<string> Said { get; } = [];
+        public Action<int> Before { get; init; } = _ => { };
+
+        public DriveOrder? Next()
+        {
+            _isBusy.Should().BeFalse("one order is done before the next");
+            if (_at == asked.Length)
+                return null;
+            Before(_at);
+            _isBusy = true;
+            string steps = asked[_at++];
+            return new DriveOrder(steps.Length == 0 ? [] : DriveScript.Parse(steps), TimeSpan.FromSeconds(20), new Listed(Said), left, result =>
+            {
+                Done.Add(result);
+                _isBusy = false;
+            });
+        }
+    }
+
+    /// <summary><b>What breaks if this fails:</b> nobody can look at a game, think, and go on in it.</summary>
+    [Fact]
+    public void AGameThatStaysUpTakesMoreStepsUntilItShouldQuit()
+    {
+        _game.OnCommand = name => name == "click" ? "bag.opened" : null;
+        Orders orders = new(TestContext.Current.CancellationToken, "wait bag.opened 5; shot the bag", "place.go room=900", "wait 60", "key i; shot; shot", "");
+        _orders = orders;
+        DriveResult result = Drive("click 1 1");
+        result.Problem.Should().BeNull();
+        orders.Done.Select(each => each.Problem).Should().HaveCount(5).And.SatisfyRespectively(
+            first => first.Should().BeNull("what happened before this order still counts"),
+            second => second.Should().Contain("room must be from 0 to 399"),
+            third => third.Should().Contain("Out of time after 20.0 s"),
+            fourth => fourth.Should().BeNull(),
+            fifth => fifth.Should().BeNull());
+        orders.Done.Select(each => each.Pictures.Count).Should().Equal(1, 0, 0, 2, 0);
+        orders.Done[0].Sheet.Should().Be(Path.Combine(Run, "sheet-1.png"));
+        orders.Done[3].Sheet.Should().Be(Path.Combine(Run, "sheet-4.png"));
+        result.Pictures.Should().HaveCount(3);
+        _game.Asked.Should().Equal("hands click x=1 y=1 button=left", "hands shot", "hands key key=i", "hands shot", "hands shot", "app.quit");
+    }
+
+    [Fact]
+    public void AGameNobodyAsksAnythingQuitsByItself()
+    {
+        Orders orders = new(TestContext.Current.CancellationToken, "key i");
+        _orders = orders;
+        Drive("").Problem.Should().BeNull();
+        orders.Done.Should().ContainSingle();
+        _said.Should().Contain(each => each.Contains("for 2 minutes", StringComparison.Ordinal));
+        _game.Asked.Should().Equal("hands key key=i", "app.quit");
+    }
+
+    [Fact]
+    public void AGameThatClosesWhileItIsUpIsAProblem()
+    {
+        _orders = new Orders(TestContext.Current.CancellationToken, "key i", "key j") { Before = at => { if (at == 1) _game.Crash(); } };
+        Drive("").Problem.Should().Contain("closed by itself (exit 3)");
+    }
+
+    [Fact]
+    public void AGameDoesntStayUpWhenItsFirstStepsFail()
+    {
+        Orders orders = new(TestContext.Current.CancellationToken, "key i");
+        _orders = orders;
+        Drive("wait never.comes 2").Problem.Should().Contain("didn't happen");
+        orders.Done.Should().BeEmpty();
+    }
+
     public DriveSessionTests()
     {
     }
@@ -174,6 +269,9 @@ public sealed class DriveSessionTests
     {
         DriveResult result = Drive("click 1 1; clik 5; shot".Replace("clik 5", "clik x=5", StringComparison.Ordinal));
         result.Problem.Should().Contain("player1 has no command clik");
+        Drive("click 1 1; place.go room=two").Problem.Should().Contain("room must be a whole number");
+        _game.Asked.Clear();
+        _game.Asked.Add("app.quit");
         Drive("click 1 1; place.go room=900").Problem.Should().Contain("room must be from 0 to 399");
         _game.Asked.Should().Equal(["app.quit", "app.quit"], "nothing was done, and the game was still asked to quit");
     }
@@ -486,4 +584,34 @@ public sealed class ContactSheetTests
 
     [Fact]
     public void ASmallPictureStaysAsItIs() => ContactSheet.Arrange([(320, 180)]).Places.Should().Equal(new SheetPlace(ContactSheet.Gap, ContactSheet.Gap, 320, 180));
+}
+
+/// <summary><b>What breaks if these fail:</b> a place asked for by its name is another place, or a typo says nothing that helps.</summary>
+public sealed class OptionNameTests
+{
+    private static readonly CommandInfo Go = new("go", "Goes", Arguments: [new ArgumentInfo("place", "Place", 5, 8, 5, Options: ["weald", "The Old Mill", "mill", "Mill"]), new ArgumentInfo("speed", "Speed", 0, 9, 1)]);
+
+    [Theory]
+    [InlineData("weald", 5)]
+    [InlineData("the old mill", 6)]
+    [InlineData("Mill", 8)]
+    [InlineData("7", 7)]
+    public void AnOptionsNameStandsForItsNumber(string text, int number)
+    {
+        Go.Read(new Dictionary<string, string> { ["place"] = text, ["speed"] = "3" }, out IReadOnlyDictionary<string, int> values).Should().BeNull();
+        values.Should().Equal(new Dictionary<string, int> { ["place"] = number, ["speed"] = 3 });
+    }
+
+    [Theory]
+    [InlineData("place", "ill", "there is no place \"ill\"; there are The Old Mill, mill, Mill")]
+    [InlineData("place", "xyz", "there is no place \"xyz\"; there are weald, The Old Mill, mill, Mill")]
+    [InlineData("place", "9", "place must be from 5 to 8")]
+    [InlineData("speed", "fast", "speed must be a whole number")]
+    [InlineData("where", "1", "go has no argument where")]
+    public void WhatCantBeSentSaysWhatCan(string name, string text, string why) =>
+        Go.Read(new Dictionary<string, string> { [name] = text }, out _).Should().Be(why);
+
+    [Fact]
+    public void ANameOfSeveralWordsStandsInQuotes() =>
+        DriveScript.Parse("go place=\"The Old Mill\" speed=2")[0].Should().BeEquivalentTo(new { Values = new Dictionary<string, string> { ["place"] = "The Old Mill", ["speed"] = "2" } });
 }

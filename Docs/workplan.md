@@ -12,12 +12,12 @@ All dates in this file are UTC (YYYY-MM-DD).
 `PLAN.md` has the plan, `HANDOFF.md` where the work stands.
 
 From Unity 1's report on the kit (2027-01-02). Its bug and the four small points are fixed (decisions below).
-The bigger ones come after the shared scripts; Matt wants all three (2027-01-02). That game's old tools can't go before:
+The bigger ones are built (2027-01-02, not released). That game's old tools can go once its agent has tried them:
 
-- [ ] Hold a stick, trigger or key while other steps go on; turn with the mouse while something is watched; press an action by its
+- [x] Hold a stick, trigger or key while other steps go on; turn with the mouse while something is watched; press an action by its
   name, whatever key it is on.
-- [ ] Play a release build, which has no kit.
-- [ ] A game that stays up between commands and takes pictures then (E); drawing without a window; an option's name instead of its number.
+- [x] Play a release build, which has no kit.
+- [x] A game that stays up between commands and takes pictures then (E); drawing without a window; an option's name instead of its number.
 
 - [x] The kit's own version is 0.2.0 with 0.25.0 (`package.json` and `GameKit.Version`). Raise it with every release that changes the kit.
 
@@ -118,6 +118,19 @@ it's next touched, and take it off this list.
 - `SessionsUiTests.cs` (10 places)
 
 ## Decisions (newest first)
+
+- **2027-01-02 (not released):** Unity 1's three bigger requests (Matt: all three, in the release after 0.25.0). Proven on `Tests/UnityKit`, in a built game, a release and play tests. Claude's choices:
+  - `hold` and `let go` are steps of their own, beside the steps with a time. `press` finds an action by its name among those the game listens to, and presses what it is bound to now.
+  - A release is played as a copy with the kit beside it. An untouched one hears neither mouse nor keys on a hidden desktop, and photographing it from outside would be a second way for everything.
+  - A game stays up for as long as the command that started it runs. A hidden program of its own would have been left behind sooner or later.
+  - Nothing new for "drawing without a window": `drive` draws in a real window on a desktop nobody sees, as a player's computer does. A game's own way to draw into textures can go.
+  - An option's name works wherever a command takes a number (`drive`, `command`). When two differ only in capitals, the exact one is meant. A name nothing has is answered with those like it.
+  **What changes for games:**
+  - Nothing breaks. A game with the kit: `kit install` again. `drive` says so by itself when a step needs the newer kit.
+  - Unity 1, for its own agent: `click.py` and the game's `-steps` become `drive --release`. `offscreen.sh` becomes `drive --stay`, `--more` and `--quit`, and `drive.py` the steps themselves: `wait` and
+    `shot` are the same, `press confirm` is the kit's own, and `go weald` is `go place=weald`. For that its F1 table gives those arguments `Options` with the names of places, scenes, beats and
+    fights, in the order of their numbers. Then `Offscreen.cs`, its F1 `press` and its screenshot by F1 go. Its layouts folder is `--player-arg=-layouts --player-arg=<folder>`.
+  - Unity 1, not replaced: `-everyframe`, which measures how fast it draws. Its docs and its store pictures name the old tools.
 
 - **0.25.0 (2027-01-02):** the scripts every game has a copy of are commands now (piece S of `PLAN.md`): `spelling`, `architecture`, `build-limits`, `test`, `build`,
   `hand-over`, `bump` and `release`, with the kit 0.2.0 and the entries below. Unity 1's three bigger requests go in the release after it (Matt).

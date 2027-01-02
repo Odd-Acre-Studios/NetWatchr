@@ -35,6 +35,10 @@ namespace OddAcre.NetWatchr
         public static IReadOnlyList<(Key Key, int Code)> Keys(string names, Keyboard keyboard) =>
             (names == "+" ? new[] { names } : names.Split('+')).Select(name => One(name, keyboard)).ToList();
 
+        /// <summary>The code Windows knows a key by, or 0 when only the device needs to hear of it.</summary>
+        internal static int Code(Key key) => key is >= Key.A and <= Key.Z ? 'A' + (key - Key.A) : key == Key.Digit0 ? '0' : key is >= Key.Digit1 and <= Key.Digit9 ? '1' + (key - Key.Digit1)
+            : Named.Values.Where(each => each.Key == key).Select(each => each.Code).FirstOrDefault();
+
         public static GamepadButton Button(string name) =>
             Buttons.TryGetValue(name, out GamepadButton button) ? button : throw new HandsFailedException("a gamepad has no button \"" + name + "\"; it has " + string.Join(", ", Buttons.Keys));
 
